@@ -17,12 +17,20 @@ cat > "$app/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>1.0</string>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>UILaunchScreen</key><dict/>
+<key>UIApplicationSceneManifest</key><dict>
+<key>UIApplicationSupportsMultipleScenes</key><false/>
+<key>UISceneConfigurations</key><dict>
+<key>UIWindowSceneSessionRoleApplication</key><array><dict>
+<key>UISceneConfigurationName</key><string>Tests</string>
+<key>UISceneDelegateClassName</key><string>SGSimulatorTestSceneDelegate</string>
+</dict></array></dict></dict>
 </dict></plist>
 PLIST
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 xcrun --sdk iphonesimulator swiftc -O -sdk "$sdk" -target "$(uname -m)-apple-ios17.0-simulator" \
   -D PEERINFO_EMOJI_RAIN_TESTS \
   "$root/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoEmojiRainOverlay.swift" \
+  "$root/mod-tools/tests/SimulatorTestSceneDelegate.swift" \
   "$root/mod-tools/tests/PeerInfoEmojiRainUIKitTests.swift" -o "$app/EmojiRainTest"
 codesign --force --sign - --timestamp=none "$app"
 device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if "iPhone" in x["name"]))')"

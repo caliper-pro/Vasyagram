@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 
-@main final class PluginRuntimeTestApp: UIResponder, UIApplicationDelegate {
+@main final class PluginRuntimeTestApp: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
     var window: UIWindow?
     private var runtime: SGPluginScriptRuntime?
     private var results: [[String: Any]] = []
@@ -14,13 +14,13 @@ import UIKit
         ("Oversized output", "function onText(t){return 'x'.repeat(40000);}", nil, "output too large"),
         ("Recovery after failed plugin", "function onText(t){return t;}", "Привет", nil)
     ]
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
+    func connect(to scene: UIWindowScene) {
+        guard window == nil else { return }
+        window = UIWindow(windowScene: scene)
         let controller = UIViewController(); controller.view.backgroundColor = .systemBackground
         window?.rootViewController = controller; window?.makeKeyAndVisible()
         progress("Application launched")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.next() }
-        return true
     }
     private func write(_ data: Data, name: String) {
         do {

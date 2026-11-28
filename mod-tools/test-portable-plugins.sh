@@ -43,13 +43,15 @@ mkdir -p "$app"
 python3 - "$app/Info.plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], 'wb') as out:
-    plistlib.dump(dict(CFBundleIdentifier='org.swiftgram.plugin-runtime-tests', CFBundleExecutable='PluginRuntimeTest', CFBundleName='PluginRuntimeTest', CFBundlePackageType='APPL', CFBundleVersion='1', CFBundleShortVersionString='1.0', LSRequiresIPhoneOS=True, UILaunchScreen={}), out)
+    scene = {'UIApplicationSupportsMultipleScenes': False, 'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [{'UISceneConfigurationName': 'Tests', 'UISceneDelegateClassName': 'SGSimulatorTestSceneDelegate'}]}}
+    plistlib.dump(dict(CFBundleIdentifier='org.swiftgram.plugin-runtime-tests', CFBundleExecutable='PluginRuntimeTest', CFBundleName='PluginRuntimeTest', CFBundlePackageType='APPL', CFBundleVersion='1', CFBundleShortVersionString='1.0', LSRequiresIPhoneOS=True, UILaunchScreen={}, UIApplicationSceneManifest=scene), out)
 PY
 sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
 echo "Compiling simulator app for $(uname -m) with SDK $sdk"
 xcrun --sdk iphonesimulator swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios15.0-simulator" \
   "$root/Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift" \
   "$root/Swiftgram/SGSettingsUI/Sources/SGPluginScriptRuntime.swift" \
+  "$root/mod-tools/tests/SimulatorTestSceneDelegate.swift" \
   "$root/mod-tools/tests/PluginRuntimeTestApp.swift" -o "$app/PluginRuntimeTest"
 codesign --force --sign - --timestamp=none "$app"
 device="$(xcrun simctl list devices available --json | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(x["udid"] for group in d["devices"].values() for x in group if "iPhone" in x["name"]))')"

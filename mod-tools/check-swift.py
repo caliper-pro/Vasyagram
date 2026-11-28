@@ -85,6 +85,7 @@ paths += [
 paths += [
     "mod-tools/tests/PortablePluginTests.swift",
     "mod-tools/tests/PluginRuntimeTestApp.swift",
+    "mod-tools/tests/SimulatorTestSceneDelegate.swift",
 ]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)

@@ -85,7 +85,7 @@ private final class TestController: UIViewController {
     }
 }
 
-@main final class TestApp: UIResponder, UIApplicationDelegate {
+@main final class TestApp: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
     var window: UIWindow?
     private func runIteration(_ index: Int, controller: TestController, documents: URL) {
         if index == 20 {
@@ -115,8 +115,9 @@ private final class TestController: UIViewController {
         self.runIteration(0, controller: controller, documents: documents)
     }
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    func connect(to scene: UIWindowScene) {
+        guard self.window == nil else { return }
+        let window = UIWindow(windowScene: scene)
         let controller = TestController()
         window.rootViewController = controller
         window.makeKeyAndVisible()
@@ -140,6 +141,5 @@ private final class TestController: UIViewController {
             try! Data().write(to: documents.appendingPathComponent("rain-ui-ready"), options: .atomic)
             self.waitForStart(controller: controller, documents: documents)
         }
-        return true
     }
 }
