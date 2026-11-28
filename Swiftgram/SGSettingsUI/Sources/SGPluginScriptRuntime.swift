@@ -47,7 +47,7 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         <script>
         'use strict';
         const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('\(encoded)'), c => c.charCodeAt(0))));
-        const denyNetwork = 'const denyNetwork = () => { throw new TypeError("Network access is disabled"); }; for (const key of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker", "SharedWorker"]) { Object.defineProperty(self, key, {value:denyNetwork, writable:false, configurable:false}); }\\n';
+        const denyNetwork = 'const denyNetwork = function() { throw new TypeError("Network access is disabled"); }; for (const key of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker", "SharedWorker"]) { Object.defineProperty(self, key, {value:denyNetwork, writable:false, configurable:false}); }\\n';
         const code = '"use strict";\\n' + denyNetwork + payload.source + '\\nself.onmessage = async (event) => { try { const value = await onText(event.data); if (typeof value !== "string" || value.length > 32768) throw Error("Invalid output or output too large"); self.postMessage({ok:true,value}); } catch(e) { self.postMessage({ok:false,error:String(e).slice(0,512)}); } }; self.postMessage({ready:true});';
         const url = URL.createObjectURL(new Blob([code], {type:'application/javascript'}));
         const worker = new Worker(url);
