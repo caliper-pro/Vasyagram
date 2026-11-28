@@ -18,18 +18,37 @@ import UIKit
         window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController(); controller.view.backgroundColor = .systemBackground
         window?.rootViewController = controller; window?.makeKeyAndVisible()
+        progress("Application launched")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.next() }
         return true
+    }
+    private func write(_ data: Data, name: String) {
+        do {
+            let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try data.write(to: directory.appendingPathComponent(name), options: .atomic)
+        } catch { NSLog("Plugin test report write failed: %@", String(describing: error)) }
+    }
+    private func progress(_ stage: String) {
+        NSLog("Plugin test: %@", stage)
+        let state: [String: Any] = ["stage": stage, "index": index, "cases": results]
+        if let data = try? JSONSerialization.data(withJSONObject: state, options: .prettyPrinted) {
+            write(data, name: "plugin-runtime-progress.json")
+        }
     }
     private func next() {
         guard index < cases.count else {
             let report: [String: Any] = ["passed": results.allSatisfy { $0["passed"] as? Bool == true }, "cases": results]
-            let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("plugin-runtime-result.json")
-            try! JSONSerialization.data(withJSONObject: report, options: .prettyPrinted).write(to: file, options: .atomic)
+            if let data = try? JSONSerialization.data(withJSONObject: report, options: .prettyPrinted) {
+                write(data, name: "plugin-runtime-result.json")
+            }
+            progress("Completed")
             return
         }
         let test = cases[index]; index += 1
-        runtime = SGPluginScriptRuntime(source: test.1, input: "Привет") { result in
+        progress("Starting: " + test.0)
+        guard let hostView = window?.rootViewController?.view else { progress("Missing host view"); return }
+        runtime = SGPluginScriptRuntime(source: test.1, input: "Привет", hostView: hostView) { result in
             self.runtime = nil
             let passed: Bool
             let detail: String
@@ -40,6 +59,7 @@ import UIKit
                 passed = test.2 == nil && test.3.map { detail.contains($0) } == true
             }
             self.results.append(["name": test.0, "passed": passed, "detail": detail])
+            self.progress("Finished: " + test.0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.next() }
         }
     }

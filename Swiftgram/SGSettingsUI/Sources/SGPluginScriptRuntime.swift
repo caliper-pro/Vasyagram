@@ -14,7 +14,7 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
     private let webView: WKWebView
     private var completion: ((Result<String, Error>) -> Void)?
     private var timeout: DispatchWorkItem?
-    init(source: String, input: String, completion: @escaping (Result<String, Error>) -> Void) {
+    init(source: String, input: String, hostView: UIView, completion: @escaping (Result<String, Error>) -> Void) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         self.webView = WKWebView(frame: .zero, configuration: configuration)
@@ -23,6 +23,13 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         relay.owner = self
         configuration.userContentController.add(relay, name: "pluginResult")
         webView.navigationDelegate = self
+        // Keep WebKit attached to the active screen throughout the operation.
+        // Detached views can be suspended independently of the visible workbench.
+        webView.frame = CGRect(x: 0, y: 0, width: 1, height: 1)
+        webView.alpha = 0.01
+        webView.isUserInteractionEnabled = false
+        webView.isAccessibilityElement = false
+        hostView.addSubview(webView)
         // A cold WebKit process can take several seconds on a newly booted simulator.
         // This is the page-start deadline, not the plugin execution allowance.
         armTimeout(seconds: 30)
@@ -78,12 +85,13 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         guard let callback = completion else { return }
         completion = nil; timeout?.cancel(); timeout = nil
         webView.stopLoading(); webView.configuration.userContentController.removeScriptMessageHandler(forName: "pluginResult")
+        webView.removeFromSuperview()
         callback(result)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(.failure(error)) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(.failure(error)) }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { finish(.failure(SGPluginRuntimeError.invalidResult)) }
-    deinit { timeout?.cancel(); webView.configuration.userContentController.removeScriptMessageHandler(forName: "pluginResult") }
+    deinit { timeout?.cancel(); webView.configuration.userContentController.removeScriptMessageHandler(forName: "pluginResult"); webView.removeFromSuperview() }
 }
 private enum SGPluginRuntimeError: Error, LocalizedError {
     case timeout, invalidResult, script(String)

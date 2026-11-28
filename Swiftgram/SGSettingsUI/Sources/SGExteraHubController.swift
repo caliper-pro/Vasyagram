@@ -279,7 +279,7 @@ private final class SGPluginWorkbench: UIViewController {
             let transformed = try plugin.transform(input.text ?? "")
             guard let source = plugin.javaScript else { output.text = transformed; return }
             run.isEnabled = false
-            runtime = SGPluginScriptRuntime(source: source, input: transformed) { [weak self] result in
+            runtime = SGPluginScriptRuntime(source: source, input: transformed, hostView: view) { [weak self] result in
                 guard let self else { return }
                 self.run.isEnabled = true; self.runtime = nil
                 switch result { case let .success(text): self.output.text = text; case let .failure(error): self.output.text = error.localizedDescription }
