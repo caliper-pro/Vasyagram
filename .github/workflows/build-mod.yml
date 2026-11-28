@@ -87,10 +87,6 @@ jobs:
           chmod +x "$RUNNER_TEMP/$binary"
           echo "BAZEL_PATH=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
 
-      - name: Import the upstream test signing identity
-        if: inputs.mode == 'ipa'
-        run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
-
       - name: Restore Bazel build cache
         id: bazel-cache
         if: inputs.mode == 'ipa'
@@ -113,12 +109,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 mod-tools/prepare-mod-icon.py
+          # This artifact is re-signed by the installer. Do not consume expired
+          # upstream development profiles or require a CI signing identity.
+          printf '\nbuild --features=disable_legacy_signing\n' >> .bazelrc
           python3 -u build-system/Make/Make.py \
             --bazel="$BAZEL_PATH" \
             --cacheDir="$RUNNER_TEMP/swiftgram-bazel-cache" \
             build \
             --configurationPath=build-input/mod-ci-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning \
+            --disableProvisioningProfiles \
             --buildNumber="$GITHUB_RUN_NUMBER" \
             --configuration=release_arm64
 
@@ -136,10 +136,10 @@ jobs:
           ipa = root / 'Niggagram-resign-required.ipa'
           info = {'commit': os.environ['GITHUB_SHA'], 'run': os.environ['GITHUB_RUN_ID'], 'build_number': os.environ['GITHUB_RUN_NUMBER'],
                   'sha256': hashlib.sha256(ipa.read_bytes()).hexdigest(),
-                  'signing': 'Upstream test identity. Re-sign with your own Apple ID before installing.',
+                  'signing': 'Unsigned CI artifact. Re-sign with your own Apple ID before installing.',
                   'tested_on_device': False, 'bundle_id': 'ph.nigga.graph', 'display_name': 'Niggagram'}
           (root / 'build-info.json').write_text(json.dumps(info, indent=2))
-          (root / 'INSTALL.txt').write_text('This IPA uses an upstream test signature. It must be re-signed before installation. Use a signing tool on Windows such as AltStore Classic. A successful CI build does not verify behavior on iPhone.\n')
+          (root / 'INSTALL.txt').write_text('This IPA is unsigned and has no embedded provisioning profiles. It must be re-signed before installation. Use a signing tool on Windows such as AltStore Classic. A successful CI build does not verify behavior on iPhone.\n')
           PY
 
       - name: Upload IPA (no public release)
@@ -194,4 +194,5 @@ jobs:
             fi
             echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
           } >> "$GITHUB_STEP_SUMMARY"
+
 
