@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 360
     steps:
       - name: Check out sources
@@ -36,13 +36,8 @@ jobs:
           version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
           developer="/Applications/Xcode_${version}.app/Contents/Developer"
           if [[ ! -d "$developer" ]]; then
-            if [[ "${{ inputs.mode }}" == "check" ]]; then
-              echo "::warning::Xcode $version is unavailable. Syntax checks use the installed Xcode; this is not an app build."
-              developer="$(xcode-select -p)"
-            else
-              echo "::error::Required Xcode $version is unavailable on this runner. Use a Mac with the pinned toolchain."
-              exit 1
-            fi
+            echo "::error::Required Xcode $version is unavailable on this runner."
+            exit 1
           fi
           sudo xcode-select -s "$developer"
           xcodebuild -version
@@ -78,7 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           version=$(python3 -c 'import json; print(json.load(open("versions.json"))["bazel"].split(":")[0])')
-          binary="bazel-${version}-darwin-x86_64"
+          case "$(uname -m)" in
+            arm64) arch=arm64 ;;
+            x86_64) arch=x86_64 ;;
+            *) echo "::error::Unsupported runner architecture: $(uname -m)"; exit 1 ;;
+          esac
+          binary="bazel-${version}-darwin-${arch}"
           url="https://github.com/bazelbuild/bazel/releases/download/${version}/${binary}"
           curl --fail --location --retry 3 "$url" --output "$RUNNER_TEMP/$binary"
           curl --fail --location --retry 3 "$url.sha256" --output "$RUNNER_TEMP/bazel.sha256"
@@ -194,3 +194,4 @@ jobs:
             fi
             echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
           } >> "$GITHUB_STEP_SUMMARY"
+
