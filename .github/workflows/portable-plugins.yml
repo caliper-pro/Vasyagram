@@ -7,14 +7,21 @@ permissions:
   contents: read
 jobs:
   portable-check:
-    runs-on: macos-26-intel
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Record available toolchain
-        run: xcodebuild -version
+      - name: Select pinned Xcode
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("versions.json"))["xcode"])')
+          developer="/Applications/Xcode_${version}.app/Contents/Developer"
+          test -d "$developer"
+          sudo xcode-select -s "$developer"
+          xcodebuild -version
+          uname -m
       - name: Parse all changed app integration sources
         run: python3 mod-tools/check-swift.py
       - name: Test plugin rules, persistence and WebKit isolation on iOS Simulator
@@ -26,3 +33,4 @@ jobs:
           name: portable-plugin-tests
           path: mod-tools/test-results/
           if-no-files-found: ignore
+
