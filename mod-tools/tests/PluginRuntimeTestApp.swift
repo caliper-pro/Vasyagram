@@ -10,7 +10,9 @@ import UIKit
         ("Unicode result", "function onText(t){return t.toUpperCase();}", "ПРИВЕТ", nil),
         ("Worker isolation", "function onText(t){return typeof window + '/' + typeof process;}", "undefined/undefined", nil),
         ("Loop timeout", "function onText(t){while(true){};}", nil, "Plugin exceeded 250 ms"),
-        ("Network denied", "async function onText(t){await fetch('https://example.com');return 'bad';}", nil, "TypeError"),
+        ("Network denied", "async function onText(t){await fetch('https://example.com');return 'bad';}", nil, "Network access is disabled"),
+        ("WebSocket denied", "function onText(t){new WebSocket('wss://example.com');return 'bad';}", nil, "Network access is disabled"),
+        ("Script import denied", "function onText(t){importScripts('https://example.com/plugin.js');return 'bad';}", nil, "Network access is disabled"),
         ("Oversized output", "function onText(t){return 'x'.repeat(40000);}", nil, "output too large"),
         ("Recovery after failed plugin", "function onText(t){return t;}", "Привет", nil)
     ]

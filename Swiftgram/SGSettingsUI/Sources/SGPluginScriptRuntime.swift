@@ -4,6 +4,9 @@ import WebKit
 /// Plugin code runs in a disposable Web Worker, without an Objective-C bridge or network access.
 /// The page owns the timeout, so an infinite loop in a plugin cannot block its termination.
 final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
+    // Reuse only the empty, ephemeral plugin data store, never the account's web data.
+    // A new data store for every operation needlessly cold-starts WebKit processes.
+    private static let pluginDataStore = WKWebsiteDataStore.nonPersistent()
     private final class Relay: NSObject, WKScriptMessageHandler {
         weak var owner: SGPluginScriptRuntime?
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -16,7 +19,7 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
     private var timeout: DispatchWorkItem?
     init(source: String, input: String, hostView: UIView, completion: @escaping (Result<String, Error>) -> Void) {
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore = Self.pluginDataStore
         self.webView = WKWebView(frame: .zero, configuration: configuration)
         self.completion = completion
         super.init()
@@ -44,7 +47,8 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         <script>
         'use strict';
         const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('\(encoded)'), c => c.charCodeAt(0))));
-        const code = '"use strict";\\n' + payload.source + '\\nself.onmessage = async (event) => { try { const value = await onText(event.data); if (typeof value !== "string" || value.length > 32768) throw Error("Invalid output or output too large"); self.postMessage({ok:true,value}); } catch(e) { self.postMessage({ok:false,error:String(e).slice(0,512)}); } }; self.postMessage({ready:true});';
+        const denyNetwork = 'const denyNetwork = () => { throw new TypeError("Network access is disabled"); }; for (const key of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "Worker", "SharedWorker"]) { Object.defineProperty(self, key, {value:denyNetwork, writable:false, configurable:false}); }\\n';
+        const code = '"use strict";\\n' + denyNetwork + payload.source + '\\nself.onmessage = async (event) => { try { const value = await onText(event.data); if (typeof value !== "string" || value.length > 32768) throw Error("Invalid output or output too large"); self.postMessage({ok:true,value}); } catch(e) { self.postMessage({ok:false,error:String(e).slice(0,512)}); } }; self.postMessage({ready:true});';
         const url = URL.createObjectURL(new Blob([code], {type:'application/javascript'}));
         const worker = new Worker(url);
         let done = false;
