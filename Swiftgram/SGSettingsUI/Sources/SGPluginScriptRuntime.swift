@@ -23,9 +23,9 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         relay.owner = self
         configuration.userContentController.add(relay, name: "pluginResult")
         webView.navigationDelegate = self
-        let work = DispatchWorkItem { [weak self] in self?.finish(.failure(SGPluginRuntimeError.timeout)) }
-        timeout = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+        // A cold WebKit process can take several seconds on a newly booted simulator.
+        // This is the page-start deadline, not the plugin execution allowance.
+        armTimeout(seconds: 30)
         guard source.utf8.count <= 65536, input.utf8.count <= 65536,
               let payload = try? JSONSerialization.data(withJSONObject: ["source": source, "input": input]) else {
             finish(.failure(SGPluginError.textTooLarge)); return
@@ -37,18 +37,34 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         <script>
         'use strict';
         const payload = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('\(encoded)'), c => c.charCodeAt(0))));
-        const code = '"use strict";\\n' + payload.source + '\\nself.onmessage = async (event) => { try { const value = await onText(event.data); if (typeof value !== "string" || value.length > 32768) throw Error("Invalid output or output too large"); self.postMessage({ok:true,value}); } catch(e) { self.postMessage({ok:false,error:String(e).slice(0,512)}); } };';
+        const code = '"use strict";\\n' + payload.source + '\\nself.onmessage = async (event) => { try { const value = await onText(event.data); if (typeof value !== "string" || value.length > 32768) throw Error("Invalid output or output too large"); self.postMessage({ok:true,value}); } catch(e) { self.postMessage({ok:false,error:String(e).slice(0,512)}); } }; self.postMessage({ready:true});';
         const url = URL.createObjectURL(new Blob([code], {type:'application/javascript'}));
         const worker = new Worker(url);
         let done = false;
         const finish = result => { if(done) return; done=true; worker.terminate(); URL.revokeObjectURL(url); window.webkit.messageHandlers.pluginResult.postMessage(result); };
-        worker.onmessage = event => { const d = event.data; if(d && d.ok === true && typeof d.value === 'string' && d.value.length <= 32768) finish(d); else finish({ok:false,error:String(d && d.error || 'Invalid plugin result').slice(0,512)}); };
+        let started = false;
+        worker.onmessage = event => {
+            const d = event.data;
+            if(d && d.ready === true && !started) {
+                started = true;
+                setTimeout(() => finish({ok:false,error:'Plugin exceeded 250 ms'}), 250);
+                worker.postMessage(payload.input);
+            } else if(started && d && d.ok === true && typeof d.value === 'string' && d.value.length <= 32768) finish(d);
+            else finish({ok:false,error:String(d && d.error || 'Invalid plugin result').slice(0,512)});
+        };
         worker.onerror = () => finish({ok:false,error:'Plugin script error'});
-        setTimeout(() => finish({ok:false,error:'Plugin exceeded 250 ms'}), 250);
-        worker.postMessage(payload.input);
         </script>
         """
         webView.loadHTMLString(html, baseURL: URL(string: "https://plugins.niggagram.invalid/"))
+    }
+    private func armTimeout(seconds: Double) {
+        timeout?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.finish(.failure(SGPluginRuntimeError.timeout)) }
+        timeout = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if completion != nil { armTimeout(seconds: 10) }
     }
     private func receive(_ body: Any) {
         guard let result = body as? [String: Any] else { finish(.failure(SGPluginRuntimeError.invalidResult)); return }
