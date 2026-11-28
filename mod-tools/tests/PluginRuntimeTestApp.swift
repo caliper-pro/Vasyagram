@@ -10,6 +10,8 @@ import UIKit
         ("Unicode result", "function onText(t){return t.toUpperCase();}", "ПРИВЕТ", nil),
         ("Worker isolation", "function onText(t){return typeof window + '/' + typeof process;}", "undefined/undefined", nil),
         ("Loop timeout", "function onText(t){while(true){};}", nil, "Plugin exceeded 250 ms"),
+        ("Recovery after infinite loop", "function onText(t){return t;}", "Привет", nil),
+        ("Network guard installed", "function onText(t){return typeof fetch + ':' + String(fetch).includes('Network access is disabled');}", "function:true", nil),
         ("Network denied", "async function onText(t){await fetch('https://example.com');return 'bad';}", nil, "Network access is disabled"),
         ("WebSocket denied", "function onText(t){new WebSocket('wss://example.com');return 'bad';}", nil, "Network access is disabled"),
         ("Script import denied", "function onText(t){importScripts('https://example.com/plugin.js');return 'bad';}", nil, "Network access is disabled"),
@@ -50,7 +52,10 @@ import UIKit
         let test = cases[index]; index += 1
         progress("Starting: " + test.0)
         guard let hostView = window?.rootViewController?.view else { progress("Missing host view"); return }
-        runtime = SGPluginScriptRuntime(source: test.1, input: "Привет", hostView: hostView) { result in
+        let started = Date()
+        runtime = SGPluginScriptRuntime(source: test.1, input: "Привет", hostView: hostView, onStage: { stage in
+            self.progress(test.0 + ": " + stage)
+        }) { result in
             self.runtime = nil
             let passed: Bool
             let detail: String
@@ -60,7 +65,7 @@ import UIKit
                 detail = error.localizedDescription
                 passed = test.2 == nil && test.3.map { detail.contains($0) } == true
             }
-            self.results.append(["name": test.0, "passed": passed, "detail": detail])
+            self.results.append(["name": test.0, "passed": passed, "detail": detail, "elapsed_seconds": Date().timeIntervalSince(started)])
             self.progress("Finished: " + test.0)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.next() }
         }
