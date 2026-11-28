@@ -1,0 +1,1050 @@
+{
+  "extera_commit": "b4d852f48f2734a0bee1a74a0939be621612262a",
+  "swiftgram_commit": "b460f1d8948e725331b34981cc2a563aeeae97fd",
+  "features": [
+    {
+      "android_key": "translationProvider",
+      "android_type": "IntegerPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram translation backend"
+    },
+    {
+      "android_key": "disableNumberRounding",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "formatTimeWithSeconds",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "secondsInMessages"
+    },
+    {
+      "android_key": "relativeLastSeen",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inAppVibration",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "disableNotificationDelay",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "filterZalgo",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "downloadSpeedBoost",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "uploadSpeedBoost",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hidePhoneNumber",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "hidePhoneInSettings"
+    },
+    {
+      "android_key": "showIdAndDc",
+      "android_type": "IntegerPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "showProfileId + showDC"
+    },
+    {
+      "android_key": "defaultProfileTab",
+      "android_type": "EnumPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "native Telegram profile tabs"
+    },
+    {
+      "android_key": "hideArchiveFolder",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "archiveOnPull",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "disableUnarchiveSwipe",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "doNotUseProxy",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "customSavePath",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "iconPack",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "editingIconPackId",
+      "android_type": "NullableStringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "avatarCorners",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "singleCornerRadius",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "dividerStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "forceSnow",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideActionBarStatus",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "centerTitle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideStories",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideFloatingButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideDialogsSearchBar",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "senderMiniAvatars",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "titleText",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabIcons",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabCounterMode",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideAllChats",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "squareFab",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "sectionRadius",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newLoadingStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newSliderStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newSwitchStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newChatHeaderStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newNavigationBarStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newFabStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newProfileActionsStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newPlayerStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerCoverColors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMiniCoverColors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsOnline",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsProviders",
+      "android_type": "StringSetPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsProgress",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsSubtitle",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMotionCovers",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerSpotifyCanvas",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerYandexCanvas",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerRhythmBackground",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerParticles",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerSpeedPitch",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMode",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabletMode",
+      "android_type": "IntegerPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "tabletLeftFraction",
+      "android_type": "FloatPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "useSystemFonts",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "gooeyAvatarAnimation",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "customThemes",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "predictiveBackIntensity",
+      "android_type": "FloatPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "transitionAnimation",
+      "android_type": "EnumPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "glassOutlineStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "glassMessageMenu",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "headerBlurStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "eventType",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "navigationDrawer",
+      "android_type": "BooleanPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "immersiveDrawerAnimation",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideNavigationBarLabels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "showTabNames (inverse)"
+    },
+    {
+      "android_key": "showFeedTab",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showFeedUnreadCounter",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "stickerSize",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "stickerTimeMode",
+      "android_type": "EnumPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "stickerTimestamp"
+    },
+    {
+      "android_key": "replyColors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "replyEmoji",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "replyBackground",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "stickerShape",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "unlimitedRecentStickers",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideReactionsInPrivateChats",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "hideReactions"
+    },
+    {
+      "android_key": "hideReactionsInChannels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "hideReactions"
+    },
+    {
+      "android_key": "hideReactionsInGroups",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "hideReactions"
+    },
+    {
+      "android_key": "doubleTapAction",
+      "android_type": "SanitizedIntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "doubleTapActionOutOwner",
+      "android_type": "SanitizedIntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeActions",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeActionsLoop",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeActionsReversed",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "bottomButton",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "widePostsInFeed",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "widePostsInChannels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "wideChannelPosts"
+    },
+    {
+      "android_key": "telegramAiEditor",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "telegramAiSummaries",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "telegramAiInstantViewSummaries",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "quickAdminShortcuts",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "quickTransitionForChannels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableScrollToNextChannel (inverse)"
+    },
+    {
+      "android_key": "quickTransitionForTopics",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableScrollToNextTopic (inverse)"
+    },
+    {
+      "android_key": "disableGreetingSticker",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableGreetingSticker (Telegram default UI)"
+    },
+    {
+      "android_key": "autoRunWidgets",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideKeyboardOnScroll",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "addCommaAfterMention",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineResults",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineMathResult",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineCurrencyRates",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineUnitConversion",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineTimeZones",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineTargetCurrency",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineAngleUnit",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineMeasureSystem",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "inlineDigitGrouping",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "disableMarkdown",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideSendAsPeer",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableSendAsButton"
+    },
+    {
+      "android_key": "removeMessageTail",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "replaceEditedWithIcon",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showOnlineStatus",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showForwardsCount",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideShareButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showResultsBeforeVoting",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showCopyPhotoButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowSaveMedia"
+    },
+    {
+      "android_key": "showSaveMessageButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowSaveToCloud"
+    },
+    {
+      "android_key": "showRepeatMessageButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showClearButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showHistoryButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showReportButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowReport"
+    },
+    {
+      "android_key": "showGenerateButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showDetailsButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowJson"
+    },
+    {
+      "android_key": "groupMessageMenu",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "recognitionLanguage",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "postprocessingWithAi",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "cameraType",
+      "android_type": "EnumPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "extendedFramesPerSecond",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "cameraStabilization",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "cameraMirrorMode",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "videoMessagesCamera",
+      "android_type": "EnumPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "startTelescopeWithRearCam"
+    },
+    {
+      "android_key": "rememberLastUsedCamera",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "startWithWideAngleCamera",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "zoomSlider",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "staticZoom",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "alwaysSendInHD",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideCameraTile",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableGalleryCamera"
+    },
+    {
+      "android_key": "doubleTapSeekDuration",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "preferOriginalQuality",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeToPip",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "unmuteWithVolumeButtons",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "pauseOnMinimizeVideo",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "native iOS player behavior"
+    },
+    {
+      "android_key": "pauseOnMinimizeVoice",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "pauseOnMinimizeRound",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportWatermark",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportSource",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportAuthors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportTime",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "useGoogleCrashlytics",
+      "android_type": "BooleanPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "useGoogleAnalytics",
+      "android_type": "BooleanPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    },
+    {
+      "android_key": "enableAdBlock",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportTypes",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFullChats",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportMediaTypes",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportSizeLimit",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFormat",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFolder",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "updateScheduleTimestamp",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "sdkUpdateScheduleTimestamp",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "targetLang",
+      "android_type": "StringPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram translation settings"
+    },
+    {
+      "android_key": "flashWarmth",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "flashIntensity",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "pluginsDevMode",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsSafeMode",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsCompactView",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsPySdkAutoUpdate",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsPySdkBetaVersions",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsDisableArtOpts",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsUnknownSources",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pluginsStaticAnalysis",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS_SDK",
+      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+    },
+    {
+      "android_key": "pinnedPlugins",
+      "android_type": "StringSetPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "useSystemIconShape",
+      "android_type": "BooleanPref",
+      "status": "Android_specific_not_copied",
+      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+    }
+  ]
+}

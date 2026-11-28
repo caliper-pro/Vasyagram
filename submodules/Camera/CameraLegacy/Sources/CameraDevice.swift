@@ -78,6 +78,9 @@ final class CameraDevice {
                 if format.mediaType != .video || format.value(forKey: "isPhotoFormat") as? Bool == true {
                     continue
                 }
+                if maxFramerate > 30 && !format.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= maxFramerate && $0.maxFrameRate >= maxFramerate }) {
+                    continue
+                }
                 descriptors.append(cameraFormatDescriptor(format, index: formats.count))
                 formats.append(format)
             }
@@ -105,12 +108,13 @@ final class CameraDevice {
             #endif
             
             if let targetFPS = device.actualFPS(maxFramerate) {
+                self.fps = targetFPS.fps
                 device.activeVideoMinFrameDuration = targetFPS.duration
                 device.activeVideoMaxFrameDuration = targetFPS.duration
             }
             
             if device.isLowLightBoostSupported {
-                device.automaticallyEnablesLowLightBoostWhenAvailable = true
+                device.automaticallyEnablesLowLightBoostWhenAvailable = maxFramerate <= 30
             }
                         
             if device.isExposureModeSupported(.continuousAutoExposure) {

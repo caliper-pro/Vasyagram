@@ -83,8 +83,19 @@ func managedAutoremoveMessageOperations(network: Network, postbox: Postbox, isRe
 
                     if let message = transaction.getMessage(entry.messageId) {
                         if message.id.peerId.namespace == Namespaces.Peer.SecretChat || isRemove {
-                            _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: [entry.messageId])
+                            let deletable = sgArchiveDeletedMessages(transaction: transaction, ids: [entry.messageId])
+                            _internal_deleteMessages(transaction: transaction, mediaBox: postbox.mediaBox, ids: deletable)
+                            // The retained row has no TTL attribute. Explicitly
+                            // remove the timer entry to avoid scheduling it again.
+                            transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)
                         } else {
+                            if sgCanSaveTimedMedia(message) {
+                                let deletable = sgArchiveDeletedMessages(transaction: transaction, ids: [message.id])
+                                if deletable.isEmpty {
+                                    transaction.clearTimestampBasedAttribute(id: entry.messageId, tag: tag)
+                                    return
+                                }
+                            }
                             transaction.updateMessage(message.id, update: { currentMessage in
                                 var storeForwardInfo: StoreMessageForwardInfo?
                                 if let forwardInfo = currentMessage.forwardInfo {

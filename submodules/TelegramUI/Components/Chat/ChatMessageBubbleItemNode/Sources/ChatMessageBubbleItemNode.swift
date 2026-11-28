@@ -2242,6 +2242,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             needsShareButton = false
         }
         
+        if SGExteraSettings.hideShareButton { needsShareButton = false }
+
         /*if isInlinePage {
             needsShareButton = false
         }*/
@@ -4484,6 +4486,8 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         strongSelf.currentInputParams = inputParams
+        // Always reset on reuse so ordinary bubbles remain fully opaque.
+        strongSelf.mainContainerNode.alpha = item.message.attributes.contains(where: { $0 is SGDeletedMessageAttribute }) ? 0.5 : 1.0
         strongSelf.currentApplyParams = applyInfo
         strongSelf.contentLayoutInsets = layoutInsets
         
@@ -6189,7 +6193,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
             summarizeButtonNode.removeFromSupernode()
         }
         
-        if needsShareButton {
+        if needsShareButton && !SGExteraSettings.hideShareButton {
             if strongSelf.shareButtonNode == nil {
                 let shareButtonNode = ChatMessageShareButton()
                 strongSelf.shareButtonNode = shareButtonNode

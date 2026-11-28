@@ -1,0 +1,55 @@
+import Foundation
+import SGSimpleSettings
+
+struct SGExteraOption {
+    let key: String
+    let section: String
+    let ru: String
+    let en: String
+    let read: () -> Bool
+    let write: (Bool) -> Void
+    static let all: [SGExteraOption] = [
+        .init(key: "compactChatList", section: "appearance", ru: "Компактные чаты", en: "Compact chat list", read: { SGSimpleSettings.shared.compactChatList }, write: { SGSimpleSettings.shared.compactChatList = $0 }),
+        .init(key: "compactFolderNames", section: "appearance", ru: "Короткие названия папок", en: "Compact folder names", read: { SGSimpleSettings.shared.compactFolderNames }, write: { SGSimpleSettings.shared.compactFolderNames = $0 }),
+        .init(key: "showTabNames", section: "appearance", ru: "Подписи вкладок", en: "Tab labels", read: { SGSimpleSettings.shared.showTabNames }, write: { SGSimpleSettings.shared.showTabNames = $0 }),
+        .init(key: "wideChannelPosts", section: "appearance", ru: "Широкие посты каналов", en: "Wide channel posts", read: { SGSimpleSettings.shared.wideChannelPosts }, write: { SGSimpleSettings.shared.wideChannelPosts = $0 }),
+        .init(key: "secondsInMessages", section: "appearance", ru: "Секунды в сообщениях", en: "Message timestamps with seconds", read: { SGSimpleSettings.shared.secondsInMessages }, write: { SGSimpleSettings.shared.secondsInMessages = $0 }),
+        .init(key: "stickerTimestamp", section: "appearance", ru: "Время на стикерах", en: "Sticker timestamps", read: { SGSimpleSettings.shared.stickerTimestamp }, write: { SGSimpleSettings.shared.stickerTimestamp = $0 }),
+        .init(key: "hideReactions", section: "chats", ru: "Скрывать реакции", en: "Hide reactions", read: { SGSimpleSettings.shared.hideReactions }, write: { SGSimpleSettings.shared.hideReactions = $0 }),
+        .init(key: "disableSendAsButton", section: "chats", ru: "Скрывать «Отправить от имени»", en: "Hide send-as button", read: { SGSimpleSettings.shared.disableSendAsButton }, write: { SGSimpleSettings.shared.disableSendAsButton = $0 }),
+        .init(key: "hideChannelBottomButton", section: "chats", ru: "Скрывать нижнюю кнопку канала", en: "Hide channel bottom button", read: { SGSimpleSettings.shared.hideChannelBottomButton }, write: { SGSimpleSettings.shared.hideChannelBottomButton = $0 }),
+        .init(key: "disableScrollToNextChannel", section: "chats", ru: "Не переходить к следующему каналу", en: "Disable next-channel swipe", read: { SGSimpleSettings.shared.disableScrollToNextChannel }, write: { SGSimpleSettings.shared.disableScrollToNextChannel = $0 }),
+        .init(key: "disableScrollToNextTopic", section: "chats", ru: "Не переходить к следующей теме", en: "Disable next-topic swipe", read: { SGSimpleSettings.shared.disableScrollToNextTopic }, write: { SGSimpleSettings.shared.disableScrollToNextTopic = $0 }),
+        .init(key: "disableSnapDeletionEffect", section: "chats", ru: "Без анимации удаления", en: "Disable deletion animation", read: { SGSimpleSettings.shared.disableSnapDeletionEffect }, write: { SGSimpleSettings.shared.disableSnapDeletionEffect = $0 }),
+        .init(key: "rememberLastFolder", section: "chats", ru: "Запоминать последнюю папку", en: "Remember last folder", read: { SGSimpleSettings.shared.rememberLastFolder }, write: { SGSimpleSettings.shared.rememberLastFolder = $0 }),
+        .init(key: "confirmCalls", section: "chats", ru: "Подтверждать звонки", en: "Confirm calls", read: { SGSimpleSettings.shared.confirmCalls }, write: { SGSimpleSettings.shared.confirmCalls = $0 }),
+        .init(key: "sendWithReturnKey", section: "chats", ru: "Отправлять клавишей Return", en: "Send with Return", read: { SGSimpleSettings.shared.sendWithReturnKey }, write: { SGSimpleSettings.shared.sendWithReturnKey = $0 }),
+        .init(key: "showProfileId", section: "profile", ru: "Показывать ID профиля", en: "Show profile ID", read: { SGSimpleSettings.shared.showProfileId }, write: { SGSimpleSettings.shared.showProfileId = $0 }),
+        .init(key: "showDC", section: "profile", ru: "Показывать дата-центр", en: "Show data center", read: { SGSimpleSettings.shared.showDC }, write: { SGSimpleSettings.shared.showDC = $0 }),
+        .init(key: "showCreationDate", section: "profile", ru: "Показывать дату создания", en: "Show creation date", read: { SGSimpleSettings.shared.showCreationDate }, write: { SGSimpleSettings.shared.showCreationDate = $0 }),
+        .init(key: "showRegDate", section: "profile", ru: "Показывать доступную дату регистрации", en: "Show available registration date", read: { SGSimpleSettings.shared.showRegDate }, write: { SGSimpleSettings.shared.showRegDate = $0 }),
+        .init(key: "hidePhoneInSettings", section: "profile", ru: "Скрывать свой номер в настройках", en: "Hide own phone number in settings", read: { SGSimpleSettings.shared.hidePhoneInSettings }, write: { SGSimpleSettings.shared.hidePhoneInSettings = $0 }),
+        .init(key: "startTelescopeWithRearCam", section: "media", ru: "Кружки с задней камеры", en: "Start video messages with rear camera", read: { SGSimpleSettings.shared.startTelescopeWithRearCam }, write: { SGSimpleSettings.shared.startTelescopeWithRearCam = $0 }),
+        .init(key: "disableGalleryCamera", section: "media", ru: "Скрывать камеру в галерее", en: "Hide gallery camera", read: { SGSimpleSettings.shared.disableGalleryCamera }, write: { SGSimpleSettings.shared.disableGalleryCamera = $0 }),
+        .init(key: "disableGalleryCameraPreview", section: "media", ru: "Без предпросмотра камеры в галерее", en: "Disable gallery camera preview", read: { SGSimpleSettings.shared.disableGalleryCameraPreview }, write: { SGSimpleSettings.shared.disableGalleryCameraPreview = $0 }),
+        .init(key: "defaultEmojisFirst", section: "media", ru: "Обычные эмодзи первыми", en: "Standard emoji first", read: { SGSimpleSettings.shared.defaultEmojisFirst }, write: { SGSimpleSettings.shared.defaultEmojisFirst = $0 }),
+        .init(key: "forceEmojiTab", section: "media", ru: "Всегда открывать вкладку эмодзи", en: "Always open emoji tab", read: { SGSimpleSettings.shared.forceEmojiTab }, write: { SGSimpleSettings.shared.forceEmojiTab = $0 }),
+        .init(key: "forceBuiltInMic", section: "media", ru: "Встроенный микрофон", en: "Use built-in microphone", read: { SGSimpleSettings.shared.forceBuiltInMic }, write: { SGSimpleSettings.shared.forceBuiltInMic = $0 }),
+        .init(key: "quickTranslateButton", section: "media", ru: "Быстрая кнопка перевода", en: "Quick translate button", read: { SGSimpleSettings.shared.quickTranslateButton }, write: { SGSimpleSettings.shared.quickTranslateButton = $0 }),
+        .init(key: "forceSystemSharing", section: "media", ru: "Системное меню «Поделиться»", en: "System share sheet", read: { SGSimpleSettings.shared.forceSystemSharing }, write: { SGSimpleSettings.shared.forceSystemSharing = $0 }),
+        .init(key: "contextShowJson", section: "menu", ru: "JSON сообщения", en: "Message JSON", read: { SGSimpleSettings.shared.contextShowJson }, write: { SGSimpleSettings.shared.contextShowJson = $0 }),
+        .init(key: "contextShowSaveToCloud", section: "menu", ru: "Сохранить в Избранное", en: "Save to Saved Messages", read: { SGSimpleSettings.shared.contextShowSaveToCloud }, write: { SGSimpleSettings.shared.contextShowSaveToCloud = $0 }),
+        .init(key: "contextShowSelectFromUser", section: "menu", ru: "Выбрать сообщения автора", en: "Select messages from sender", read: { SGSimpleSettings.shared.contextShowSelectFromUser }, write: { SGSimpleSettings.shared.contextShowSelectFromUser = $0 }),
+        .init(key: "contextShowSaveMedia", section: "menu", ru: "Сохранить медиа", en: "Save media", read: { SGSimpleSettings.shared.contextShowSaveMedia }, write: { SGSimpleSettings.shared.contextShowSaveMedia = $0 }),
+        .init(key: "contextShowMessageReplies", section: "menu", ru: "Ответы на сообщение", en: "Message replies", read: { SGSimpleSettings.shared.contextShowMessageReplies }, write: { SGSimpleSettings.shared.contextShowMessageReplies = $0 }),
+        .init(key: "contextShowHideForwardName", section: "menu", ru: "Пересылка без имени", en: "Hide forwarding author", read: { SGSimpleSettings.shared.contextShowHideForwardName }, write: { SGSimpleSettings.shared.contextShowHideForwardName = $0 }),
+        .init(key: "contextShowReport", section: "menu", ru: "Пункт жалобы", en: "Report action", read: { SGSimpleSettings.shared.contextShowReport }, write: { SGSimpleSettings.shared.contextShowReport = $0 }),
+        .init(key: "contextShowPin", section: "menu", ru: "Закрепить сообщение", en: "Pin action", read: { SGSimpleSettings.shared.contextShowPin }, write: { SGSimpleSettings.shared.contextShowPin = $0 }),
+        .init(key: "contextShowReply", section: "menu", ru: "Ответить", en: "Reply action", read: { SGSimpleSettings.shared.contextShowReply }, write: { SGSimpleSettings.shared.contextShowReply = $0 }),
+        .init(key: "hideStories", section: "stories", ru: "Скрывать истории", en: "Hide stories", read: { SGSimpleSettings.shared.hideStories }, write: { SGSimpleSettings.shared.hideStories = $0 }),
+        .init(key: "warnOnStoriesOpen", section: "stories", ru: "Подтверждать открытие историй", en: "Confirm opening stories", read: { SGSimpleSettings.shared.warnOnStoriesOpen }, write: { SGSimpleSettings.shared.warnOnStoriesOpen = $0 }),
+        .init(key: "disableSwipeToRecordStory", section: "stories", ru: "Отключить свайп записи истории", en: "Disable story camera swipe", read: { SGSimpleSettings.shared.disableSwipeToRecordStory }, write: { SGSimpleSettings.shared.disableSwipeToRecordStory = $0 }),
+        .init(key: "hideShareButton", section: "appearance", ru: "Скрывать кнопку пересылки сбоку", en: "Hide side share button", read: { SGExteraSettings.hideShareButton }, write: { SGExteraSettings.hideShareButton = $0 }),
+        .init(key: "hideEditedLabel", section: "appearance", ru: "Скрывать пометку изменения", en: "Hide edited label", read: { SGExteraSettings.hideEditedLabel }, write: { SGExteraSettings.hideEditedLabel = $0 }),
+    ]
+}

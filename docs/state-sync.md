@@ -1112,3 +1112,8 @@ gets a shrunk test before its fix. The comparison with master, and every model r
   `docs/superpowers/specs/2026-10-15-difference-too-long-design.md` (the differenceTooLong rules).
 - `docs/superpowers/plans/`: the stage plans, kept as history.
 - `docs/superpowers/plans/2026-10-14-state-sync-foundation/followups.md`: what each stage parked.
+
+
+## Niggagram local retention adaptation (13.2.1)
+
+`StateReplay+Messages.swift` filters received cloud deletions through `sgArchiveDeletedMessages` before deletion, including global IDs. The existing opt-in local retention policy and per-account Postbox remain the source of truth. Timed media retained by this fork are not replaced by expired-media placeholders in history additions or edits. These are deliberate fork behavior differences; upstream's standard deletion semantics continue with retention disabled. No state-operation scheduling, retry policy, or transaction boundaries were changed. Account deletion still removes that account's database. Full state-sync regression tests and two-account runtime verification remain required after this port.

@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import SwiftSignalKit
 import AVFoundation
@@ -91,6 +92,11 @@ final class CameraDeviceContext {
     
     private func maxDimensions(additional: Bool, preferWide: Bool) -> CMVideoDimensions {
         if self.isRoundVideo && self.exclusive {
+            if SGPrivacySettings.videoNotes60FPS {
+                // VGA formats on recent iPhones may stop at 30 FPS. Capture HD
+                // and let CameraOutput crop/scale to the video-message size.
+                return CMVideoDimensions(width: 1920, height: 1080)
+            }
             return CMVideoDimensions(width: 640, height: 480)
         } else {
             if additional || preferWide {
@@ -102,6 +108,9 @@ final class CameraDeviceContext {
     }
     
     private func preferredMaxFrameRate(useLower: Bool) -> Double {
+        if self.isRoundVideo && self.exclusive && SGPrivacySettings.videoNotes60FPS {
+            return 60.0
+        }
         if !self.exclusive || self.isRoundVideo || useLower {
             return 30.0
         }
