@@ -1,6 +1,30 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var showHistoryButton: Bool {
+        get { flag("showHistoryButton") }
+        set { set(newValue, "showHistoryButton") }
+    }
+    public static var showClearButton: Bool {
+        get { flag("showClearButton", defaultValue: true) }
+        set { set(newValue, "showClearButton") }
+    }
+    public static var pauseOnMinimizeVoice: Bool {
+        get { flag("pauseOnMinimizeVoice") }
+        set { set(newValue, "pauseOnMinimizeVoice") }
+    }
+    public static var pauseOnMinimizeRound: Bool {
+        get { flag("pauseOnMinimizeRound") }
+        set { set(newValue, "pauseOnMinimizeRound") }
+    }
+    public static var showCopyPhotoButton: Bool {
+        get { flag("showCopyPhotoButton", defaultValue: true) }
+        set { set(newValue, "showCopyPhotoButton") }
+    }
+    public static var showRepeatMessageButton: Bool {
+        get { flag("showRepeatMessageButton") }
+        set { set(newValue, "showRepeatMessageButton") }
+    }
     public static var filterZalgo: Bool {
         get { flag("filterZalgo", defaultValue: true) }
         set { set(newValue, "filterZalgo") }

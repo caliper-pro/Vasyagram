@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import SwiftSignalKit
 import TelegramCore
@@ -137,6 +138,7 @@ final class SharedMediaPlayer {
     private let state = Promise<SharedMediaPlaylistState?>(nil)
     
     private var playbackStateValueDisposable: Disposable?
+    private let backgroundPauseDisposable = MetaDisposable()
     private var _playbackStateValue: SharedMediaPlayerState?
     private let playbackStateValue = Promise<SharedMediaPlayerState?>()
     var playbackState: Signal<SharedMediaPlayerState?, NoError> {
@@ -368,6 +370,23 @@ final class SharedMediaPlayer {
         |> deliverOnMainQueue).startStrict(next: { [weak self] value in
             self?._playbackStateValue = value
         })
+        self.backgroundPauseDisposable.set(combineLatest(queue: Queue.mainQueue(), self.playbackState, inForeground).startStrict(next: { [weak self] state, isForeground in
+            guard !isForeground, let self, let state, case let .item(item) = state,
+                  let mediaType = item.item.playbackData?.type else { return }
+            let shouldPause: Bool
+            switch mediaType {
+            case .voice: shouldPause = SGExteraSettings.pauseOnMinimizeVoice
+            case .instantVideo: shouldPause = SGExteraSettings.pauseOnMinimizeRound
+            case .music: shouldPause = false
+            }
+            guard shouldPause else { return }
+            switch item.status.status {
+            case .playing, .buffering(_, true, _, _):
+                self.control(.playback(.pause))
+            default:
+                break
+            }
+        }))
         
         if controlPlaybackWithProximity {
             self.proximityManagerIndex = DeviceProximityManager.shared().add { [weak self] value in
@@ -404,6 +423,7 @@ final class SharedMediaPlayer {
     }
     
     deinit {
+        self.backgroundPauseDisposable.dispose()
         self.stateDisposable?.dispose()
         self.markItemAsPlayedDisposable.dispose()
         self.inForegroundDisposable?.dispose()

@@ -115,6 +115,12 @@ paths += [
     "submodules/TextFormat/Sources/StringWithAppliedEntities.swift",
     "mod-tools/tests/ExteraTextFilterTests.swift"
 ]
+paths += [
+    "submodules/Postbox/Sources/MediaBox.swift",
+    "submodules/Postbox/Tests/MediaBoxStalePartialFilesTests.swift",
+    "submodules/TelegramCore/Sources/TelegramEngine/Resources/CollectCacheUsageStats.swift",
+    "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

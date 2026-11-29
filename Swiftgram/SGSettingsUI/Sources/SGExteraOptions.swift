@@ -30,6 +30,12 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "showHistoryButton", section: "menu", ru: "История сообщений автора", en: "Sender message history", read: { SGExteraSettings.showHistoryButton }, write: { SGExteraSettings.showHistoryButton = $0 }),
+        .init(key: "showClearButton", section: "menu", ru: "Очистить кэш медиа сообщения", en: "Clear message media cache", read: { SGExteraSettings.showClearButton }, write: { SGExteraSettings.showClearButton = $0 }),
+        .init(key: "pauseOnMinimizeVoice", section: "media", ru: "Пауза голосовых при сворачивании", en: "Pause voice messages in background", read: { SGExteraSettings.pauseOnMinimizeVoice }, write: { SGExteraSettings.pauseOnMinimizeVoice = $0 }),
+        .init(key: "pauseOnMinimizeRound", section: "media", ru: "Пауза кружков при сворачивании", en: "Pause video messages in background", read: { SGExteraSettings.pauseOnMinimizeRound }, write: { SGExteraSettings.pauseOnMinimizeRound = $0 }),
+        .init(key: "showCopyPhotoButton", section: "menu", ru: "Копировать фото", en: "Copy photo", read: { SGExteraSettings.showCopyPhotoButton }, write: { SGExteraSettings.showCopyPhotoButton = $0 }),
+        .init(key: "showRepeatMessageButton", section: "menu", ru: "Повторить сообщение", en: "Repeat message", read: { SGExteraSettings.showRepeatMessageButton }, write: { SGExteraSettings.showRepeatMessageButton = $0 }),
         .init(key: "pluginsSafeMode", section: "plugins", ru: "Приостановить все плагины", en: "Pause all plugins", read: { SGPluginStore.shared.safeMode }, write: { SGPluginStore.shared.safeMode = $0 }),
         .init(key: "pluginsCompactView", section: "plugins", ru: "Компактный список плагинов", en: "Compact plugin list", read: { SGPluginStore.shared.compactView }, write: { SGPluginStore.shared.compactView = $0 }),
         .init(key: "filterZalgo", section: "appearance", ru: "Фильтр Zalgo при отображении текста", en: "Filter Zalgo in displayed text", read: { SGExteraSettings.filterZalgo }, write: { SGExteraSettings.filterZalgo = $0 }),

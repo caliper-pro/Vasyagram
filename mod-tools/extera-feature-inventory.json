@@ -729,8 +729,19 @@
     {
       "android_key": "showCopyPhotoButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Save-media menu does not implement copying a photo to the clipboard."
+      "status": "adapted_iOS",
+      "ios_detail": "Separate Copy photo action for cached images, including images with captions; also available for supported anchored ephemeral-message UI. Preserves ordinary Copy text behavior.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "showSaveMessageButton",
@@ -741,20 +752,56 @@
     {
       "android_key": "showRepeatMessageButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Normal Repeat prepares current-chat forwarding with hidden sender and retained captions; native composer sends after user presses Send. Direct long-press send and non-forwardable reconstruction remain pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "showClearButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Clear cache action for locally available cloud photos/documents, via native per-message storage API; retains message, active downloads/playback and correct storage accounting. Webpage media and transcription-clear parity remain pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Resources/CollectCacheUsageStats.swift",
+        "submodules/Postbox/Sources/MediaBox.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "showHistoryButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Message history opens native search filtered by the selected author in groups; excludes scheduled messages and thread headers.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "showReportButton",
@@ -891,14 +938,36 @@
     {
       "android_key": "pauseOnMinimizeVoice",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "SharedMediaPlayer pauses voice playback when app is backgrounded and prevents background auto-advance from restarting it; independent of video messages and music.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "pauseOnMinimizeRound",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "SharedMediaPlayer pauses instant-video messages when app is backgrounded; independent of voice messages and music.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "messageExportWatermark",
@@ -1061,8 +1130,14 @@
     {
       "android_key": "pluginsDisableArtOpts",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "excluded",
+      "ios_detail": "Android ART ProfileSaver optimisation switch has no corresponding runtime on iOS.",
+      "exclusion_reason": "Original PluginsController.applyArtOpts invokes XposedBridge.disableProfileSaver. iOS has neither Android ART nor its ProfileSaver; this must not be relabelled as a WebKit/JavaScript optimisation switch.",
+      "android_evidence": {
+        "source": "TMessagesProj/src/full/java/com/exteragram/messenger/plugins/PluginsController.kt",
+        "symbol": "applyArtOpts / XposedBridge.disableProfileSaver",
+        "commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+      }
     },
     {
       "android_key": "pluginsUnknownSources",

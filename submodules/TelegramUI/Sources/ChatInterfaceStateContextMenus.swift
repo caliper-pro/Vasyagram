@@ -370,6 +370,25 @@ func updatedChatEditInterfaceMessageState(context: AccountContext, state: ChatPr
     )
 }
 
+private func sgCopyPhotoMenuItem(context: AccountContext, resource: TelegramMediaResource, strings: PresentationStrings, controllerInteraction: ChatControllerInteraction) -> ContextMenuItem {
+    let ru = strings.baseLanguageCode.hasPrefix("ru")
+    return .action(ContextMenuActionItem(text: ru ? "Копировать фото" : "Copy photo", icon: { theme in
+        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.actionSheet.primaryTextColor)
+    }, action: { _, finish in
+        let _ = (context.engine.resources.data(resource: EngineMediaResource(resource), incremental: true)
+        |> take(1)
+        |> deliverOnMainQueue).startStandalone(next: { data in
+            if data.isComplete, let bytes = try? Data(contentsOf: URL(fileURLWithPath: data.path)), let image = UIImage(data: bytes) {
+                UIPasteboard.general.image = image
+                controllerInteraction.displayUndo(.copy(text: strings.Conversation_ImageCopied))
+            } else {
+                controllerInteraction.presentController(textAlertController(context: context, title: nil, text: ru ? "Фото недоступно в кэше. Загрузите его и повторите копирование." : "The photo is no longer cached. Download it and try copying again.", actions: [TextAlertAction(type: .defaultAction, title: strings.Common_OK, action: {})]), nil)
+            }
+        })
+        finish(.default)
+    }))
+}
+
 private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, message: EngineRawMessage, controllerInteraction: ChatControllerInteraction, interfaceInteraction: ChatPanelInterfaceInteraction) -> Signal<ContextController.Items, NoError> {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let isCopyProtected = chatPresentationInterfaceState.copyProtectionEnabled || message.isCopyProtected()
@@ -421,6 +440,9 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
         actions.append(.separator)
         
         let hasCopyableContent = !message.text.isEmpty || richMessageInstantPage != nil || diceEmoji != nil || (resourceAvailable && imageResource != nil)
+        if SGExteraSettings.showCopyPhotoButton, resourceAvailable, let imageResource, !isCopyProtected, !isExpired, !message.containsSecretMedia {
+            actions.append(sgCopyPhotoMenuItem(context: context, resource: imageResource, strings: chatPresentationInterfaceState.strings, controllerInteraction: controllerInteraction))
+        }
         if hasCopyableContent && !isCopyProtected && !isExpired && !isPoll {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuCopy, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Copy"), color: theme.contextMenu.primaryColor)
@@ -1362,6 +1384,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
         
         let isCopyProtected = chatPresentationInterfaceState.copyProtectionEnabled || message.isCopyProtected()
+        if SGExteraSettings.showCopyPhotoButton, messages.count == 1, resourceAvailable, isImage, !isCopyProtected, !isExpired, !message.containsSecretMedia, let resource = loadCopyMediaResource {
+            actions.append(sgCopyPhotoMenuItem(context: context, resource: resource, strings: chatPresentationInterfaceState.strings, controllerInteraction: controllerInteraction))
+        }
         if !messageText.isEmpty || richMessageMarkdown != nil || (resourceAvailable && isImage) || diceEmoji != nil {
             if !isExpired {
                 if !isPoll {
@@ -1517,6 +1542,27 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
+        if SGExteraSettings.showClearButton, resourceAvailable, messages.count == 1, message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia {
+            let hasCloudMedia = message.effectiveMedia.contains(where: { media in
+                if let file = media as? TelegramMediaFile { return file.resource is CloudDocumentMediaResource }
+                if let image = media as? TelegramMediaImage {
+                    return image.representations.contains(where: { $0.resource is CloudPhotoSizeMediaResource })
+                }
+                return false
+            })
+            if hasCloudMedia {
+                let ru = chatPresentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
+                actions.append(.action(ContextMenuActionItem(text: ru ? "Очистить кэш" : "Clear cache", icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, finish in
+                    let _ = (context.engine.resources.clearStorage(messages: [EngineMessage(message)])
+                    |> deliverOnMainQueue).startStandalone(completed: {
+                        controllerInteraction.displayUndo(.info(title: nil, text: ru ? "Неиспользуемые файлы кэша сообщения очищены. Сообщение сохранено." : "Unused cached files were cleared. The message was kept.", timeout: nil, customUndoText: nil))
+                    })
+                    finish(.default)
+                })))
+            }
+        }
         if resourceAvailable, (!message.containsSecretMedia || sgCanSaveTimedMedia(message)) && (!isCopyProtected || sgCanSaveTimedMedia(message)) {
             var mediaReference: AnyMediaReference?
             var isVideo = false
@@ -1979,7 +2025,36 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
 
+        if SGExteraSettings.showHistoryButton, messages.count == 1, !isReplyThreadHead, message.id.namespace == Namespaces.Message.Cloud, let author = message.author {
+            let peer = chatPresentationInterfaceState.renderedPeer?.chatMainPeer
+            var isGroup = peer is TelegramGroup
+            if let channel = peer as? TelegramChannel, case .group = channel.info { isGroup = true }
+            var isScheduled = false
+            if case .scheduledMessages = chatPresentationInterfaceState.subject { isScheduled = true }
+            if isGroup && !isScheduled {
+                let ru = chatPresentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
+                actions.append(.action(ContextMenuActionItem(text: ru ? "История сообщений" : "Message history", icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Search"), color: theme.actionSheet.primaryTextColor)
+                }, action: { _, finish in
+                    interfaceInteraction.beginMessageSearch(.member(author), "")
+                    finish(.dismissWithoutContent)
+                })))
+            }
+        }
         if data.messageActions.options.contains(.forward) {
+            if SGExteraSettings.showRepeatMessageButton, canReply, canSendMessagesToChat(chatPresentationInterfaceState), !isCopyProtected, message.id.peerId != context.account.peerId, messages.allSatisfy({ $0.id.namespace == Namespaces.Message.Cloud && !$0.containsSecretMedia && !$0.isCopyProtected() }) {
+                var isScheduled = false
+                if case .scheduledMessages = chatPresentationInterfaceState.subject { isScheduled = true }
+                if !isScheduled {
+                    let ru = chatPresentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
+                    actions.append(.action(ContextMenuActionItem(text: ru ? "Повторить" : "Repeat", icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Resend"), color: theme.actionSheet.primaryTextColor)
+                    }, action: { _, finish in
+                        interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "repeatInCurrentChat")
+                        finish(.dismissWithoutContent)
+                    })))
+                }
+            }
             if !isCopyProtected || messages.allSatisfy({ sgCanCopyProtectedMessage($0) }) {
                 actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Conversation_ContextMenuForward, icon: { theme in
                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.primaryTextColor)

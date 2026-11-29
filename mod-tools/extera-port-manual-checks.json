@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "note": "Acceptance checks for the iOS port. These are not test results. Compilation and simulator/device runs remain disabled at the user's request.",
+  "checks": [
+    {
+      "id": "settings_entry",
+      "state": "not_run",
+      "steps": "Open the main settings screen, then tap exteraGram.",
+      "expected": "Separate row named exactly exteraGram immediately below Nigga; original outline icon; no duplicate entry inside Nigga; opens the adapted preferences."
+    },
+    {
+      "id": "copy_captioned_photo",
+      "state": "not_run",
+      "steps": "Download a photo with a caption. Enable Copy photo, open its context menu and choose Copy photo. Paste into the composer or another image-capable app. Then repeat using the original Copy action.",
+      "expected": "Copy photo pastes an image; original Copy pastes the caption. Disabling the preference removes only the extra action."
+    },
+    {
+      "id": "copy_evicted_photo",
+      "state": "not_run",
+      "steps": "Open the menu for a cached photo, remove its cached resource before tapping Copy photo, then tap the action.",
+      "expected": "A cache-unavailable message is shown and the previous clipboard content is preserved."
+    },
+    {
+      "id": "sender_history",
+      "state": "not_run",
+      "steps": "Enable sender history. Open a group message context menu and choose Message history.",
+      "expected": "Native search opens with the chosen author filter in the same group; scheduled messages and a thread header do not offer the action."
+    },
+    {
+      "id": "repeat_prepare",
+      "state": "not_run",
+      "steps": "Enable Repeat. Use it on a normal cloud message, a captioned photo and an album in a writable chat with an existing draft.",
+      "expected": "No automatic send. The native forward composer is prepared for the current destination with sender hidden and caption retained. Existing typed draft text is preserved. Pressing Send uses normal rights, paid-message and slow-mode checks."
+    },
+    {
+      "id": "repeat_direct_long_press",
+      "state": "not_implemented",
+      "expected": "Original Android long-press direct-repeat behavior still needs a separate implementation that preserves the draft and native send restrictions."
+    },
+    {
+      "id": "message_cache_clear",
+      "state": "not_run",
+      "steps": "Clear cached media from a normal cloud photo/file context menu. Repeat while a media resource is being kept by playback or a download.",
+      "expected": "Unused cached resources disappear and can be downloaded again; the message remains. Kept resources and their storage totals remain intact. Only actually removed IDs get cache-status notifications."
+    },
+    {
+      "id": "voice_background_pause",
+      "state": "not_run",
+      "steps": "Test voice and instant-video playback with each background-pause switch on/off separately; background and foreground the app, then test music and playlist auto-advance.",
+      "expected": "Only the selected message type pauses when backgrounded, including a new playlist item started in the background. Music is unaffected. Foregrounding does not automatically resume a paused message."
+    },
+    {
+      "id": "kept_resource_notifications",
+      "state": "test_written_not_run",
+      "test_source": "submodules/Postbox/Tests/MediaBoxStalePartialFilesTests.swift",
+      "test_symbol": "testExplicitCacheRemovalDoesNotNotifySkippedKeptResources",
+      "expected": "A skipped kept resource retains its files and receives no false remote notification; an unkept requested resource is removed."
+    }
+  ]
+}

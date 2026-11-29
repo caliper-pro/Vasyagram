@@ -514,15 +514,11 @@ func _internal_clearStorage(account: Account, messages: [Message]) -> Signal<Nev
                 extractMediaResourceIds(message: message, resourceIds: &resourceIds)
             }
             
-            var removeIds: [Data] = []
-            for resourceId in resourceIds {
-                if let id = resourceId.stringRepresentation.data(using: .utf8) {
-                    removeIds.append(id)
-                }
-            }
-            
-            mediaBox.storageBox.remove(ids: removeIds)
-            let _ = mediaBox.removeCachedResources(Array(resourceIds)).start(completed: {
+            // Live playback/downloads may keep a resource. Remove index entries only
+            // for files actually evicted, so retained files remain in storage totals.
+            let _ = mediaBox.removeCachedResourcesWithResult(Array(resourceIds), notify: true).start(next: { removedIds in
+                mediaBox.storageBox.remove(ids: removedIds.compactMap { $0.stringRepresentation.data(using: .utf8) })
+            }, completed: {
                 subscriber.putCompletion()
             })
         }

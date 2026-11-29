@@ -2010,6 +2010,23 @@ extension ChatControllerImpl {
                 // MARK: Swiftgram
                 if let mode = mode {
                     switch (mode) {
+                        case "repeatInCurrentChat":
+                            guard canSendMessagesToChat(strongSelf.presentationInterfaceState), !strongSelf.presentationInterfaceState.copyProtectionEnabled,
+                                  let peerId = strongSelf.chatLocation.peerId,
+                                  messages.allSatisfy({ $0.id.peerId == peerId && $0.id.namespace == Namespaces.Message.Cloud && !$0.isCopyProtected() && !$0.containsSecretMedia }) else { return }
+                            if case .scheduledMessages = strongSelf.presentationInterfaceState.subject { return }
+                            let _ = strongSelf.presentVoiceMessageDiscardAlert(action: { [weak self] in
+                                guard let self else { return }
+                                self.updateChatPresentationInterfaceState(animated: true, interactive: true, {
+                                    $0.updatedInterfaceState({
+                                        $0.withUpdatedForwardMessageIds(forwardMessageIds)
+                                            .withUpdatedForwardOptionsState(ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                                            .withoutSelectionState()
+                                    }).updatedSearch(nil)
+                                })
+                                self.updateItemNodesSearchTextHighlightStates()
+                                self.searchResultsController = nil
+                            })
                         case "forwardMessagesToCloudWithNoNamesAndOpen":
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: true)
                         case "forwardMessagesToCloud":
