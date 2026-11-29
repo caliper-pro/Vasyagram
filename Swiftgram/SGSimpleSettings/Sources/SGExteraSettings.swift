@@ -1,6 +1,18 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var hideReactionsInPrivateChats: Bool {
+        get { flag("hideReactionsInPrivateChats") }
+        set { set(newValue, "hideReactionsInPrivateChats") }
+    }
+    public static var hideReactionsInGroups: Bool {
+        get { flag("hideReactionsInGroups") }
+        set { set(newValue, "hideReactionsInGroups") }
+    }
+    public static var hideReactionsInChannels: Bool {
+        get { flag("hideReactionsInChannels") }
+        set { set(newValue, "hideReactionsInChannels") }
+    }
     public enum DefaultProfileTab: Int, CaseIterable {
         case standard = 0
         case media = 1

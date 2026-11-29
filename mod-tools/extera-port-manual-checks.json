@@ -79,6 +79,18 @@
       "state": "not_run",
       "steps": "Choose each default tab, then open profiles with and without common groups/media. Test slow-loading tabs, manual swipe/tap before loading completes and explicit media/gifts/story deep links.",
       "expected": "Configured tab opens when available, including a late-arriving tab. Missing tabs fall back to native order. A user-selected tab or explicit initial route is not replaced."
+    },
+    {
+      "id": "reaction_visibility_by_chat_type",
+      "state": "not_run",
+      "steps": "Enable only private-chat filtering and reopen private, basic group, supergroup and broadcast chats with reacted text, albums, documents, polls, stickers and round videos. Repeat with group-only and channel-only filtering, then disable all three. Check both incoming/outgoing messages and inline/date/footer layouts.",
+      "expected": "Only the selected chat type loses reaction chips and associated empty footer spacing. Message effects and date/status remain. Other types stay unchanged. Disabling restores reactions without a server mutation."
+    },
+    {
+      "id": "reaction_visibility_saved_tags_and_backup",
+      "state": "not_run",
+      "steps": "Enable all three filters. Reopen Saved Messages with tagged messages, export preferences, change the flags, then import. Compare another Telegram client on the same account.",
+      "expected": "Saved Messages tags remain visible and interactive; all three Boolean preferences round-trip independently. Server reaction state is unchanged. Existing global Swiftgram hideReactions preference keeps its previous behavior."
     }
   ]
 }

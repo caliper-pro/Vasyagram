@@ -35,6 +35,9 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "hideReactionsInPrivateChats", section: "chats", ru: "Скрывать реакции в личных чатах", en: "Hide reactions in private chats", read: { SGExteraSettings.hideReactionsInPrivateChats }, write: { SGExteraSettings.hideReactionsInPrivateChats = $0 }),
+        .init(key: "hideReactionsInGroups", section: "chats", ru: "Скрывать реакции в группах", en: "Hide reactions in groups", read: { SGExteraSettings.hideReactionsInGroups }, write: { SGExteraSettings.hideReactionsInGroups = $0 }),
+        .init(key: "hideReactionsInChannels", section: "chats", ru: "Скрывать реакции в каналах", en: "Hide reactions in channels", read: { SGExteraSettings.hideReactionsInChannels }, write: { SGExteraSettings.hideReactionsInChannels = $0 }),
         .init(key: "cameraStabilization", section: "media", ru: "Стабилизация камеры", en: "Camera stabilization", read: { SGExteraSettings.cameraStabilization }, write: { SGExteraSettings.cameraStabilization = $0 }),
         .init(key: "rememberLastUsedCamera", section: "media", ru: "Запоминать камеру кружков", en: "Remember video-message camera", read: { SGExteraSettings.rememberLastUsedCamera }, write: { SGExteraSettings.rememberLastUsedCamera = $0 }),
         .init(key: "startWithWideAngleCamera", section: "media", ru: "Кружки с ультраширокой камеры", en: "Start video messages with ultra-wide camera", read: { SGExteraSettings.startWithWideAngleCamera }, write: { SGExteraSettings.startWithWideAngleCamera = $0 }),

@@ -512,20 +512,53 @@
     {
       "android_key": "hideReactionsInPrivateChats",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "One global Swiftgram reaction setting does not implement per-private-chat filtering."
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideReactionsInChannels",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "One global Swiftgram reaction setting does not implement a channel-specific filter."
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideReactionsInGroups",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "One global Swiftgram reaction setting does not implement a group-specific filter."
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "doubleTapAction",
