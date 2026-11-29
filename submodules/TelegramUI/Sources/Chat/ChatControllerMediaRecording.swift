@@ -122,6 +122,172 @@ import ChatEmptyNode
 import ChatMediaInputStickerGridItem
 
 extension ChatControllerImpl {
+    func sgChooseVideoMessageCamera() {
+        guard self.sgVideoMessageCameraChooser == nil else { return }
+        let sheet = ActionSheetController(presentationData: self.presentationData)
+        self.sgVideoMessageCameraChooser = sheet
+        let requestId = self.beginMediaRecordingRequestId
+        let russian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+        var selectedFrontCamera: Bool?
+        sheet.setItemGroups([
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: russian ? "Фронтальная камера" : "Front camera", color: .accent, action: { [weak sheet] in
+                    selectedFrontCamera = true
+                    sheet?.dismissAnimated()
+                }),
+                ActionSheetButtonItem(title: russian ? "Задняя камера" : "Rear camera", color: .accent, action: { [weak sheet] in
+                    selectedFrontCamera = false
+                    sheet?.dismissAnimated()
+                })
+            ]),
+            ActionSheetItemGroup(items: [ActionSheetButtonItem(title: self.presentationData.strings.Common_Cancel, color: .accent, action: { [weak sheet] in
+                sheet?.dismissAnimated()
+            })])
+        ])
+        sheet.dismissed = { [weak self, weak sheet] cancelled in
+            guard let self, let sheet, self.sgVideoMessageCameraChooser === sheet else { return }
+            self.sgVideoMessageCameraChooser = nil
+            guard !cancelled, let selectedFrontCamera else { return }
+            // Wait for the sheet to leave its presentation container. Selection
+            // is a new, locked recording request, independent of the first hold.
+            Queue.mainQueue().async { [weak self] in
+                guard let self, self.beginMediaRecordingRequestId == requestId,
+                      self.isViewLoaded, self.view.window != nil,
+                      UIApplication.shared.applicationState == .active,
+                      SGExteraSettings.videoMessagesCamera == .ask else { return }
+                self.beginMediaRecordingRequestId += 1
+                self.sgBeginMediaRecording(isVideo: true, initialFrontCamera: selectedFrontCamera, lockVideoRecording: true)
+            }
+        }
+        self.present(sheet, in: .window(.root))
+    }
+
+    func sgBeginMediaRecording(isVideo: Bool, initialFrontCamera: Bool? = nil, lockVideoRecording: Bool = false) {
+
+        self.dismissAllTooltips()
+
+        self.mediaRecordingModeTooltipController?.dismiss()
+        self.interfaceInteraction?.updateShowWebView { _ in
+            return false
+        }
+
+        var bannedMediaInput = false
+        if let peer = self.presentationInterfaceState.renderedPeer?.peer {
+            if let channel = peer as? TelegramChannel {
+                if channel.hasBannedPermission(.banSendVoice) != nil && channel.hasBannedPermission(.banSendInstantVideos) != nil {
+                    bannedMediaInput = true
+                } else if channel.hasBannedPermission(.banSendVoice) != nil {
+                    if !isVideo {
+                        self.controllerInteraction?.displayUndo(.info(title: nil, text: self.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
+                        return
+                    }
+                } else if channel.hasBannedPermission(.banSendInstantVideos) != nil {
+                    if isVideo {
+                        self.controllerInteraction?.displayUndo(.info(title: nil, text: self.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
+                        return
+                    }
+                }
+            } else if let group = peer as? TelegramGroup {
+                if group.hasBannedPermission(.banSendVoice) && group.hasBannedPermission(.banSendInstantVideos) {
+                    bannedMediaInput = true
+                } else if group.hasBannedPermission(.banSendVoice) {
+                    if !isVideo {
+                        self.controllerInteraction?.displayUndo(.info(title: nil, text: self.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
+                        return
+                    }
+                } else if group.hasBannedPermission(.banSendInstantVideos) {
+                    if isVideo {
+                        self.controllerInteraction?.displayUndo(.info(title: nil, text: self.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
+                        return
+                    }
+                }
+            }
+        }
+
+        if bannedMediaInput {
+            self.controllerInteraction?.displayUndo(.universal(animation: "premium_unlock", scale: 1.0, colors: ["__allcolors__": UIColor(white: 1.0, alpha: 1.0)], title: nil, text: self.restrictedSendingContentsText(), customUndoText: nil, timeout: nil))
+            return
+        }
+
+        if isVideo {
+            guard self.audioRecorderValue == nil, self.videoRecorderValue == nil,
+                  self.presentationInterfaceState.interfaceState.mediaDraftState == nil else { return }
+        }
+        if isVideo && initialFrontCamera == nil && SGExteraSettings.videoMessagesCamera == .ask {
+            self.sgChooseVideoMessageCamera()
+            return
+        }
+        let selectedFrontCamera: Bool?
+        if let initialFrontCamera {
+            selectedFrontCamera = initialFrontCamera
+        } else if isVideo {
+            switch SGExteraSettings.videoMessagesCamera {
+            case .front: selectedFrontCamera = true
+            case .rear: selectedFrontCamera = false
+            case .swiftgram, .ask: selectedFrontCamera = nil
+            }
+        } else {
+            selectedFrontCamera = nil
+        }
+        let requestId = self.beginMediaRecordingRequestId
+        let begin: () -> Void = { [weak self] in
+            guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
+                return
+            }
+            guard checkAvailableDiskSpace(context: strongSelf.context, push: { [weak self] c in
+                self?.present(c, in: .window(.root))
+            }) else {
+                return
+            }
+            let hasOngoingCall: Signal<Bool, NoError> = strongSelf.context.sharedContext.hasOngoingCall.get()
+            let _ = (hasOngoingCall
+            |> take(1)
+            |> deliverOnMainQueue).startStandalone(next: { hasOngoingCall in
+                guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
+                    return
+                }
+                if hasOngoingCall {
+                    strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: strongSelf.presentationData.strings.Call_CallInProgressTitle, text: strongSelf.presentationData.strings.Call_RecordingDisabledMessage, actions: [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: {
+                    })]), in: .window(.root))
+                } else {
+                    if isVideo {
+                        guard strongSelf.audioRecorderValue == nil, strongSelf.videoRecorderValue == nil,
+                              strongSelf.presentationInterfaceState.interfaceState.mediaDraftState == nil else { return }
+                        if lockVideoRecording {
+                            strongSelf.lockMediaRecordingRequestId = requestId
+                        }
+                        strongSelf.requestVideoRecorder(initialFrontCamera: selectedFrontCamera)
+                    } else {
+                        strongSelf.requestAudioRecorder(beginWithTone: false)
+                    }
+                }
+            })
+        }
+
+        DeviceAccess.authorizeAccess(to: .microphone(isVideo ? .video : .audio), presentationData: self.presentationData, present: { [weak self] c, a in
+            self?.present(c, in: .window(.root), with: a)
+        }, openSettings: { [weak self] in
+            self?.context.sharedContext.applicationBindings.openSettings()
+        }, { [weak self] granted in
+            guard let self, granted else {
+                return
+            }
+            if isVideo {
+                DeviceAccess.authorizeAccess(to: .camera(.video), presentationData: self.presentationData, present: { [weak self] c, a in
+                    self?.present(c, in: .window(.root), with: a)
+                }, openSettings: { [weak self] in
+                    self?.context.sharedContext.applicationBindings.openSettings()
+                }, { granted in
+                    if granted {
+                        begin()
+                    }
+                })
+            } else {
+                begin()
+            }
+        })
+    }
+
     func requestAudioRecorder(beginWithTone: Bool, existingDraft: ChatInterfaceMediaDraftState.Audio? = nil) {
         if self.audioRecorderValue == nil {
             if self.recorderFeedback == nil && existingDraft == nil {
@@ -147,7 +313,7 @@ extension ChatControllerImpl {
         }
     }
     
-    func requestVideoRecorder() {
+    func requestVideoRecorder(initialFrontCamera: Bool? = nil) {
         if self.videoRecorderValue == nil {
             if let currentInputPanelFrame = self.chatDisplayNode.currentInputPanelFrame() {
                 if self.recorderFeedback == nil {
@@ -182,6 +348,7 @@ extension ChatControllerImpl {
                     viewOnceAvailable: viewOnceAvailable,
                     inputPanelFrame: (currentInputPanelFrame, self.chatDisplayNode.inputNode != nil),
                     chatNode: self.chatDisplayNode.historyNode,
+                    initialFrontCamera: initialFrontCamera,
                     completion: { [weak self] message, silentPosting, scheduleTime, repeatPeriod in
                         guard let self, let videoController = self.videoRecorderValue else {
                             return

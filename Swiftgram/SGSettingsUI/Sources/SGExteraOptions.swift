@@ -10,6 +10,10 @@ struct SGExteraChoice {
     let read: () -> Int
     let write: (Int) -> Void
     func title(for value: Int, russian: Bool = false) -> String {
+        if key == "videoMessagesCamera" {
+            let labels = russian ? ["Фронтальная", "Задняя", "Спрашивать"] : ["Front", "Rear", "Ask every time"]
+            return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
+        }
         if key == "stickerTimeMode" {
             let labels = russian ? ["Обычное положение", "Сбоку", "Скрыто"] : ["Default position", "Beside sticker", "Hidden"]
             return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
@@ -31,6 +35,7 @@ struct SGExteraChoice {
         return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        .init(key: "videoMessagesCamera", section: "media", ru: "Камера кружков", en: "Video-message camera", values: SGExteraSettings.VideoMessagesCamera.allCases.map { $0.rawValue }, read: { SGExteraSettings.videoMessagesCamera.rawValue }, write: { if let value = SGExteraSettings.VideoMessagesCamera(rawValue: $0) { SGExteraSettings.videoMessagesCamera = value } }),
         .init(key: "stickerTimeMode", section: "chats", ru: "Время на стикерах: режим", en: "Sticker timestamp mode", values: SGExteraSettings.StickerTimeMode.allCases.map { $0.rawValue }, read: { SGExteraSettings.stickerTimeMode.rawValue }, write: { if let value = SGExteraSettings.StickerTimeMode(rawValue: $0) { SGExteraSettings.stickerTimeMode = value } }),
         .init(key: "doubleTapAction", section: "chats", ru: "Двойное нажатие: входящие", en: "Double tap: incoming", values: SGExteraSettings.DoubleTapAction.allCases.filter { $0 != .edit }.map { $0.rawValue }, read: { SGExteraSettings.doubleTapIncomingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapIncomingAction = value } }),
         .init(key: "doubleTapActionOutOwner", section: "chats", ru: "Двойное нажатие: свои сообщения", en: "Double tap: own messages", values: SGExteraSettings.DoubleTapAction.allCases.map { $0.rawValue }, read: { SGExteraSettings.doubleTapOutgoingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapOutgoingAction = value } }),

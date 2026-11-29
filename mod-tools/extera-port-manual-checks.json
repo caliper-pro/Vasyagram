@@ -217,6 +217,12 @@
       "state": "not_run",
       "steps": "Open an Instant Page article and cache several embedded photos/videos/documents, leaving the main preview uncached if possible. Reopen the link message context menu, clear cache, and reopen article assets. Test partial downloads, files shared with another message, retained playback/downloads, repeated page media IDs and documents with alternative representations/video thumbnails. Disable showClearButton and repeat.",
       "expected": "Clear cache appears when any supported article resource has local complete/partial bytes, even with no downloaded preview. The same collected resource set is used for availability and removal. Only actually evicted resources change totals/status; active retained data remains. Message, article blocks, captions and other metadata remain. Availability performs no media download/network request and does not block UI on filesystem reads. Device/storage checks still pending."
+    },
+    {
+      "id": "video_message_camera_ask",
+      "state": "not_run",
+      "steps": "Select each camera mode in exteraGram settings, including Ask. In a chat hold the video-note button, release, then choose Front/Rear. Cancel via button, outside tap and navigation; change settings or recording permissions while the chooser is open. Repeat with an active call, low disk space, a media draft, restricted posting, scheduling, paid messages, both capture implementations and remember-camera enabled. Export/import a settings backup.",
+      "expected": "Ask starts no capture before selection. Selected camera starts a locked native recording with Stop/Send/Cancel; original first-hold release sends nothing. Permissions, call/disk/peer restrictions and stale request guards apply again. Cancel/obsolete chooser starts nothing. Front/Rear wins over remembered position; Swiftgram fallback retains the original rear/remember behavior. Existing preview/schedule/paid-send workflows remain native. Camera choice survives backup. Record simulator/device evidence; source checks alone are insufficient."
     }
   ]
 }

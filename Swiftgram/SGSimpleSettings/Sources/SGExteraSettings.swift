@@ -1,6 +1,22 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public enum VideoMessagesCamera: Int, CaseIterable {
+        case swiftgram = -1
+        case front = 0
+        case rear = 1
+        case ask = 2
+    }
+    public static var videoMessagesCamera: VideoMessagesCamera {
+        get {
+            guard let number = UserDefaults.standard.object(forKey: "sg.extera.videoMessagesCamera") as? NSNumber else { return .swiftgram }
+            return VideoMessagesCamera(rawValue: number.intValue) ?? .swiftgram
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.videoMessagesCamera")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
     public enum StickerTimeMode: Int, CaseIterable {
         case swiftgram = -1
         case standard = 0

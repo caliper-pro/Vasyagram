@@ -546,6 +546,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var volumeButtonsListener: VolumeButtonsListener?
     
     var beginMediaRecordingRequestId: Int = 0
+    weak var sgVideoMessageCameraChooser: ActionSheetController?
     var lockMediaRecordingRequestId: Int?
     
     var updateSlowmodeStatusDisposable = MetaDisposable()
