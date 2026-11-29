@@ -109,6 +109,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 mod-tools/prepare-mod-icon.py
+          python3 mod-tools/prepare-unsigned-build.py
           # This artifact is re-signed by the installer. Do not consume expired
           # upstream development profiles or require a CI signing identity.
           printf '\nbuild --features=disable_legacy_signing\n' >> .bazelrc
@@ -194,5 +195,6 @@ jobs:
             fi
             echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
           } >> "$GITHUB_STEP_SUMMARY"
+
 
 
