@@ -768,6 +768,12 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 if !messages[0].containsSecretMedia {
                     loadCopyMediaResource = largestImageRepresentation(image.representations)?.resource
                 }
+            } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+                if let file = content.file {
+                    loadCopyMediaResource = file.resource
+                } else if let image = content.image {
+                    loadCopyMediaResource = largestImageRepresentation(image.representations)?.resource
+                }
             } else if let dice = media as? TelegramMediaDice {
                 diceEmoji = dice.emoji
             } else if let story = media as? TelegramMediaStory {
@@ -1543,14 +1549,37 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             }
         }
         
-        if SGExteraSettings.showClearButton, resourceAvailable, messages.count == 1, message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia {
-            let hasCloudMedia = message.effectiveMedia.contains(where: { media in
+        if SGExteraSettings.showClearButton, messages.count == 1, hasExpandedAudioTranscription,
+           message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia,
+           message.media.contains(where: { ($0 as? TelegramMediaFile)?.isVoice == true }),
+           let transcription = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute,
+           !transcription.isPending, !transcription.text.isEmpty {
+            let ru = chatPresentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
+            actions.append(.action(ContextMenuActionItem(text: ru ? "Очистить расшифровку" : "Clear transcription", icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.actionSheet.primaryTextColor)
+            }, action: { _, finish in
+                let _ = (context.engine.messages.clearLocallyStoredAudioTranscription(messageId: message.id, expected: transcription)
+                |> deliverOnMainQueue).startStandalone(next: { cleared in
+                    let text = cleared
+                        ? (ru ? "Локальная расшифровка очищена. Аудиосообщение сохранено." : "Local transcription cleared. The audio message was kept.")
+                        : (ru ? "Расшифровка изменилась. Откройте меню снова." : "Transcription changed. Reopen the menu.")
+                    controllerInteraction.displayUndo(.info(title: nil, text: text, timeout: nil, customUndoText: nil))
+                })
+                finish(.default)
+            })))
+        } else if SGExteraSettings.showClearButton, resourceAvailable, messages.count == 1, message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia {
+            func hasCloudResource(_ media: EngineRawMedia) -> Bool {
+                if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+                    if let file = content.file, hasCloudResource(file) { return true }
+                    if let image = content.image, hasCloudResource(image) { return true }
+                }
                 if let file = media as? TelegramMediaFile { return file.resource is CloudDocumentMediaResource }
                 if let image = media as? TelegramMediaImage {
                     return image.representations.contains(where: { $0.resource is CloudPhotoSizeMediaResource })
                 }
                 return false
-            })
+            }
+            let hasCloudMedia = message.media.contains(where: { hasCloudResource($0) })
             if hasCloudMedia {
                 let ru = chatPresentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
                 actions.append(.action(ContextMenuActionItem(text: ru ? "Очистить кэш" : "Clear cache", icon: { theme in

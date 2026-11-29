@@ -813,6 +813,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 let transcribedText = forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(arguments.message))
                 
                 switch audioTranscriptionState {
+                case .expanded where transcribedText == nil:
+                    updatedAudioTranscriptionState = .collapsed
                 case .inProgress:
                     if transcribedText != nil {
                         updatedAudioTranscriptionState = .expanded

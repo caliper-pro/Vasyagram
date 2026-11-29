@@ -15,6 +15,26 @@ private enum InternalAudioTranscriptionResult {
     case limitExceeded(Int32)
 }
 
+func _internal_clearLocallyStoredAudioTranscription(postbox: Postbox, messageId: EngineMessage.Id, expected: AudioTranscriptionMessageAttribute) -> Signal<Bool, NoError> {
+    return postbox.transaction { transaction -> Bool in
+        var cleared = false
+        transaction.updateMessage(messageId, update: { message in
+            guard message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia,
+                  message.media.contains(where: { ($0 as? TelegramMediaFile)?.isVoice == true }),
+                  !expected.isPending, !expected.text.isEmpty,
+                  let current = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute,
+                  current == expected else { return .skip }
+            let attributes = message.attributes.filter { attribute in
+                guard let attribute = attribute as? AudioTranscriptionMessageAttribute else { return true }
+                return attribute != expected
+            }
+            cleared = true
+            return .update(StoreMessage(updating: message, attributes: attributes, tags: message.tags))
+        })
+        return cleared
+    }
+}
+
 func _internal_transcribeAudio(postbox: Postbox, network: Network, messageId: MessageId) -> Signal<EngineAudioTranscriptionResult, NoError> {
     return postbox.transaction { transaction -> Api.InputPeer? in
         return transaction.getPeer(messageId.peerId).flatMap(apiInputPeer)

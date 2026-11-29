@@ -894,6 +894,11 @@ public extension TelegramEngine {
         public func transcribeAudio(messageId: MessageId) -> Signal<EngineAudioTranscriptionResult, NoError> {
             return _internal_transcribeAudio(postbox: self.account.postbox, network: self.account.network, messageId: messageId)
         }
+
+        /// Clears only the completed local attribute shown when the menu opened.
+        public func clearLocallyStoredAudioTranscription(messageId: EngineMessage.Id, expected: AudioTranscriptionMessageAttribute) -> Signal<Bool, NoError> {
+            return _internal_clearLocallyStoredAudioTranscription(postbox: self.account.postbox, messageId: messageId, expected: expected)
+        }
                 
         public func storeLocallyTranscribedAudio(messageId: MessageId, text: String, isFinal: Bool, error: AudioTranscriptionMessageAttribute.TranscriptionError?) -> Signal<Never, NoError> {
             return self.account.postbox.transaction { transaction -> Void in

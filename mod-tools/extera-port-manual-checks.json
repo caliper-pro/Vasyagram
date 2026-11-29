@@ -199,6 +199,18 @@
       "state": "not_run",
       "steps": "Select Default/Side/Hidden/Swiftgram modes, reopen chats and test incoming/outgoing static, animated and video stickers; large emoji, bubbleless mode, long names, replies/via-bot headers, share buttons, inline/separate reactions, reply badges, views, effects and sending/read states. Resize/rotate, use RTL and large fonts, open context previews and reuse nodes after mode changes. Toggle legacy Boolean in Swiftgram/explicit modes and export/import enum choice.",
       "expected": "Side places native status beside sticker only when whole status/share row fits without overlapping native headers; otherwise both retain native frames. Emoji/bubbleless Side uses native placement. Hidden suppresses timestamp/delivery presentation and bubbleless time while preserving reaction/reply operations and actual message data. Explicit modes take precedence; Swiftgram retains legacy Boolean. Verify six geometry test cases when builds are allowed; record labelled frames for each visual/transition path before claiming visual completion."
+    },
+    {
+      "id": "clear_webpage_media_cache",
+      "state": "not_run",
+      "steps": "Cache the main photo/video/document of a loaded webpage preview. Open its message menu and clear cache; reopen/download it. Repeat with video alternative qualities/thumbnails, shared resources, active downloads/playback, paid wrappers, unavailable media and secret/timed messages.",
+      "expected": "Eligible main webpage media and unused alternative/thumbnail resources are evicted through native storage clearing. Actual removed IDs alone affect totals/status. Kept playback/download resources remain. Message/link text is retained; no paid/secret media clear action. Embedded Instant Page asset clearing is not yet claimed."
+    },
+    {
+      "id": "clear_local_voice_transcription",
+      "state": "not_run",
+      "steps": "Expand a completed server or local voice transcription and choose Clear transcription. Verify audio/text/message metadata and UI collapse. Open menu, replace/rate/retranscribe the attribute before choosing clear; also try deleted message, pending transcription and collapsed transcription.",
+      "expected": "Only the exact completed local attribute from menu snapshot is removed; stale snapshot is skipped with feedback. Audio and message metadata stay intact, native transcribe button can be used again. No server deletion or API request is made. Pending cancellation is not implemented; future server sync can restore cached text."
     }
   ]
 }

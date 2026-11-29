@@ -463,43 +463,34 @@ func _internal_clearStorage(account: Account, peerIds: Set<EnginePeer.Id>, inclu
     }
 }
 
+private func extractImageResourceIds(_ image: TelegramMediaImage, resourceIds: inout Set<MediaResourceId>) {
+    for representation in image.representations { resourceIds.insert(representation.resource.id) }
+}
+
+private func extractFileResourceIds(_ initial: TelegramMediaFile, resourceIds: inout Set<MediaResourceId>) {
+    var files = [initial]
+    var visited = Set<ObjectIdentifier>()
+    while let file = files.popLast() {
+        guard visited.insert(ObjectIdentifier(file)).inserted else { continue }
+        resourceIds.insert(file.resource.id)
+        for representation in file.previewRepresentations { resourceIds.insert(representation.resource.id) }
+        for thumbnail in file.videoThumbnails { resourceIds.insert(thumbnail.resource.id) }
+        files.append(contentsOf: file.alternativeRepresentations)
+    }
+}
+
 private func extractMediaResourceIds(message: Message, resourceIds: inout Set<MediaResourceId>) {
     for media in message.media {
         if let image = media as? TelegramMediaImage {
-            for representation in image.representations {
-                resourceIds.insert(representation.resource.id)
-            }
+            extractImageResourceIds(image, resourceIds: &resourceIds)
         } else if let file = media as? TelegramMediaFile {
-            for representation in file.previewRepresentations {
-                resourceIds.insert(representation.resource.id)
-            }
-            resourceIds.insert(file.resource.id)
-        } else if let webpage = media as? TelegramMediaWebpage {
-            if case let .Loaded(content) = webpage.content {
-                if let image = content.image {
-                    for representation in image.representations {
-                        resourceIds.insert(representation.resource.id)
-                    }
-                }
-                if let file = content.file {
-                    for representation in file.previewRepresentations {
-                        resourceIds.insert(representation.resource.id)
-                    }
-                    resourceIds.insert(file.resource.id)
-                }
-            }
+            extractFileResourceIds(file, resourceIds: &resourceIds)
+        } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+            if let image = content.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
+            if let file = content.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
         } else if let game = media as? TelegramMediaGame {
-            if let image = game.image {
-                for representation in image.representations {
-                    resourceIds.insert(representation.resource.id)
-                }
-            }
-            if let file = game.file {
-                for representation in file.previewRepresentations {
-                    resourceIds.insert(representation.resource.id)
-                }
-                resourceIds.insert(file.resource.id)
-            }
+            if let image = game.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
+            if let file = game.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
         }
     }
 }
