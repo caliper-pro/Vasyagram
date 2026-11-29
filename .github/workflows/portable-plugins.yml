@@ -1,8 +1,6 @@
 name: Portable iOS plugins
 on:
   workflow_dispatch:
-  push:
-    branches: [update-swiftgram-1321-extera]
 permissions:
   contents: read
 jobs:
@@ -33,4 +31,5 @@ jobs:
           name: portable-plugin-tests
           path: mod-tools/test-results/
           if-no-files-found: ignore
+
 
