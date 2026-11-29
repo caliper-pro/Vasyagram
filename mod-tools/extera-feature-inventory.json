@@ -110,14 +110,38 @@
     {
       "android_key": "hideArchiveFolder",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Presentation filter omits only the Archive group-reference entry from native chat lists. Archived dialogs, account archive settings and other groups are not mutated. Default false matches ExteraConfig. Reopen the list after changing; when hidden, archive-on-pull cannot open the omitted entry. Source checked only; simulator frames/device interaction pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "archiveOnPull",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "At the native hidden-item pull threshold, reveal the hidden Archive then invoke native groupSelected(.archive) after 150ms, matching pinned DialogsActivity. Only main root chat-list mode, a real hidden Archive, visible node and nonediting state can navigate; hidden topics and picker modes do not. Weak delayed callback rechecks flags and visibility. Default false; hiding Archive takes precedence. Existing story pull thresholds remain native. Source checked only; simulator frames/device interaction pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "disableUnarchiveSwipe",

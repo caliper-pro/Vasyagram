@@ -1,6 +1,14 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var hideArchiveFolder: Bool {
+        get { flag("hideArchiveFolder") }
+        set { set(newValue, "hideArchiveFolder") }
+    }
+    public static var archiveOnPull: Bool {
+        get { flag("archiveOnPull") }
+        set { set(newValue, "archiveOnPull") }
+    }
     public static var disableUnarchiveSwipe: Bool {
         get { flag("disableUnarchiveSwipe", defaultValue: true) }
         set { set(newValue, "disableUnarchiveSwipe") }

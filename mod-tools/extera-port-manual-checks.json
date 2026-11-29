@@ -139,6 +139,18 @@
       "state": "not_run",
       "steps": "Enable Disable swipe to unarchive, reopen Archive and swipe chat rows in both directions, including a full swipe. Try an already revealed Unarchive action after enabling. Use the explicit native context-menu action, then disable the preference and reopen Archive. Export/import the setting.",
       "expected": "Unarchive is absent from swipe trays and stale swipe actions cannot move chats. Pin/read/delete and explicit context-menu archive management retain native behavior. Disabling restores native Unarchive swipe. Root Archive action, Saved Messages, topics and communities keep their original actions. Preference survives backup."
+    },
+    {
+      "id": "hide_archive_folder",
+      "state": "not_run",
+      "steps": "Enable Hide archive folder, reopen main chat list and scroll/pull with archived chats and hidden stories. Enter editing and use folders. Disable and reopen; export/import the setting.",
+      "expected": "Only Archive entry is omitted, without blank row or pinned-index shift. Archived chats/data are retained. Disabling restores native entry. Hide takes precedence over archive-on-pull."
+    },
+    {
+      "id": "archive_on_pull",
+      "state": "not_run",
+      "steps": "Keep Archive visible and natively hidden above the list. Enable Open archive on pull, then pull through the native threshold. Repeat disabled, in editing, inside Archive, in a forum with hidden General, in peer selection, and while navigating away within 150ms. Repeat with stories enabled/disabled.",
+      "expected": "One native Archive navigation after the reveal delay. Disabled preserves native reveal-only behavior. No navigation from hidden forum topics, editing, peer pickers or a detached list. Story gestures retain native thresholds. Record labelled simulator frames before claiming visual completion."
     }
   ]
 }

@@ -43,6 +43,8 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "hideArchiveFolder", section: "chats", ru: "Скрыть строку архива", en: "Hide archive folder", read: { SGExteraSettings.hideArchiveFolder }, write: { SGExteraSettings.hideArchiveFolder = $0 }),
+        .init(key: "archiveOnPull", section: "chats", ru: "Открывать архив вытягиванием списка", en: "Open archive on pull", read: { SGExteraSettings.archiveOnPull }, write: { SGExteraSettings.archiveOnPull = $0 }),
         .init(key: "disableUnarchiveSwipe", section: "chats", ru: "Запретить извлечение из архива свайпом", en: "Disable swipe to unarchive", read: { SGExteraSettings.disableUnarchiveSwipe }, write: { SGExteraSettings.disableUnarchiveSwipe = $0 }),
         .init(key: "hideReactionsInPrivateChats", section: "chats", ru: "Скрывать реакции в личных чатах", en: "Hide reactions in private chats", read: { SGExteraSettings.hideReactionsInPrivateChats }, write: { SGExteraSettings.hideReactionsInPrivateChats = $0 }),
         .init(key: "hideReactionsInGroups", section: "chats", ru: "Скрывать реакции в группах", en: "Hide reactions in groups", read: { SGExteraSettings.hideReactionsInGroups }, write: { SGExteraSettings.hideReactionsInGroups = $0 }),

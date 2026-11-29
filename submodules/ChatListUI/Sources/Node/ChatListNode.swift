@@ -1,6 +1,7 @@
 // MARK: Swiftgram
 import SGAPIToken
 import SGAPIWebSettings
+import SGSimpleSettings
 //
 import Foundation
 import UIKit
@@ -3325,6 +3326,7 @@ public final class ChatListNode: ListViewImpl {
     
     func revealScrollHiddenItem() {
         var isHiddenItemVisible = false
+        var isHiddenArchiveVisible = false
         self.forEachItemNode({ itemNode in
             if let itemNode = itemNode as? ChatListItemNode, let item = itemNode.item {
                 if case let .peer(peerData) = item.content, let threadInfo = peerData.threadInfo {
@@ -3335,6 +3337,9 @@ public final class ChatListNode: ListViewImpl {
                 if case let .groupReference(groupReference) = item.content {
                     if groupReference.hiddenByDefault {
                         isHiddenItemVisible = true
+                        if groupReference.groupId == .archive {
+                            isHiddenArchiveVisible = true
+                        }
                     }
                 }
             }
@@ -3348,6 +3353,15 @@ public final class ChatListNode: ListViewImpl {
                 var state = state
                 state.hiddenItemShouldBeTemporaryRevealed = true
                 return state
+            }
+            if isHiddenArchiveVisible, SGExteraSettings.archiveOnPull, !SGExteraSettings.hideArchiveFolder,
+               !self.currentState.editing, case .chatList(.root) = self.location, case .chatList = self.mode {
+                Queue.mainQueue().after(0.15, { [weak self] in
+                    guard let self, self.isNodeLoaded, self.view.window != nil,
+                          self.currentState.hiddenItemShouldBeTemporaryRevealed, !self.currentState.editing,
+                          SGExteraSettings.archiveOnPull, !SGExteraSettings.hideArchiveFolder else { return }
+                    self.groupSelected?(.archive)
+                })
             }
         }
     }

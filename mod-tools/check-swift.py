@@ -4,6 +4,8 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 paths = [
+    "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
+    "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",
     "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
     "submodules/TelegramUniversalVideoContent/Sources/UniversalVideoContentManager.swift",
