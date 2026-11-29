@@ -13,6 +13,8 @@ ICON_DIRECTORY = Path(__file__).resolve().parent / "app-icons"
 
 
 def brand(source: Path, destination: Path, build_number=None, commit=None):
+    if build_number is not None and not re.fullmatch(r"[1-9][0-9]*", str(build_number)):
+        raise ValueError("Build number must be a positive integer")
     with zipfile.ZipFile(source) as archive:
         mains = [name for name in archive.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info.plist", name)]
         if len(mains) != 1:
@@ -38,6 +40,11 @@ def brand(source: Path, destination: Path, build_number=None, commit=None):
                 data = archive.read(info)
                 if info.filename.startswith(app_root) and info.filename.endswith("/Info.plist"):
                     plist = rewrite(plistlib.loads(data))
+                    bundle = str(PurePosixPath(info.filename).parent)
+                    if build_number is not None and bundle.endswith((".app", ".appex")):
+                        # Keep all installable bundles in sync without changing
+                        # Bazel's global configuration on every CI attempt.
+                        plist["CFBundleVersion"] = str(build_number)
                     if info.filename == main:
                         if build_number is not None:
                             plist["SGModBuildNumber"] = str(build_number)
