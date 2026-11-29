@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var disableUnarchiveSwipe: Bool {
+        get { flag("disableUnarchiveSwipe", defaultValue: true) }
+        set { set(newValue, "disableUnarchiveSwipe") }
+    }
     // Action IDs from exteraGram DoubleTapUtils, not its incoming-menu indexes.
     // -1 preserves the user's pre-existing Swiftgram double-tap behavior.
     public enum DoubleTapAction: Int, CaseIterable {

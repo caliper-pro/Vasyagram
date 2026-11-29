@@ -877,7 +877,7 @@ private func revealOptions(strings: PresentationStrings, theme: PresentationThem
                 if canArchivePeer(id: peerId, accountPeerId: accountPeerId) {
                     options.append(ItemListRevealOption(key: RevealOptionKey.archive.rawValue, title: strings.ChatList_ArchiveAction, icon: archiveIcon, color: theme.list.itemDisclosureActions.inactive.fillColor, iconColor: theme.list.itemDisclosureActions.inactive.foregroundColor, textColor: theme.chatList.dateTextColor))
                 }
-            } else if canUnarchive {
+            } else if canUnarchive && !SGExteraSettings.disableUnarchiveSwipe {
                 options.append(ItemListRevealOption(key: RevealOptionKey.unarchive.rawValue, title: strings.ChatList_UnarchiveAction, icon: unarchiveIcon, color: theme.list.itemDisclosureActions.inactive.fillColor, iconColor: theme.list.itemDisclosureActions.inactive.foregroundColor, textColor: theme.chatList.dateTextColor))
             }
         }
@@ -6089,6 +6089,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     self.customAnimationInProgress = false
                 }
             case RevealOptionKey.unarchive.rawValue:
+                // A previously revealed option can survive a preference change.
+                guard !SGExteraSettings.disableUnarchiveSwipe else {
+                    self.setRevealOptionsOpened(false, animated: animated)
+                    self.revealOptionsInteractivelyClosed()
+                    return
+                }
                 item.interaction.updatePeerGrouping(index.messageIndex.id.peerId, false)
                 close = false
                 self.skipFadeout = true

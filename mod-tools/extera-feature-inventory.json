@@ -122,8 +122,19 @@
     {
       "android_key": "disableUnarchiveSwipe",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Default true matches pinned ExteraConfig. Removes Unarchive from native iOS chat-row swipe actions, and rejects already revealed stale Unarchive actions at dispatch. Other swipe actions remain available because iOS uses a multi-action tray rather than Android single-action swipe. Context-menu and explicit archive management are retained. Reopen archive/list after changing to refresh visible swipe trays. Source checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListItem.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "doNotUseProxy",
