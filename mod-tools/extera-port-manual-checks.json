@@ -157,6 +157,12 @@
       "state": "not_run",
       "steps": "Enable Photos: HD by default. Open library picker, camera and pasteboard image picker. Verify HD indication and send an ordinary photo and album; turn HD off for one send, then reopen a fresh picker. Disable the setting and test remembered SD/HD and Swiftgram sendLargePhotos. Exercise Live Photo, animation, self-destruct, spoiler and paid media.",
       "expected": "New eligible photo selections start in HD while enabled. Manual SD affects current session only; a new selection resets to HD. Disabled falls back to native/Swiftgram quality preference. Photo dimensions and actual server HD representations must be checked on device; native exclusions and edits are retained. Video quality is not claimed as changed."
+    },
+    {
+      "id": "unlimited_recent_stickers",
+      "state": "not_run",
+      "steps": "Enable recent stickers without the 20-item limit, reopen keyboard and send 25+ distinct stickers in regular and secret chats. Check most-recent-first order after restart and cloud refresh; remove a recent sticker and clear recents. Disable and reopen, then send another sticker. Check favorites, premium stickers, recent GIFs and emoji separately.",
+      "expected": "Enabled removes local twenty-item display/storage cutoff. Native cloud limits still apply. Removed/cleared entries do not return through a separate archive. Disabled displays at most 20 and next insertion restores native trimming; previously trimmed items are not fabricated. Other media collections remain native."
     }
   ]
 }

@@ -541,8 +541,22 @@
     {
       "android_key": "unlimitedRecentStickers",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Matches Android MediaDataController.getRecentStickers 20/all display choice. Native EntityKeyboard shows all available recent stickers when enabled; four native local insertion paths stop trimming at 20. Default false preserves twenty-item policy. Native cloud synchronization remains authoritative, including remove/clear and server history limits; this is not an infinite cross-device archive. Reopen keyboard after changes. Source/syntax checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift",
+        "submodules/TelegramCore/Sources/State/SynchronizeRecentlyUsedMediaOperations.swift",
+        "submodules/TelegramCore/Sources/State/Sync/StateReplay+Finalize.swift",
+        "submodules/TelegramUI/Components/EntityKeyboard/Sources/EmojiPagerContentSignals.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideReactionsInPrivateChats",

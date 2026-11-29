@@ -1,6 +1,13 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var unlimitedRecentStickers: Bool {
+        get { flag("unlimitedRecentStickers") }
+        set { set(newValue, "unlimitedRecentStickers") }
+    }
+    public static var recentStickerLocalLimit: Int? {
+        return unlimitedRecentStickers ? nil : 20
+    }
     public static let alwaysSendInHDDefaultsKey = "sg.extera.alwaysSendInHD"
     public static var alwaysSendInHD: Bool {
         get { flag("alwaysSendInHD", defaultValue: true) }

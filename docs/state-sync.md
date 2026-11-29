@@ -1117,3 +1117,21 @@ gets a shrunk test before its fix. The comparison with master, and every model r
 ## Niggagram local retention adaptation (13.2.1)
 
 `StateReplay+Messages.swift` filters received cloud deletions through `sgArchiveDeletedMessages` before deletion, including global IDs. The existing opt-in local retention policy and per-account Postbox remain the source of truth. Timed media retained by this fork are not replaced by expired-media placeholders in history additions or edits. These are deliberate fork behavior differences; upstream's standard deletion semantics continue with retention disabled. No state-operation scheduling, retry policy, or transaction boundaries were changed. Account deletion still removes that account's database. Full state-sync regression tests and two-account runtime verification remain required after this port.
+
+### extera recent-sticker limit preference (2026-11-29)
+
+`SGExteraSettings.recentStickerLocalLimit` is 20 by default and nil when
+`unlimitedRecentStickers` is enabled. All four local CloudRecentStickers insertion
+paths (both ApplyUpdateMessage paths, explicit recently-used insertion, and replay
+finalization) use that optional Postbox tail limit. EntityKeyboard applies the same
+20/all display policy. This lifts the local twenty-item cutoff; it does not promise
+unlimited server history. The native getRecentStickers sync remains authoritative,
+including server replacements, remove and clear operations. GIF, favorite and emoji
+collections are unchanged. Disabling does not immediately delete stored entries;
+the next insertion restores native truncation. Already-trimmed entries are not
+reconstructed. Reopen the keyboard after changing the flag.
+
+Source/syntax validation only. Compilation and runtime tests were not run at the
+user's explicit request. Acceptance: send over 20 distinct stickers with the flag
+on, inspect recent ordering across restart and server refresh, remove one, clear
+recents, then repeat disabled. No stale entry should reappear after remove/clear.

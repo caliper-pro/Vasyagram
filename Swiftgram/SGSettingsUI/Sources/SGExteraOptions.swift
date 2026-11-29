@@ -43,6 +43,7 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "unlimitedRecentStickers", section: "chats", ru: "Недавние стикеры без лимита 20", en: "Recent stickers without the 20-item limit", read: { SGExteraSettings.unlimitedRecentStickers }, write: { SGExteraSettings.unlimitedRecentStickers = $0 }),
         .init(key: "alwaysSendInHD", section: "media", ru: "Фото: HD по умолчанию", en: "Photos: HD by default", read: { SGExteraSettings.alwaysSendInHD }, write: { SGExteraSettings.alwaysSendInHD = $0 }),
         .init(key: "hideArchiveFolder", section: "chats", ru: "Скрыть строку архива", en: "Hide archive folder", read: { SGExteraSettings.hideArchiveFolder }, write: { SGExteraSettings.hideArchiveFolder = $0 }),
         .init(key: "archiveOnPull", section: "chats", ru: "Открывать архив вытягиванием списка", en: "Open archive on pull", read: { SGExteraSettings.archiveOnPull }, write: { SGExteraSettings.archiveOnPull = $0 }),
