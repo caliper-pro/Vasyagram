@@ -117,6 +117,27 @@ let colorGray = UIColor(rgb: 0x8E8E93)
 let colorViolet = UIColor(rgb: 0x5E5CE6)
 
 public struct PresentationResourcesSettings {
+    /// exteraGram extera_outline.xml, b4d852f48f2734a0bee1a74a0939be621612262a.
+    /// Copyright @exteraGram, 2022-2026; GPL-3.0-or-later with upstream additional terms.
+    public static let exteraGram = generateImage(CGSize(width: 30.0, height: 30.0), contextGenerator: { size, context in
+        context.clear(CGRect(origin: .zero, size: size))
+        context.translateBy(x: 3.0, y: 27.0)
+        context.scaleBy(x: 1.0, y: -1.0)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 9.4, y: 14.57))
+        path.addCurve(to: CGPoint(x: 12.94, y: 20.18), control1: CGPoint(x: 10.73, y: 15.91), control2: CGPoint(x: 11.99, y: 18.17))
+        path.addCurve(to: CGPoint(x: 16.15, y: 20.06), control1: CGPoint(x: 13.58, y: 21.54), control2: CGPoint(x: 15.68, y: 21.49))
+        path.addLine(to: CGPoint(x: 21.05, y: 5.37))
+        path.addCurve(to: CGPoint(x: 18.62, y: 2.94), control1: CGPoint(x: 21.55, y: 3.86), control2: CGPoint(x: 20.13, y: 2.44))
+        path.addLine(to: CGPoint(x: 3.94, y: 7.84))
+        path.addCurve(to: CGPoint(x: 3.83, y: 11.06), control1: CGPoint(x: 2.52, y: 8.31), control2: CGPoint(x: 2.47, y: 10.42))
+        path.addCurve(to: CGPoint(x: 9.4, y: 14.57), control1: CGPoint(x: 5.83, y: 12.0), control2: CGPoint(x: 8.06, y: 13.24))
+        path.closeSubpath()
+        context.addPath(path)
+        context.setLineWidth(1.67)
+        context.setStrokeColor(UIColor(rgb: 0x8e8e93).cgColor)
+        context.strokePath()
+    })
     public static let swiftgram: UIImage? = {
         guard let image = UIImage(bundleImageName: "SwiftgramSettings") ?? UIImage(bundleImageName: "SwiftgramPro") else { return nil }
         // Draw through UIKit so vector PDF-backed images need no cgImage.

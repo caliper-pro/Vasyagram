@@ -9,7 +9,15 @@ struct SGExteraChoice {
     let values: [Int]
     let read: () -> Int
     let write: (Int) -> Void
+    func title(for value: Int) -> String {
+        return key == "stickerSize" ? "\(value)%" : String(value)
+    }
+    func accepts(_ value: Int) -> Bool {
+        // Swiftgram's slider can store any whole percentage, not just these presets.
+        return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
+    }
     static let all: [SGExteraChoice] = [
+        .init(key: "stickerSize", section: "media", ru: "Размер стикеров", en: "Sticker size", values: [25, 50, 75, 100], read: { Int(SGSimpleSettings.shared.stickerSize) }, write: { if (0 ... 100).contains($0) { SGSimpleSettings.shared.stickerSize = Int32($0) } }),
         .init(key: "doubleTapSeekSeconds", section: "media", ru: "Перемотка двойным нажатием (сек.)", en: "Double-tap seek (seconds)", values: SGExteraSettings.doubleTapSeekChoices, read: { SGExteraSettings.doubleTapSeekSeconds }, write: { SGExteraSettings.doubleTapSeekSeconds = $0 }),
     ]
 }
@@ -22,6 +30,15 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "hideActionBarStatus", section: "appearance", ru: "Скрыть статус в заголовке чата", en: "Hide chat header status", read: { SGExteraSettings.hideActionBarStatus }, write: { SGExteraSettings.hideActionBarStatus = $0 }),
+        .init(key: "replyColors", section: "chats", ru: "Цвета авторов в ответах", en: "Author colors in replies", read: { SGExteraSettings.replyColors }, write: { SGExteraSettings.replyColors = $0 }),
+        .init(key: "replyEmoji", section: "chats", ru: "Узор эмодзи в ответах", en: "Emoji patterns in replies", read: { SGExteraSettings.replyEmoji }, write: { SGExteraSettings.replyEmoji = $0 }),
+        .init(key: "replyBackground", section: "chats", ru: "Фон ответов", en: "Reply background", read: { SGExteraSettings.replyBackground }, write: { SGExteraSettings.replyBackground = $0 }),
+        .init(key: "removeMessageTail", section: "appearance", ru: "Убрать хвостики сообщений", en: "Remove message tails", read: { SGExteraSettings.removeMessageTail }, write: { SGExteraSettings.removeMessageTail = $0 }),
+        .init(key: "replaceEditedWithIcon", section: "appearance", ru: "Значок вместо пометки изменения", en: "Edited icon instead of label", read: { SGExteraSettings.replaceEditedWithIcon }, write: { SGExteraSettings.replaceEditedWithIcon = $0 }),
+        .init(key: "disableGreetingSticker", section: "chats", ru: "Без приветственного стикера", en: "Disable greeting sticker", read: { SGExteraSettings.disableGreetingSticker }, write: { SGExteraSettings.disableGreetingSticker = $0 }),
+        .init(key: "uploadSpeedBoost", section: "media", ru: "Ускорение загрузки файлов", en: "Upload speed boost", read: { SGSimpleSettings.shared.uploadSpeedBoost }, write: { SGSimpleSettings.shared.uploadSpeedBoost = $0 }),
+        .init(key: "forceSnow", section: "appearance", ru: "Снег в интерфейсе", en: "Interface snow", read: { SGSimpleSettings.shared.nyStyle == SGSimpleSettings.NYStyle.snow.rawValue }, write: { SGSimpleSettings.shared.nyStyle = $0 ? SGSimpleSettings.NYStyle.snow.rawValue : SGSimpleSettings.NYStyle.default.rawValue }),
         .init(key: "senderMiniAvatars", section: "chats", ru: "Аватары авторов у сообщений", en: "Sender avatars beside messages", read: { SGExteraSettings.senderMiniAvatars }, write: { SGExteraSettings.senderMiniAvatars = $0 }),
         .init(key: "disableMarkdown", section: "chats", ru: "Не преобразовывать Markdown при отправке", en: "Do not convert typed Markdown on send", read: { SGExteraSettings.disableMarkdown }, write: { SGExteraSettings.disableMarkdown = $0 }),
         .init(key: "disableNumberRounding", section: "appearance", ru: "Числа без сокращений K/M", en: "Full counts without K/M", read: { SGExteraSettings.disableNumberRounding }, write: { SGExteraSettings.disableNumberRounding = $0 }),

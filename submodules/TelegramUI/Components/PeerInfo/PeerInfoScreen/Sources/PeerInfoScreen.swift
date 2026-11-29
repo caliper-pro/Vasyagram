@@ -173,6 +173,7 @@ enum PeerInfoSettingsSection {
     case swiftgram
     case swiftgramPro
     case modPrivacy
+    case extera
     //
     case avatar
     case edit

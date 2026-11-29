@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -1074,7 +1075,9 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
             }
         }
         
-        let activitySize = self.activityNode.updateLayout(CGSize(width: size.width - titleSideInset * 2.0, height: size.height), alignment: .center)
+        let measuredActivitySize = self.activityNode.updateLayout(CGSize(width: size.width - titleSideInset * 2.0, height: size.height), alignment: .center)
+        self.activityNode.isHidden = SGExteraSettings.hideActionBarStatus
+        let activitySize = SGExteraSettings.hideActionBarStatus ? CGSize.zero : measuredActivitySize
         let titleInfoSpacing: CGFloat = 0.0
         
         var activityFrame = CGRect()

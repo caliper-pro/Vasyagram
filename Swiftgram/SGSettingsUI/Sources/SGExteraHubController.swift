@@ -44,7 +44,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         navigationItem.largeTitleDisplayMode = .never
         switch mode {
         case .root:
-            title = "extera · iOS"
+            title = "exteraGram"
             navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         case let .options(section):
             title = (ru ? titlesRU : titlesEN)[sections.firstIndex(of: section) ?? 0]
@@ -103,7 +103,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             if indexPath.row >= options.count {
                 let choice = choices[indexPath.row - options.count]
                 cell.textLabel?.text = ru ? choice.ru : choice.en
-                cell.detailTextLabel?.text = String(choice.read())
+                cell.detailTextLabel?.text = choice.title(for: choice.read())
                 break
             }
             let option = options[indexPath.row]; cell.textLabel?.text = ru ? option.ru : option.en
@@ -173,7 +173,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private func chooseValue(_ choice: SGExteraChoice) {
         let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
         for value in choice.values {
-            sheet.addAction(UIAlertAction(title: String(value) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
+            sheet.addAction(UIAlertAction(title: choice.title(for: value) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
                 choice.write(value)
                 self.tableView.reloadData()
             })
@@ -208,7 +208,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 guard (1 ... 2).contains(backup.schemaVersion), Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
                 let values = backup.values ?? [:]
                 guard values.allSatisfy({ key, value in
-                    SGExteraChoice.all.contains(where: { $0.key == key && $0.values.contains(value) })
+                    SGExteraChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
                 }) else { throw SGPluginError.invalidManifest }
                 confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
                     for option in SGExteraOption.all { if let value = backup.options[option.key] { option.write(value) } }

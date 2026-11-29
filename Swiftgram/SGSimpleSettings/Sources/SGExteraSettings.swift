@@ -1,6 +1,34 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var hideActionBarStatus: Bool {
+        get { flag("hideActionBarStatus") }
+        set { set(newValue, "hideActionBarStatus") }
+    }
+    public static var replyColors: Bool {
+        get { flag("replyColors", defaultValue: true) }
+        set { set(newValue, "replyColors") }
+    }
+    public static var replyEmoji: Bool {
+        get { flag("replyEmoji", defaultValue: true) }
+        set { set(newValue, "replyEmoji") }
+    }
+    public static var replyBackground: Bool {
+        get { flag("replyBackground", defaultValue: true) }
+        set { set(newValue, "replyBackground") }
+    }
+    public static var removeMessageTail: Bool {
+        get { flag("removeMessageTail") }
+        set { set(newValue, "removeMessageTail") }
+    }
+    public static var replaceEditedWithIcon: Bool {
+        get { flag("replaceEditedWithIcon") }
+        set { set(newValue, "replaceEditedWithIcon") }
+    }
+    public static var disableGreetingSticker: Bool {
+        get { flag("disableGreetingSticker") }
+        set { set(newValue, "disableGreetingSticker") }
+    }
     private static func flag(_ key: String, defaultValue: Bool = false) -> Bool {
         return (UserDefaults.standard.object(forKey: "sg.extera." + key) as? Bool) ?? defaultValue
     }

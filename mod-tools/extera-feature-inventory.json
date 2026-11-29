@@ -47,14 +47,14 @@
     {
       "android_key": "downloadSpeedBoost",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Existing Swiftgram downloadSpeedBoost includes updateNetworkSettingsInteractively(useExperimentalDownload); configure in Swiftgram settings"
     },
     {
       "android_key": "uploadSpeedBoost",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram uploadSpeedBoost, also exposed in extera media settings"
     },
     {
       "android_key": "hidePhoneNumber",
@@ -137,14 +137,14 @@
     {
       "android_key": "forceSnow",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram nyStyle=snow, exposed in extera appearance settings"
     },
     {
       "android_key": "hideActionBarStatus",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatTitleView hides status/activity row and recenters title when the preference is enabled; reopen chat"
     },
     {
       "android_key": "centerTitle",
@@ -449,20 +449,20 @@
     {
       "android_key": "replyColors",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode falls back to theme accent instead of custom author colors"
     },
     {
       "android_key": "replyEmoji",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode hides background emoji patterns and collectible gift emoji"
     },
     {
       "android_key": "replyBackground",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode uses a clear reply fill; bar/text remain visible"
     },
     {
       "android_key": "stickerShape",
@@ -581,8 +581,8 @@
     {
       "android_key": "disableGreetingSticker",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "disableGreetingSticker (Telegram default UI)"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatEmptyNode selects regular empty-chat UI instead of random greeting; custom business intros remain"
     },
     {
       "android_key": "autoRunWidgets",
@@ -671,14 +671,14 @@
     {
       "android_key": "removeMessageTail",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Incoming and outgoing chat bubble background use extracted rounded shape without tail"
     },
     {
       "android_key": "replaceEditedWithIcon",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageDateAndStatusNode replaces edited label with a pencil glyph; hideEditedLabel takes precedence"
     },
     {
       "android_key": "showOnlineStatus",

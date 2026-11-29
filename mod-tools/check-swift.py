@@ -105,6 +105,10 @@ paths += [
     "submodules/TextFormat/Sources/ChatTextInputAttributes.swift"
 ]
 paths += ["submodules/TelegramUI/Sources/MentionChatInputContextPanelNode.swift"]
+paths += [
+    "submodules/TelegramUI/Components/Chat/ChatEmptyNode/Sources/ChatEmptyNode.swift",
+    "submodules/TelegramUI/Components/Chat/ChatMessageReplyInfoNode/Sources/ChatMessageReplyInfoNode.swift"
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

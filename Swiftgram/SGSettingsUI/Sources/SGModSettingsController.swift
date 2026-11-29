@@ -26,7 +26,6 @@ private enum SGModLink: Hashable {
     case archive
     case pseudoPro
     case icons
-    case extera
 }
 
 private typealias SGModEntry = SGItemListUIEntry<SGModSection, SGModToggle, String, String, SGModLink, String>
@@ -99,8 +98,6 @@ public func sgModSettingsController(context: AccountContext) -> ViewController {
         case .pseudoPro:
             guard SGPrivacySettings.swiftpseudoPro else { return }
             pushImpl?(context.sharedContext.makeSGProController(context: context))
-        case .extera:
-            sgPresentExteraHub(context: context)
         case .icons:
             pushImpl?(sgModIconsController(context: context))
         }
@@ -123,7 +120,6 @@ public func sgModSettingsController(context: AccountContext) -> ViewController {
         var entries: [SGModEntry] = []
         entries.append(.header(id: counter.count, section: .appearance, text: ru ? "Оформление" : "Appearance", badge: nil))
         entries.append(.disclosure(id: counter.count, section: .appearance, link: .icons, text: ru ? "Иконка приложения" : "App icon"))
-        entries.append(.disclosure(id: counter.count, section: .appearance, link: .extera, text: ru ? "extera: оформление, функции и плагины" : "extera: appearance, features and plugins"))
         entries.append(.header(id: counter.count, section: .pseudoPro, text: "Swiftpseudo-Pro", badge: nil))
         entries.append(.toggle(id: counter.count, section: .pseudoPro, settingName: .pseudoPro, value: SGPrivacySettings.swiftpseudoPro, text: "Swiftpseudo-Pro", enabled: true))
         if SGPrivacySettings.swiftpseudoPro {

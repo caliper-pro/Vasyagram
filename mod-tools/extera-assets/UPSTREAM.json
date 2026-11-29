@@ -1,0 +1,9 @@
+{
+  "repository": "https://github.com/exteraSquad/exteraGram",
+  "commit": "b4d852f48f2734a0bee1a74a0939be621612262a",
+  "source": "TMessagesProj/src/main/res/drawable/extera_outline.xml",
+  "sha256": "175a45e8f7d1209542446c3ef646e76ffc0f0270995e315bb2d220f510660c2f",
+  "adaptation": "Exact path commands and stroke width copied into PresentationResourcesSettings.exteraGram; viewport 24x24 centered in 30x30 image, Y axis converted for CoreGraphics",
+  "license": "GPL-3.0-or-later, with upstream additional terms preserved alongside this manifest",
+  "attribution": "Copyright @exteraGram, 2022-2026; original mark identifies the adapted exteraGram preferences, not the application"
+}

@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -259,9 +260,12 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 break
             }
             
-            if arguments.isSummarized {
+            if arguments.isSummarized || !SGExteraSettings.replyColors {
                 authorNameColor = nil
+                dashSecondaryColor = nil
+                dashTertiaryColor = nil
             }
+            if !SGExteraSettings.replyEmoji { giftEmojiFileId = nil }
             
             switch arguments.type {
             case let .bubble(incoming):
@@ -948,7 +952,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                 node.backgroundView.frame = backgroundFrame
                 
                 var pattern: MessageInlineBlockBackgroundView.Pattern?
-                if let backgroundEmojiId = author?.backgroundEmojiId {
+                if SGExteraSettings.replyEmoji, let backgroundEmojiId = author?.backgroundEmojiId {
                     pattern = MessageInlineBlockBackgroundView.Pattern(
                         context: arguments.context,
                         fileId: backgroundEmojiId,
@@ -975,7 +979,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                     primaryColor: mainColor,
                     secondaryColor: secondaryColor,
                     thirdColor: tertiaryColor,
-                    backgroundColor: nil,
+                    backgroundColor: SGExteraSettings.replyBackground ? nil : UIColor.clear,
                     pattern: pattern,
                     animation: animation
                 )

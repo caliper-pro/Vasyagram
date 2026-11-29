@@ -20,6 +20,7 @@ enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case modPrivacy
+    case extera
     case myProfile
     case wallet
     case proxy
@@ -215,6 +216,9 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.modPrivacy]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Nigga", icon: PresentationResourcesSettings.modPrivacy, action: {
         interaction.openSettings(.modPrivacy)
     }))
+    items[.extera]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "exteraGram", icon: PresentationResourcesSettings.exteraGram, action: {
+        interaction.openSettings(.extera)
+    }))
 
     var appIndex = 1000
     if let settings = data.globalSettings {
@@ -380,7 +384,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []
     // Keep the mod directly after Swiftgram / Pro and before My Profile.
-    let sectionOrder: [SettingsSection] = [.edit, .phone, .accounts, .swiftgram, .modPrivacy, .myProfile, .proxy, .swiftgramPro, .apps, .shortcuts, .advanced, .payment, .extra, .support]
+    let sectionOrder: [SettingsSection] = [.edit, .phone, .accounts, .swiftgram, .modPrivacy, .extera, .myProfile, .proxy, .swiftgramPro, .apps, .shortcuts, .advanced, .payment, .extra, .support]
     for section in sectionOrder {
         if let sectionItems = items[section], !sectionItems.isEmpty {
             result.append((section, sectionItems))
