@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var unmuteWithVolumeButtons: Bool {
+        get { flag("unmuteWithVolumeButtons") }
+        set { set(newValue, "unmuteWithVolumeButtons") }
+    }
     public static var unlimitedRecentStickers: Bool {
         get { flag("unlimitedRecentStickers") }
         set { set(newValue, "unlimitedRecentStickers") }

@@ -20,6 +20,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = sgdeps + [ # MARK: Swiftgram
+        "//submodules/Utils/VolumeButtons",
         "//submodules/UrlWhitelist",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/AsyncDisplayKit:AsyncDisplayKit",

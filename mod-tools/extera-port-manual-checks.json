@@ -169,6 +169,12 @@
       "state": "not_run",
       "steps": "Enable Swipe up for picture in picture in exteraGram, play an eligible ordinary video and swipe upward beyond the native dismiss threshold. Disable and repeat. Check explicit PiP button, unsupported media, app-config kill switch, and the existing Swiftgram preference in both directions. Export/import setting.",
       "expected": "Enabled starts native PiP only for eligible video on supported iOS; disabled retains normal dismissal. Explicit button remains independent. Both settings screens reflect the same stored preference, with no duplicate competing flag. Verify gesture frames on simulator/device before claiming visual completion."
+    },
+    {
+      "id": "gallery_volume_unmute",
+      "state": "not_run",
+      "steps": "Enable Volume buttons unmute gallery video, open a muted ordinary Native/HLS video and press each physical volume key. Repeat at system volume minimum/maximum, on paused/silent/GIF/round/LivePhoto media, adjacent pager items, while a menu/modal is over the gallery, during a call or music, in background/PiP, after dismissal and with the flag disabled. Toggle setting while gallery is retained and export/import it.",
+      "expected": "Only active central visible eligible muted playback gains sound, at current timestamp without a seek/restart. Listener stops claiming keys after sound is enabled, on inactivity, call, other playback, menus or item/dismissal changes. Native chat/story handling remains unchanged. Hardware/device check is required; source syntax is not a physical-button test."
     }
   ]
 }

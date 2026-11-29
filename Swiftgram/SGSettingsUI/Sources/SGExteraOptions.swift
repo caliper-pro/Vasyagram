@@ -43,6 +43,7 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "unmuteWithVolumeButtons", section: "media", ru: "Кнопки громкости: звук видео в галерее", en: "Volume buttons unmute gallery video", read: { SGExteraSettings.unmuteWithVolumeButtons }, write: { SGExteraSettings.unmuteWithVolumeButtons = $0 }),
         .init(key: "swipeToPip", section: "media", ru: "Свайп вверх: видео в окне", en: "Swipe up for picture in picture", read: { SGSimpleSettings.shared.videoPIPSwipeDirection == SGSimpleSettings.VideoPIPSwipeDirection.up.rawValue }, write: { SGSimpleSettings.shared.videoPIPSwipeDirection = $0 ? SGSimpleSettings.VideoPIPSwipeDirection.up.rawValue : SGSimpleSettings.VideoPIPSwipeDirection.none.rawValue }),
         .init(key: "unlimitedRecentStickers", section: "chats", ru: "Недавние стикеры без лимита 20", en: "Recent stickers without the 20-item limit", read: { SGExteraSettings.unlimitedRecentStickers }, write: { SGExteraSettings.unlimitedRecentStickers = $0 }),
         .init(key: "alwaysSendInHD", section: "media", ru: "Фото: HD по умолчанию", en: "Photos: HD by default", read: { SGExteraSettings.alwaysSendInHD }, write: { SGExteraSettings.alwaysSendInHD = $0 }),

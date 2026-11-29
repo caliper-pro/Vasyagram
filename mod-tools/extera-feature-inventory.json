@@ -1108,8 +1108,21 @@
     {
       "android_key": "unmuteWithVolumeButtons",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false gallery preference uses existing native VolumeButtonsListener for either physical key and playOnceWithSound(seek:.none), only for central visible muted playing/buffering Native/HLS ordinary video that owns its content. Suppressed for paused/silent/GIF/round/LivePhoto content, app inactivity, calls, other playback and gallery menus. Visibility is periodically rechecked like native chat; action revalidates state. Listener and settings observer are released with the node. Native pre-existing chat/story volume unmute remains unchanged. No compilation/device/hardware verification.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+        "submodules/GalleryUI/BUILD",
+        "submodules/Utils/VolumeButtons/Sources/VolumeButtons.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "pauseOnMinimizeVideo",
