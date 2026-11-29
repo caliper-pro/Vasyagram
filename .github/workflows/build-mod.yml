@@ -1,4 +1,4 @@
-name: Build Swiftgram Mod
+name: Build Niggagram
 
 on:
   workflow_dispatch:
@@ -189,6 +189,7 @@ jobs:
             fi
             echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
           } >> "$GITHUB_STEP_SUMMARY"
+
 
 
 
