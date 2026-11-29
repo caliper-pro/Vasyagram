@@ -1,4 +1,4 @@
-# Niggagram
+# Vasyagram
 
 Неофициальный клиент Telegram для iOS на базе [Swiftgram](https://github.com/Swiftgram/Telegram-iOS), с собственным оформлением, настройками приватности и плагинами для iOS.
 
