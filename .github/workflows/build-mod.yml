@@ -107,6 +107,9 @@ jobs:
           # This artifact is re-signed by the installer. Do not consume expired
           # upstream development profiles or require a CI signing identity.
           printf '\nbuild --features=disable_legacy_signing\n' >> .bazelrc
+          # Avoid changing every target's Bazel configuration just for an IPA
+          # version bump. brand-ipa.py sets the final app/extension versions.
+          # 40 matches the in-flight build whose cached actions we want to reuse.
           python3 -u build-system/Make/Make.py \
             --bazel="$BAZEL_PATH" \
             --cacheDir="$RUNNER_TEMP/swiftgram-bazel-cache" \
@@ -114,8 +117,8 @@ jobs:
             --configurationPath=build-input/mod-ci-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning \
             --disableProvisioningProfiles \
-            --buildNumber="$GITHUB_RUN_NUMBER" \
-            --configuration=release_arm64
+            --buildNumber=40 \
+            --configuration=release_arm64 2>&1 | tee "$RUNNER_TEMP/niggagram-build.log"
 
       - name: Prepare artifact for signing on Windows
         if: inputs.mode == 'ipa'
@@ -160,11 +163,12 @@ jobs:
               Path(name).unlink(missing_ok=True)
           PY
 
-      - name: Save Bazel build cache even after a compilation error
+      - name: Save Bazel build cache after success, failure or cancellation
         if: >-
-          always() && !cancelled() && inputs.mode == 'ipa' &&
-          (steps.compile-ipa.outcome == 'success' || steps.compile-ipa.outcome == 'failure') &&
+          always() && inputs.mode == 'ipa' &&
+          (steps.compile-ipa.outcome == 'success' || steps.compile-ipa.outcome == 'failure' || steps.compile-ipa.outcome == 'cancelled') &&
           steps.bazel-cache.outputs.cache-primary-key != ''
+        timeout-minutes: 4
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -187,8 +191,20 @@ jobs:
             if [[ -d "$CACHE_PATH" ]]; then
               echo "Cache size after build: $(du -sh "$CACHE_PATH" | cut -f1)"
             fi
-            echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
+            echo 'Bazel uses a stable internal build number; the final IPA receives this run number during packaging.'
+            echo 'Cache saving is also attempted on cancellation; a forced runner shutdown can still interrupt the upload.'
+            if [[ -f "$RUNNER_TEMP/niggagram-build.log" ]]; then
+              echo '#### Actual action execution (includes disk-cache hits when reported by Bazel)'
+              python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          lines = Path(os.environ['RUNNER_TEMP'], 'niggagram-build.log').read_text(errors='replace').splitlines()
+          statistics = [re.sub(r'\x1b\[[0-9;]*m', '', line) for line in lines if re.search(r'INFO: [0-9,]+ processes:', line)]
+          print(statistics[-1] if statistics else 'No final Bazel action statistics were emitted before the build stopped.')
+          PY
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
+
 
 
 
