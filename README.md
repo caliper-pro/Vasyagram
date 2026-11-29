@@ -1,129 +1,92 @@
-# Swiftgram
+# Niggagram
 
-Supercharged Telegram fork for iOS
+Неофициальный клиент Telegram для iOS на базе [Swiftgram](https://github.com/Swiftgram/Telegram-iOS), с собственным оформлением, настройками приватности и плагинами для iOS.
 
-[<img src="https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg" height="50">](https://apps.apple.com/app/apple-store/id6471879502?pt=126511626&ct=gh&mt=8)
+[Исходники актуальной версии](https://github.com/gandon-pro/Niggagram/tree/update-swiftgram-1321-extera) · [Сборки](https://github.com/gandon-pro/Niggagram/actions/workflows/build-mod.yml) · [Сообщить об ошибке](https://github.com/gandon-pro/Niggagram/issues)
 
-- Download: [App Store](https://apps.apple.com/app/apple-store/id6471879502?pt=126511626&ct=gh&mt=8)
-- Telegram channel: https://t.me/swiftgram
-- Telegram chat: https://t.me/swiftgramchat
-- TestFlight beta, local chats, translations and other [@SwiftgramLinks](https://t.me/s/SwiftgramLinks)
+## Возможности мода
 
-Swiftgram's compilation steps are the same as for the official app. Below you'll find a complete compilation guide based on the official app.
+- **Режим призрака:** отдельные переключатели онлайна, набора текста, записи, прочтений и других индикаторов активности.
+- **Архив удалённых сообщений:** локальное хранение полученных сообщений, постраничный просмотр и настройка лимита, включая безлимитный режим.
+- **Оформление:** собственное название и иконки, пресеты, компактные чаты, подписи вкладок, секунды во времени сообщений, управление элементами интерфейса.
+- **Медиа:** эффекты голоса и переключатель 60 FPS для кружков. Реальная частота зависит от устройства и выбранного режима камеры.
+- **Раздел «extera: оформление, функции и плагины»:** настройки чатов, профилей, медиа, меню сообщений и историй; экспорт и импорт этих настроек.
+- **Плагины iOS:** импорт и экспорт JSON-манифестов, правила обработки исходящего обычного текста и JavaScript-инструменты с ручным запуском. Есть встроенные примеры: очистка ссылок, нормализация текста, смена регистра и счётчик слов.
 
-# Telegram iOS Source Code Compilation Guide
+Импортированные и обновлённые плагины по умолчанию выключены. Автоматические правила применяются только к неформатированному тексту без медиа в облачных чатах. JavaScript-инструмент получает переданный пользователем текст; сетевые API отключены, выполнение ограничено по времени.
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+Android-плагины exteraGram (`.py`, `.plugin`, `.elyx`, JNI/Xposed) напрямую не совместимы с iOS. Это отдельный iOS SDK, а не перенос всего Android-клиента. Статус отдельных возможностей записан в [инвентаризации переноса](https://github.com/gandon-pro/Niggagram/blob/update-swiftgram-1321-extera/mod-tools/extera-feature-inventory.json).
 
-# Creating your Telegram Application
+## Где актуальные исходники
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+Ветка с обновлением до **Swiftgram 13.2.1** и адаптацией возможностей exteraGram — **`update-swiftgram-1321-extera`**. Ветка `master` содержит прежнюю базу; README описывает актуальную рабочую ветку.
 
-# Quick Compilation Guide
-
-## Get the Code
-
-```
-git clone --recursive -j8 https://github.com/Swiftgram/Telegram-iOS.git
+```bash
+git clone --branch update-swiftgram-1321-extera --recursive https://github.com/gandon-pro/Niggagram.git
+cd Niggagram
 ```
 
-## Setup Xcode
+База обновления: `b460f1d8948e725331b34981cc2a563aeeae97fd`. Версии инструментов закреплены в [versions.json](https://github.com/gandon-pro/Niggagram/blob/update-swiftgram-1321-extera/versions.json):
 
-Install Xcode (directly from https://developer.apple.com/download/applications or using the App Store).
+| Компонент | Версия |
+| --- | --- |
+| Swiftgram | 13.2.1 |
+| macOS | 27 |
+| Xcode | 27.1 |
+| Bazel | 9.2.0 |
 
-## Adjust Configuration
+## Сборка IPA через GitHub Actions
 
-1. Generate a random identifier:
-```
-openssl rand -hex 8
-```
-2. Create a new Xcode project. Use `Swiftgram` as the Product Name. Use `org.{identifier from step 1}` as the Organization Identifier.
-3. Open `Keychain Access` and navigate to `Certificates`. Locate `Apple Development: your@email.address (XXXXXXXXXX)` and double tap the certificate. Under `Details`, locate `Organizational Unit`. This is the Team ID.
-4. Edit `build-system/template_minimal_development_configuration.json`. Use data from the previous steps.
+1. Получите собственные `api_id` и `api_hash` на [my.telegram.org](https://my.telegram.org/apps).
+2. В настройках своего форка добавьте repository secrets `TELEGRAM_API_ID` и `TELEGRAM_API_HASH`.
+3. Откройте **Actions → Build Niggagram → Run workflow**.
+4. Выберите ветку **`update-swiftgram-1321-extera`** и режим **`ipa`**.
+5. После успешного завершения скачайте артефакт **`Niggagram-IPA-<номер>`**. Внутри — **`Niggagram-resign-required.ipa`** и сведения о сборке.
 
-## Generate an Xcode project
+CI использует ARM64-раннер `xcode-27`. IPA собирается без подписи и встроенных provisioning-профилей и требует **переподписи для вашего устройства перед установкой**, включая расширения. Название приложения — **Niggagram**, bundle ID — `ph.nigga.graph`.
 
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=build-system/template_minimal_development_configuration.json \
-    --xcodeManagedCodesigning
-```
+Bazel восстанавливает совместимый кэш и сохраняет результаты попыток компиляции. Повторные тесты плагинов и симулятора убраны из режима `ipa`; исходники тестов сохранены для ручного запуска. Режим `check` проверяет только синтаксис Swift и не создаёт IPA. Обновление исходников само по себе не запускает эти workflow.
 
-# Advanced Compilation Guide
+## Локальная сборка на Mac
 
-## Xcode
+Установите закреплённые версии macOS и Xcode. Создайте конфигурацию из `build-system/template_minimal_development_configuration.json`, указав собственные `bundle_id`, `team_id`, `api_id` и `api_hash`. Конфигурацию с ключами не публикуйте.
 
-1. Copy and edit `build-system/appstore-configuration.json`.
-2. Copy `build-system/fake-codesigning`. Create and download provisioning profiles, using the `profiles` folder as a reference for the entitlements.
-3. Generate an Xcode project:
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=configuration_from_step_1.json \
-    --codesigningInformationPath=directory_from_step_2
+Подготовка проекта с управляемой Xcode подписью:
+
+```bash
+bash mod-tools/prepare-macos.sh /absolute/path/to/configuration.json
 ```
 
-## IPA
+Сборка с собственными действующими сертификатами и provisioning-профилями:
 
-1. Repeat the steps from the previous section. Use distribution provisioning profiles.
-2. Run:
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    build \
-    --configurationPath=...see previous section... \
-    --codesigningInformationPath=...see previous section... \
-    --buildNumber=100001 \
-    --configuration=release_arm64
+```bash
+python3 build-system/Make/Make.py --cacheDir="$HOME/telegram-bazel-cache" build \
+  --configurationPath=/absolute/path/to/configuration.json \
+  --codesigningInformationPath=/absolute/path/to/codesigning \
+  --buildNumber=100001 --configuration=release_arm64
 ```
 
-# FAQ
+Общая инструкция исходного проекта сохранена в [README.upstream.md](README.upstream.md). На Windows можно редактировать исходники и запускать GitHub Actions; локальная компиляция IPA требует macOS и Xcode.
 
-## Xcode is stuck at "build-request.json not updated yet"
+## Проверки и ограничения
 
-Occasionally, you might observe the following message in your build log:
-```
-"/Users/xxx/Library/Developer/Xcode/DerivedData/Telegram-xxx/Build/Intermediates.noindex/XCBuildData/xxx.xcbuilddata/build-request.json" not updated yet, waiting...
-```
+Проверки плагинов в iOS Simulator и проверки эмодзи прошли в CI. Это не подтверждает полную сборку приложения или работу всех функций на iPhone. Успешность конкретной сборки и наличие IPA смотрите в её запуске Actions.
 
-Should this occur, simply cancel the ongoing build and initiate a new one.
+Для ручного запуска проверок на Mac:
 
-## Telegram_xcodeproj: no such package 
-
-Following a system restart, the auto-generated Xcode project might encounter a build failure accompanied by this error:
-```
-ERROR: Skipping '@rules_xcodeproj_generated//generator/Telegram/Telegram_xcodeproj:Telegram_xcodeproj': no such package '@rules_xcodeproj_generated//generator/Telegram/Telegram_xcodeproj': BUILD file not found in directory 'generator/Telegram/Telegram_xcodeproj' of external repository @rules_xcodeproj_generated. Add a BUILD file to a directory to mark it as a package.
+```bash
+python3 mod-tools/check-swift.py
+bash mod-tools/test-portable-plugins.sh
+bash mod-tools/test-emoji-rain-ui.sh
 ```
 
-If you encounter this issue, re-run the project generation steps in the README.
+Режим призрака не скрывает активность других сессий и не отменяет отправленные запросы. Архив сохраняет только данные, полученные этим клиентом; недоступные медиа и не полученные сообщения восстановить нельзя. Секретные и исчезающие сообщения исключены. Фоновое обновление зависит от ограничений iOS. Push-уведомления требуют соответствующих прав подписи и поддержки APNs; переподпись сама по себе их не гарантирует.
 
+## Основа и авторство
 
-# Tips
+- [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS) — исходный клиент и протокол.
+- [Swiftgram](https://github.com/Swiftgram/Telegram-iOS) — основа форка и нативные возможности iOS.
+- [exteraGram](https://github.com/exteraSquad/exteraGram) — идеи оформления и функций, адаптированные для iOS.
 
-## Codesigning is not required for simulator-only builds
+Niggagram — отдельная модификация, не официальное приложение Telegram, Swiftgram или exteraGram. При распространении сохраняйте авторские уведомления и соблюдайте лицензии исходного кода и зависимостей.
 
-Add `--disableProvisioningProfiles`:
-```
-python3 build-system/Make/Make.py \
-    --cacheDir="$HOME/telegram-bazel-cache" \
-    generateProject \
-    --configurationPath=path-to-configuration.json \
-    --codesigningInformationPath=path-to-provisioning-data \
-    --disableProvisioningProfiles
-```
-
-## Versions
-
-Each release is built using a specific Xcode version (see `versions.json`). The helper script checks the versions of the installed software and reports an error if they don't match the ones specified in `versions.json`. It is possible to bypass these checks:
-
-```
-python3 build-system/Make/Make.py --overrideXcodeVersion build ... # Don't check the version of Xcode
-```
