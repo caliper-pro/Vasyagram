@@ -1,6 +1,22 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public enum StickerTimeMode: Int, CaseIterable {
+        case swiftgram = -1
+        case standard = 0
+        case side = 1
+        case hidden = 2
+    }
+    public static var stickerTimeMode: StickerTimeMode {
+        get {
+            guard let number = UserDefaults.standard.object(forKey: "sg.extera.stickerTimeMode") as? NSNumber else { return .swiftgram }
+            return StickerTimeMode(rawValue: number.intValue) ?? .swiftgram
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.stickerTimeMode")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
     public static var showOnlineStatus: Bool {
         get { flag("showOnlineStatus") }
         set { set(newValue, "showOnlineStatus") }

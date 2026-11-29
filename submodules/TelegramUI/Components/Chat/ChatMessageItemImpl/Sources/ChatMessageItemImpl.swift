@@ -411,12 +411,12 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
             }
             if let node = node as? ChatMessageStickerItemNode {
                 node.sizeCoefficient = Float(SGSimpleSettings.shared.stickerSize) / 100.0
-                if !SGSimpleSettings.shared.stickerTimestamp {
+                if SGExteraSettings.stickerTimeMode == .swiftgram && !SGSimpleSettings.shared.stickerTimestamp {
                     node.dateAndStatusNode.isHidden = true
                 }
             } else if let node = node as? ChatMessageAnimatedStickerItemNode {
                 node.sizeCoefficient = Float(SGSimpleSettings.shared.stickerSize) / 100.0
-                if !SGSimpleSettings.shared.stickerTimestamp {
+                if SGExteraSettings.stickerTimeMode == .swiftgram && !SGSimpleSettings.shared.stickerTimestamp {
                     node.dateAndStatusNode.isHidden = true
                 }
             }

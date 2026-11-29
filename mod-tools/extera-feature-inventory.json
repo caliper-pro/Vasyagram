@@ -511,8 +511,29 @@
     {
       "android_key": "stickerTimeMode",
       "android_type": "EnumPref",
-      "status": "partial_iOS_analogue",
-      "ios_detail": "Swiftgram stickerTimestamp is a Boolean; full Android sticker-time mode selection has not been verified."
+      "status": "adapted_iOS",
+      "ios_detail": "Canonical Default0/Side1/Hidden2 choices plus Swiftgram-legacy -1 preserve previous Boolean preference. Both static and animated/video-sticker nodes use shared side placement with actual native status width, reserved share button, overlapping reply/via-bot obstacles and native-position fallback when space is insufficient; large emoji and native bubbleless-header placement remain native in Side mode. Hidden removes date/edited/impression/delivery presentation without hiding reaction/reply affordances; also removes bubbleless header time. Explicit modes override legacy Boolean; Swiftgram mode retains its behavior. Native apply resets stale isHidden state on node reuse. Pure geometry regression tests added but NOT RUN. Source/syntax only; no simulator frames or runtime parity proof.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Tests/StickerTimeLayoutTests.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/ChatMessageDateAndStatusNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      },
+      "android_evidence": {
+        "source": "TMessagesProj/src/main/java/com/exteragram/messenger/utils/chats/StickerTime.java",
+        "symbol": "isHidden / getTimeOffsetX / getSideButtonX / isBeside",
+        "commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+      }
     },
     {
       "android_key": "replyColors",

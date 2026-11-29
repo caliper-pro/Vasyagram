@@ -10,6 +10,10 @@ struct SGExteraChoice {
     let read: () -> Int
     let write: (Int) -> Void
     func title(for value: Int, russian: Bool = false) -> String {
+        if key == "stickerTimeMode" {
+            let labels = russian ? ["Обычное положение", "Сбоку", "Скрыто"] : ["Default position", "Beside sticker", "Hidden"]
+            return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
+        }
         if key == "doubleTapAction" || key == "doubleTapActionOutOwner" {
             let labels = russian
                 ? ["Отключено", "Реакция", "Ответить", "Копировать", "Переслать", "Изменить", "В избранное", "Повторить", "Удалить", "Перевести"]
@@ -27,6 +31,7 @@ struct SGExteraChoice {
         return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        .init(key: "stickerTimeMode", section: "chats", ru: "Время на стикерах: режим", en: "Sticker timestamp mode", values: SGExteraSettings.StickerTimeMode.allCases.map { $0.rawValue }, read: { SGExteraSettings.stickerTimeMode.rawValue }, write: { if let value = SGExteraSettings.StickerTimeMode(rawValue: $0) { SGExteraSettings.stickerTimeMode = value } }),
         .init(key: "doubleTapAction", section: "chats", ru: "Двойное нажатие: входящие", en: "Double tap: incoming", values: SGExteraSettings.DoubleTapAction.allCases.filter { $0 != .edit }.map { $0.rawValue }, read: { SGExteraSettings.doubleTapIncomingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapIncomingAction = value } }),
         .init(key: "doubleTapActionOutOwner", section: "chats", ru: "Двойное нажатие: свои сообщения", en: "Double tap: own messages", values: SGExteraSettings.DoubleTapAction.allCases.map { $0.rawValue }, read: { SGExteraSettings.doubleTapOutgoingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapOutgoingAction = value } }),
         .init(key: "defaultProfileTab", section: "profile", ru: "Начальная вкладка профиля", en: "Default profile tab", values: SGExteraSettings.DefaultProfileTab.allCases.map { $0.rawValue }, read: { SGExteraSettings.defaultProfileTab.rawValue }, write: { if let value = SGExteraSettings.DefaultProfileTab(rawValue: $0) { SGExteraSettings.defaultProfileTab = value } }),
@@ -90,7 +95,7 @@ struct SGExteraOption {
         .init(key: "showTabNames", section: "appearance", ru: "Подписи вкладок", en: "Tab labels", read: { SGSimpleSettings.shared.showTabNames }, write: { SGSimpleSettings.shared.showTabNames = $0 }),
         .init(key: "wideChannelPosts", section: "appearance", ru: "Широкие посты каналов", en: "Wide channel posts", read: { SGSimpleSettings.shared.wideChannelPosts }, write: { SGSimpleSettings.shared.wideChannelPosts = $0 }),
         .init(key: "secondsInMessages", section: "appearance", ru: "Секунды в сообщениях", en: "Message timestamps with seconds", read: { SGSimpleSettings.shared.secondsInMessages }, write: { SGSimpleSettings.shared.secondsInMessages = $0 }),
-        .init(key: "stickerTimestamp", section: "appearance", ru: "Время на стикерах", en: "Sticker timestamps", read: { SGSimpleSettings.shared.stickerTimestamp }, write: { SGSimpleSettings.shared.stickerTimestamp = $0 }),
+        .init(key: "stickerTimestamp", section: "appearance", ru: "Время на стикерах (Swiftgram)", en: "Sticker timestamps (Swiftgram)", read: { SGSimpleSettings.shared.stickerTimestamp }, write: { SGSimpleSettings.shared.stickerTimestamp = $0 }),
         .init(key: "hideReactions", section: "chats", ru: "Скрывать реакции", en: "Hide reactions", read: { SGSimpleSettings.shared.hideReactions }, write: { SGSimpleSettings.shared.hideReactions = $0 }),
         .init(key: "disableSendAsButton", section: "chats", ru: "Скрывать «Отправить от имени»", en: "Hide send-as button", read: { SGSimpleSettings.shared.disableSendAsButton }, write: { SGSimpleSettings.shared.disableSendAsButton = $0 }),
         .init(key: "hideChannelBottomButton", section: "chats", ru: "Скрывать нижнюю кнопку канала", en: "Hide channel bottom button", read: { SGSimpleSettings.shared.hideChannelBottomButton }, write: { SGSimpleSettings.shared.hideChannelBottomButton = $0 }),

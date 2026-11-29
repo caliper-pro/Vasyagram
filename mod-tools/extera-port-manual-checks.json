@@ -193,6 +193,12 @@
       "state": "not_run",
       "steps": "Enable video messages up to60FPS, reopen Neo round-video recording and record front/back with switches, supported single/MultiCam, ultra-wide preference, each processing mode and decoration on/off. Repeat disabled, on formats/camera pairs without60FPS, under MultiCam budget pressure, immediate record-after-open, stop-during-setup and cancellation. Change flag while camera is open/recording and test idle setFps errors/rollback. Inspect actual exported video frame timestamps, duration/audio sync and schema2 capture logs.",
       "expected": "Disabled uses30. Enabled selects60 only if both switchable device profiles support it and capture budget allows; otherwise30 fallback is explicit in frame-duration/targetFps logs. Recording snapshot agrees with configured capture, encoder hint/bitrate and timelineMissingFramesAtTargetFps; no invented/duplicated frames. Rate does not change mid-recording from preference edits. Failed idle reconfiguration restores previous formats/rate or surfaces initialization failure. Actual60FPS and switching/audio behavior require device recordings, not source parsing."
+    },
+    {
+      "id": "sticker_time_modes",
+      "state": "not_run",
+      "steps": "Select Default/Side/Hidden/Swiftgram modes, reopen chats and test incoming/outgoing static, animated and video stickers; large emoji, bubbleless mode, long names, replies/via-bot headers, share buttons, inline/separate reactions, reply badges, views, effects and sending/read states. Resize/rotate, use RTL and large fonts, open context previews and reuse nodes after mode changes. Toggle legacy Boolean in Swiftgram/explicit modes and export/import enum choice.",
+      "expected": "Side places native status beside sticker only when whole status/share row fits without overlapping native headers; otherwise both retain native frames. Emoji/bubbleless Side uses native placement. Hidden suppresses timestamp/delivery presentation and bubbleless time while preserving reaction/reply operations and actual message data. Explicit modes take precedence; Swiftgram retains legacy Boolean. Verify six geometry test cases when builds are allowed; record labelled frames for each visual/transition path before claiming visual completion."
     }
   ]
 }

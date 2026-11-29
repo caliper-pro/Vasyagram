@@ -252,6 +252,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
         var edited: Bool
         var impressionCount: Int?
         var dateText: String
+        var hideTimestamp: Bool
         var type: ChatMessageDateAndStatusType
         var layoutInput: LayoutInput
         var constrainedSize: CGSize
@@ -296,14 +297,25 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             hasAutoremove: Bool,
             canViewReactionList: Bool,
             animationCache: AnimationCache,
-            animationRenderer: MultiAnimationRenderer
+            animationRenderer: MultiAnimationRenderer,
+            hideTimestamp: Bool = false
         ) {
             self.context = context
             self.presentationData = presentationData
-            self.edited = edited
-            self.impressionCount = impressionCount == 0 ? nil : impressionCount
-            self.dateText = dateText
-            self.type = type
+            self.hideTimestamp = hideTimestamp
+            self.edited = hideTimestamp ? false : edited
+            self.impressionCount = hideTimestamp || impressionCount == 0 ? nil : impressionCount
+            self.dateText = hideTimestamp ? "" : dateText
+            if hideTimestamp {
+                switch type {
+                case .BubbleOutgoing: self.type = .BubbleIncoming
+                case .ImageOutgoing: self.type = .ImageIncoming
+                case .FreeOutgoing: self.type = .FreeIncoming
+                default: self.type = type
+                }
+            } else {
+                self.type = type
+            }
             self.layoutInput = layoutInput
             self.availableReactions = availableReactions
             self.savedMessageTags = savedMessageTags
@@ -607,6 +619,10 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                 }
             }
             
+            if arguments.hideTimestamp && arguments.reactions.isEmpty && arguments.replyCount == 0 && arguments.starsCount == nil && arguments.tonAmount == nil && arguments.messageEffect == nil && !arguments.isPinned {
+                backgroundImage = nil
+                blurredBackgroundColor = nil
+            }
             var updatedDateText = arguments.dateText
             if arguments.edited && !SGExteraSettings.hideEditedLabel {
                 if let useEditedTimestamp = arguments.context.getAppConfigValue("message_primary_edited_date") as? Bool, useEditedTimestamp {

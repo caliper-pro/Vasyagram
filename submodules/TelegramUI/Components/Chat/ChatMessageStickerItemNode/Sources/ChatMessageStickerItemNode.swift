@@ -89,7 +89,6 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
     /// Without bubbles: the author's name and time over the first sticker of a run.
     private var bubblelessHeaderNode: ChatMessageBubblelessHeaderNode?
     /// Whether the time is hidden because the sticker has no bubble, so that it comes back with bubbles.
-    private var hidesStatusWithoutBubbles = false
     public var sizeCoefficient: Float = 1.0 // MARK: Swiftgram
     
     private var viaBotNode: TextNode?
@@ -689,7 +688,7 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
             // views; who signed a post is in its context menu.
             var bubblelessHeader: (size: CGSize, nameHeight: CGFloat, apply: () -> ChatMessageBubblelessHeaderNode)?
             if isBubbleless && chatMessageBubblelessHeadsRow(isMergedWithPrevious: mergedTop.merged, isChannelPostWithoutProfiles: chatMessageBubblelessIsChannelPostWithoutProfiles(chatPeer: item.message.peers[item.message.id.peerId].flatMap({ EnginePeer($0) })), chatPeerId: item.message.id.peerId), let author = item.message.author ?? item.message.peers[item.message.id.peerId] {
-                let headerDateText = stringForMessageTimestampStatus(context: item.context, message: EngineMessage(item.message), dateTimeFormat: item.presentationData.dateTimeFormat, nameDisplayOrder: item.presentationData.nameDisplayOrder, strings: item.presentationData.strings, format: .regular, associatedData: item.associatedData, ignoreAuthor: true)
+                let headerDateText = sgStickerTimeHidesTimestamp() ? "" : stringForMessageTimestampStatus(context: item.context, message: EngineMessage(item.message), dateTimeFormat: item.presentationData.dateTimeFormat, nameDisplayOrder: item.presentationData.nameDisplayOrder, strings: item.presentationData.strings, format: .regular, associatedData: item.associatedData, ignoreAuthor: true)
                 let column = chatMessageBubblelessColumn(baseWidth: params.width - params.leftInset - params.rightInset, leftInset: params.leftInset, hasAvatarColumn: hasAvatar, inSelection: false, deliveryFailedInset: 0.0, hasSideButtons: false, widthFill: layoutConstants.bubble.maximumWidthFill)
                 bubblelessHeader = (bubblelessHeaderLayout ?? ChatMessageBubblelessHeaderNode.asyncLayout(nil))(item, EnginePeer(author), headerDateText, (item.message.attributes.first(where: { $0 is ViewCountMessageAttribute }) as? ViewCountMessageAttribute)?.count, column.width)
             }
@@ -722,7 +721,8 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                 hasAutoremove: item.message.isSelfExpiring,
                 canViewReactionList: canViewMessageReactionList(message: EngineMessage(item.message)),
                 animationCache: item.controllerInteraction.presentationContext.animationCache,
-                animationRenderer: item.controllerInteraction.presentationContext.animationRenderer
+                animationRenderer: item.controllerInteraction.presentationContext.animationRenderer,
+                hideTimestamp: sgStickerTimeHidesTimestamp()
             ))
             
             let (dateAndStatusSize, dateAndStatusApply) = statusSuggestedWidthAndContinue.1(statusSuggestedWidthAndContinue.0)
@@ -1098,6 +1098,10 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                 }
             }
             
+            let stickerTimeFrames = sgStickerTimeFrames(status: dateAndStatusFrame, sticker: updatedImageFrame, incoming: incoming, isEmoji: isEmoji || isBubbleless, minimumX: displayLeftInset, maximumX: params.width - params.rightInset - layoutConstants.bubble.edgeInset, share: updatedShareButtonNode == nil ? nil : baseShareButtonFrame, obstacles: [viaBotFrame, replyBackgroundFrame].compactMap { $0 })
+            dateAndStatusFrame = stickerTimeFrames.status
+            if let share = stickerTimeFrames.share { baseShareButtonFrame = share }
+
             func finishAsyncLayout(_ animation: ListViewItemUpdateAnimation, _ synchronousLoads: Bool) {
                 if let strongSelf = weakSelf.value {
                     var transition: ContainedViewLayoutTransition = .immediate
@@ -1223,15 +1227,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     
                     animation.animator.updateFrame(layer: strongSelf.dateAndStatusNode.layer, frame: dateAndStatusFrame, completion: nil)
                     dateAndStatusApply(animation)
-                    if case .customChatContents = item.associatedData.subject {
-                        strongSelf.dateAndStatusNode.isHidden = true
-                    } else if hidesStatusForBubbleless {
-                        strongSelf.hidesStatusWithoutBubbles = true
-                        strongSelf.dateAndStatusNode.isHidden = true
-                    } else if strongSelf.hidesStatusWithoutBubbles {
-                        strongSelf.hidesStatusWithoutBubbles = false
-                        strongSelf.dateAndStatusNode.isHidden = false
-                    }
+                    let hidesCustomSubject: Bool
+                    if case .customChatContents = item.associatedData.subject { hidesCustomSubject = true } else { hidesCustomSubject = false }
+                    strongSelf.dateAndStatusNode.isHidden = hidesCustomSubject || hidesStatusForBubbleless || sgStickerTimeUsesLegacyHidden()
                     
                     if let updatedShareButtonNode = updatedShareButtonNode {
                         if updatedShareButtonNode !== strongSelf.shareButtonNode {
