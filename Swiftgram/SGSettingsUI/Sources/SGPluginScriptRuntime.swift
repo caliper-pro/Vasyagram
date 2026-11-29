@@ -113,6 +113,13 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
             finish(.failure(SGPluginRuntimeError.script(String((result["error"] as? String ?? "Plugin failed").prefix(512)))) , recycle: true)
         }
     }
+    func cancel() {
+        guard completion != nil else { return }
+        webView.evaluateJavaScript("if (typeof worker !== 'undefined') { worker.terminate(); }", completionHandler: nil)
+        finish(.failure(SGPluginRuntimeError.cancelled))
+        // Drop the worker's document even when a caller retains this cancelled runtime.
+        webView.loadHTMLString("", baseURL: nil)
+    }
     private func finish(_ result: Result<String, Error>, recycle: Bool = false) {
         guard let callback = completion else { return }
         completion = nil; timeout?.cancel(); timeout = nil
@@ -139,12 +146,13 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
     }
 }
 private enum SGPluginRuntimeError: Error, LocalizedError {
-    case timeout(String), invalidResult, script(String), textTooLarge
+    case timeout(String), invalidResult, script(String), textTooLarge, cancelled
     var errorDescription: String? {
         switch self {
         case let .timeout(stage): return "Plugin timed out while " + stage + "."
         case .invalidResult: return "Plugin stopped or returned an invalid result."
         case .textTooLarge: return "Plugin source or input exceeds 64 KiB."
+        case .cancelled: return "Plugin execution was cancelled."
         case let .script(error): return error
         }
     }

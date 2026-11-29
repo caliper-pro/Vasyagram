@@ -22,6 +22,22 @@ import Foundation
         store.setEnabled(plugin.id, true)
         check(store.outgoingPlainText("hello") == "hello!", "enabled outgoing hook runs")
         check(SGPluginStore(defaults: defaults).outgoingPlainText("hello") == "hello!", "state survives new store")
+        store.safeMode = true
+        check(store.outgoingPlainText("hello") == "hello", "safe mode stops automatic rules")
+        check(store.isEnabled(plugin.id), "safe mode preserves user's enabled plugin choices")
+        check(SGPluginStore(defaults: defaults).safeMode, "safe mode survives new store")
+        store.safeMode = false
+        check(store.outgoingPlainText("hello") == "hello!", "leaving safe mode restores enabled rules")
+        store.compactView = true
+        check(SGPluginStore(defaults: defaults).compactView, "compact display preference persists")
+        let second = SGPortablePlugin(id: "test.pinned", name: "Pinned", author: "Tests", description: "Pinned order")
+        try store.install(second)
+        store.setPinned(second.id, true)
+        check(store.plugins.first?.id == second.id, "pinned plugin moves ahead of unpinned plugins")
+        check(SGPluginStore(defaults: defaults).isPinned(second.id), "pin survives new store")
+        check(!store.isEnabled(second.id), "pinning does not enable a plugin")
+        store.remove(second.id)
+        check(!store.isPinned(second.id), "removal clears pin")
         try store.install(plugin)
         check(store.outgoingPlainText("hello") == "hello", "update revokes execution permission")
         store.setEnabled(plugin.id, true); store.remove(plugin.id)

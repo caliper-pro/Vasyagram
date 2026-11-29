@@ -105,7 +105,38 @@ public final class SGPluginStore {
         self.cached = (defaults.data(forKey: "sg.plugins.manifests.v1").flatMap { try? JSONDecoder().decode([SGPortablePlugin].self, from: $0) } ?? []).filter { (try? $0.validate()) != nil }
         self.activeIds = Set(defaults.stringArray(forKey: "sg.plugins.enabled.v1") ?? [])
     }
-    public var plugins: [SGPortablePlugin] { lock.lock(); defer { lock.unlock() }; return cached }
+    public var plugins: [SGPortablePlugin] {
+        lock.lock(); defer { lock.unlock() }
+        let pinned = Set(defaults.stringArray(forKey: "sg.plugins.pinned.v1") ?? [])
+        return cached.filter { pinned.contains($0.id) } + cached.filter { !pinned.contains($0.id) }
+    }
+    public var safeMode: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return defaults.bool(forKey: "sg.plugins.safeMode.v1") }
+        set {
+            lock.lock(); defaults.set(newValue, forKey: "sg.plugins.safeMode.v1"); lock.unlock()
+            NotificationCenter.default.post(name: Self.changed, object: nil)
+        }
+    }
+    public var compactView: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return defaults.bool(forKey: "sg.plugins.compactView.v1") }
+        set {
+            lock.lock(); defaults.set(newValue, forKey: "sg.plugins.compactView.v1"); lock.unlock()
+            NotificationCenter.default.post(name: Self.changed, object: nil)
+        }
+    }
+    public func isPinned(_ id: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return (defaults.stringArray(forKey: "sg.plugins.pinned.v1") ?? []).contains(id)
+    }
+    public func setPinned(_ id: String, _ pinned: Bool) {
+        lock.lock()
+        guard cached.contains(where: { $0.id == id }) else { lock.unlock(); return }
+        var ids = Set(defaults.stringArray(forKey: "sg.plugins.pinned.v1") ?? [])
+        if pinned { ids.insert(id) } else { ids.remove(id) }
+        defaults.set(ids.sorted(), forKey: "sg.plugins.pinned.v1")
+        lock.unlock()
+        NotificationCenter.default.post(name: Self.changed, object: nil)
+    }
     public func isEnabled(_ id: String) -> Bool { lock.lock(); defer { lock.unlock() }; return activeIds.contains(id) }
     public func setEnabled(_ id: String, _ enabled: Bool) {
         lock.lock()
@@ -135,15 +166,21 @@ public final class SGPluginStore {
         guard let encoded = try? JSONEncoder().encode(next) else { return }
         defaults.set(encoded, forKey: "sg.plugins.manifests.v1"); cached = next
         activeIds.remove(id); defaults.set(Array(activeIds).sorted(), forKey: "sg.plugins.enabled.v1")
+        var pinned = Set(defaults.stringArray(forKey: "sg.plugins.pinned.v1") ?? [])
+        pinned.remove(id); defaults.set(pinned.sorted(), forKey: "sg.plugins.pinned.v1")
     }
     public func outgoingPlainText(_ input: String) -> String {
-        lock.lock(); let enabled = cached.filter { activeIds.contains($0.id) && $0.hook == .outgoingPlainText }; lock.unlock()
+        lock.lock()
+        guard !defaults.bool(forKey: "sg.plugins.safeMode.v1") else { lock.unlock(); return input }
+        let enabled = cached.filter { activeIds.contains($0.id) && $0.hook == .outgoingPlainText }
+        lock.unlock()
         var output = input
         for plugin in enabled {
+            if safeMode { return input }
             guard let next = try? plugin.transform(output), !next.isEmpty, next.utf16.count <= 4096 else { continue }
             output = next
         }
-        return output
+        return safeMode ? input : output
     }
     public static let builtins: [SGPortablePlugin] = [
         .init(id: "ios.clean-links", name: "Clean links", author: "Niggagram", description: "Remove common tracking parameters from HTTP links.", rules: [.init(.cleanLinks)]),

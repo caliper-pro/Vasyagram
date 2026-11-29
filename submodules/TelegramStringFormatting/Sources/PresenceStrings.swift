@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import TelegramCore
 import TelegramPresentationData
 import TextFormat
@@ -577,6 +578,16 @@ public func stringAndActivityForUserPresence(strings: PresentationStrings, dateT
         if statusTimestamp >= timestamp {
             return (strings.Presence_online, true)
         } else {
+            let relativeSeconds = Int64(timestamp) - Int64(statusTimestamp)
+            if SGExteraSettings.relativeLastSeen && relativeSeconds < 86400 {
+                if relativeSeconds < 60 {
+                    return (strings.LastSeen_JustNow, false)
+                } else if relativeSeconds < 3600 {
+                    return (strings.LastSeen_MinutesAgo(Int32(relativeSeconds / 60)), false)
+                } else {
+                    return (strings.LastSeen_HoursAgo(Int32(relativeSeconds / 3600)), false)
+                }
+            }
             let difference = timestamp - statusTimestamp
             if difference < 60 {
                 return (strings.LastSeen_JustNow, false)
@@ -661,6 +672,12 @@ public func userPresenceStringRefreshTimeout(_ presence: TelegramUserPresence, r
         if statusTimestamp >= timestamp {
             return Double(statusTimestamp - timestamp)
         } else {
+            let relativeSeconds = Int64(timestamp) - Int64(statusTimestamp)
+            if SGExteraSettings.relativeLastSeen && relativeSeconds < 86400 {
+                if relativeSeconds < 60 { return Double(60 - relativeSeconds) }
+                let interval: Int64 = relativeSeconds < 3600 ? 60 : 3600
+                return Double(interval - relativeSeconds % interval)
+            }
             let difference = timestamp - statusTimestamp
             if difference < 30 {
                 return Double((30 - difference) + 1)

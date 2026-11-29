@@ -30,6 +30,10 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "pluginsSafeMode", section: "plugins", ru: "Приостановить все плагины", en: "Pause all plugins", read: { SGPluginStore.shared.safeMode }, write: { SGPluginStore.shared.safeMode = $0 }),
+        .init(key: "pluginsCompactView", section: "plugins", ru: "Компактный список плагинов", en: "Compact plugin list", read: { SGPluginStore.shared.compactView }, write: { SGPluginStore.shared.compactView = $0 }),
+        .init(key: "filterZalgo", section: "appearance", ru: "Фильтр Zalgo при отображении текста", en: "Filter Zalgo in displayed text", read: { SGExteraSettings.filterZalgo }, write: { SGExteraSettings.filterZalgo = $0 }),
+        .init(key: "relativeLastSeen", section: "profile", ru: "Последний визит: сколько времени назад", en: "Relative last seen within 24 hours", read: { SGExteraSettings.relativeLastSeen }, write: { SGExteraSettings.relativeLastSeen = $0 }),
         .init(key: "hideActionBarStatus", section: "appearance", ru: "Скрыть статус в заголовке чата", en: "Hide chat header status", read: { SGExteraSettings.hideActionBarStatus }, write: { SGExteraSettings.hideActionBarStatus = $0 }),
         .init(key: "replyColors", section: "chats", ru: "Цвета авторов в ответах", en: "Author colors in replies", read: { SGExteraSettings.replyColors }, write: { SGExteraSettings.replyColors = $0 }),
         .init(key: "replyEmoji", section: "chats", ru: "Узор эмодзи в ответах", en: "Emoji patterns in replies", read: { SGExteraSettings.replyEmoji }, write: { SGExteraSettings.replyEmoji = $0 }),

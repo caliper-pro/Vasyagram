@@ -25,9 +25,9 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private let mode: Mode
     private let ru: Bool
     private var importSettings = false
-    private let sections = ["appearance", "chats", "profile", "media", "menu", "stories"]
-    private let titlesRU = ["Оформление", "Чаты", "Профили", "Медиа", "Меню сообщений", "Истории"]
-    private let titlesEN = ["Appearance", "Chats", "Profiles", "Media", "Message menu", "Stories"]
+    private let sections = ["appearance", "chats", "profile", "media", "menu", "stories", "plugins"]
+    private let titlesRU = ["Оформление", "Чаты", "Профили", "Медиа", "Меню сообщений", "Истории", "Настройки плагинов"]
+    private let titlesEN = ["Appearance", "Chats", "Profiles", "Media", "Message menu", "Stories", "Plugin settings"]
     init(mode: Mode, russian: Bool) { self.mode = mode; self.ru = russian; super.init(style: .insetGrouped) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     private func text(_ russian: String, _ english: String) -> String { ru ? russian : english }
@@ -62,7 +62,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
-        case .root: return [6, 2, 3, 1][section]
+        case .root: return [sections.count, 2, 3, 1][section]
         case .options: return options.count + choices.count
         case .plugins: return SGPluginStore.shared.plugins.count + 1
         case .tools: return SGPluginStore.builtins.count + SGPluginStore.shared.plugins.filter { $0.hook == .textTool }.count
@@ -89,7 +89,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             switch indexPath.section {
             case 0:
                 cell.textLabel?.text = (ru ? titlesRU : titlesEN)[indexPath.row]
-                cell.imageView?.image = UIImage(systemName: ["paintpalette", "bubble.left.and.bubble.right", "person.crop.circle", "photo.on.rectangle", "list.bullet", "circle.dashed"][indexPath.row])
+                cell.imageView?.image = UIImage(systemName: ["paintpalette", "bubble.left.and.bubble.right", "person.crop.circle", "photo.on.rectangle", "list.bullet", "circle.dashed", "puzzlepiece.extension"][indexPath.row])
             case 1:
                 cell.textLabel?.text = indexPath.row == 0 ? text("Плагины iOS", "iOS plugins") : text("Инструменты текста", "Text tools")
                 cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "puzzlepiece.extension" : "textformat")
@@ -113,15 +113,25 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         case .plugins:
             let plugins = SGPluginStore.shared.plugins
             if indexPath.row == plugins.count { cell.textLabel?.text = text("Установить примеры SDK", "Install SDK examples"); break }
-            let plugin = plugins[indexPath.row]; cell.textLabel?.text = plugin.name
-            cell.detailTextLabel?.text = "\(plugin.author) · \(plugin.version) · \(plugin.hook.rawValue)"
+            let plugin = plugins[indexPath.row]
+            cell.textLabel?.text = (SGPluginStore.shared.isPinned(plugin.id) ? "📌 " : "") + plugin.name
+            if !SGPluginStore.shared.compactView {
+                cell.detailTextLabel?.text = "\(plugin.author) · \(plugin.version) · \(plugin.hook.rawValue)"
+            } else {
+                cell.textLabel?.numberOfLines = 1
+            }
             let toggle = UISwitch(); toggle.isOn = SGPluginStore.shared.isEnabled(plugin.id); toggle.tag = indexPath.row
+            toggle.isEnabled = !SGPluginStore.shared.safeMode
             toggle.addTarget(self, action: #selector(pluginChanged(_:)), for: .valueChanged); cell.accessoryView = toggle
         case .tools:
             let plugin = tools[indexPath.row]; cell.textLabel?.text = plugin.name
             cell.detailTextLabel?.text = plugin.description
         }
         return cell
+    }
+    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if case .plugins = mode, SGPluginStore.shared.compactView { return 44 }
+        return 60
     }
     @objc private func optionChanged(_ sender: UISwitch) {
         guard options.indices.contains(sender.tag) else { return }
@@ -241,6 +251,11 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     }
     private func pluginActions(_ plugin: SGPortablePlugin) {
         let sheet = UIAlertController(title: plugin.name, message: plugin.description, preferredStyle: .actionSheet)
+        let pinned = SGPluginStore.shared.isPinned(plugin.id)
+        sheet.addAction(UIAlertAction(title: pinned ? text("Открепить", "Unpin") : text("Закрепить", "Pin"), style: .default) { _ in
+            SGPluginStore.shared.setPinned(plugin.id, !pinned)
+            self.tableView.reloadData()
+        })
         if plugin.hook == .textTool {
             sheet.addAction(UIAlertAction(title: text("Запустить", "Run"), style: .default) { _ in
                 self.navigationController?.pushViewController(SGPluginWorkbench(plugin: plugin, russian: self.ru), animated: true)
@@ -280,11 +295,15 @@ private final class SGPluginWorkbench: UIViewController {
     private let input = UITextView()
     private let output = UITextView()
     private var runtime: SGPluginScriptRuntime?
+    private var pluginSettingsObserver: NSObjectProtocol?
     private let run = UIButton(type: .system)
     init(plugin: SGPortablePlugin, russian: Bool) { self.plugin = plugin; self.ru = russian; super.init(nibName: nil, bundle: nil) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     override func viewDidLoad() {
         super.viewDidLoad(); title = plugin.name; view.backgroundColor = .systemBackground
+        pluginSettingsObserver = NotificationCenter.default.addObserver(forName: SGPluginStore.changed, object: nil, queue: .main) { [weak self] _ in
+            if SGPluginStore.shared.safeMode { self?.runtime?.cancel() }
+        }
         let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(scroll)
         let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; scroll.addSubview(stack)
         let label = UILabel(); label.text = plugin.description; label.numberOfLines = 0; stack.addArrangedSubview(label)
@@ -304,9 +323,16 @@ private final class SGPluginWorkbench: UIViewController {
         ])
     }
     @objc private func pasteText() { input.text = UIPasteboard.general.string ?? "" }
+    deinit {
+        if let pluginSettingsObserver { NotificationCenter.default.removeObserver(pluginSettingsObserver) }
+    }
     @objc private func copyText() { UIPasteboard.general.string = output.text }
     @objc private func runTool() {
         guard runtime == nil else { return }; view.endEditing(true)
+        guard !SGPluginStore.shared.safeMode else {
+            output.text = ru ? "Плагины приостановлены в настройках exteraGram." : "Plugins are paused in exteraGram settings."
+            return
+        }
         do {
             let transformed = try plugin.transform(input.text ?? "")
             guard let source = plugin.javaScript else { output.text = transformed; return }

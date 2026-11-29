@@ -1,6 +1,14 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var filterZalgo: Bool {
+        get { flag("filterZalgo", defaultValue: true) }
+        set { set(newValue, "filterZalgo") }
+    }
+    public static var relativeLastSeen: Bool {
+        get { flag("relativeLastSeen") }
+        set { set(newValue, "relativeLastSeen") }
+    }
     public static var hideActionBarStatus: Bool {
         get { flag("hideActionBarStatus") }
         set { set(newValue, "hideActionBarStatus") }

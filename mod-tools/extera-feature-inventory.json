@@ -23,8 +23,19 @@
     {
       "android_key": "relativeLastSeen",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Relative minutes/hours for known last-seen timestamps within 24 hours, including across midnight and expanded profiles; timers refresh at the next interval boundary.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramStringFormatting/Sources/PresenceStrings.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "inAppVibration",
@@ -41,8 +52,19 @@
     {
       "android_key": "filterZalgo",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Original 2/4 combining-mark sequence limits and direction-control filter in stringWithAppliedEntities; substitutes U+2060 per UTF-16 code unit, preserving entity offsets. Does not modify stored messages or outgoing input.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGZalgoFilter.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TextFormat/Sources/StringWithAppliedEntities.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "downloadSpeedBoost",
@@ -71,8 +93,8 @@
     {
       "android_key": "defaultProfileTab",
       "android_type": "EnumPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "native Telegram profile tabs"
+      "status": "not_ported",
+      "ios_detail": "Native profile tabs do not implement a selectable default tab; preference still needs a port."
     },
     {
       "android_key": "hideArchiveFolder",
@@ -341,14 +363,14 @@
     {
       "android_key": "tabletMode",
       "android_type": "IntegerPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "tabletLeftFraction",
       "android_type": "FloatPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "useSystemFonts",
@@ -371,14 +393,14 @@
     {
       "android_key": "predictiveBackIntensity",
       "android_type": "FloatPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "transitionAnimation",
       "android_type": "EnumPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "glassOutlineStyle",
@@ -407,8 +429,8 @@
     {
       "android_key": "navigationDrawer",
       "android_type": "BooleanPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "immersiveDrawerAnimation",
@@ -443,8 +465,8 @@
     {
       "android_key": "stickerTimeMode",
       "android_type": "EnumPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "stickerTimestamp"
+      "status": "partial_iOS_analogue",
+      "ios_detail": "Swiftgram stickerTimestamp is a Boolean; full Android sticker-time mode selection has not been verified."
     },
     {
       "android_key": "replyColors",
@@ -479,20 +501,20 @@
     {
       "android_key": "hideReactionsInPrivateChats",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "hideReactions"
+      "status": "not_ported",
+      "ios_detail": "One global Swiftgram reaction setting does not implement per-private-chat filtering."
     },
     {
       "android_key": "hideReactionsInChannels",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "hideReactions"
+      "status": "not_ported",
+      "ios_detail": "One global Swiftgram reaction setting does not implement a channel-specific filter."
     },
     {
       "android_key": "hideReactionsInGroups",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "hideReactions"
+      "status": "not_ported",
+      "ios_detail": "One global Swiftgram reaction setting does not implement a group-specific filter."
     },
     {
       "android_key": "doubleTapAction",
@@ -707,8 +729,8 @@
     {
       "android_key": "showCopyPhotoButton",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "contextShowSaveMedia"
+      "status": "not_ported",
+      "ios_detail": "Save-media menu does not implement copying a photo to the clipboard."
     },
     {
       "android_key": "showSaveMessageButton",
@@ -773,8 +795,8 @@
     {
       "android_key": "cameraType",
       "android_type": "EnumPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "extendedFramesPerSecond",
@@ -863,8 +885,8 @@
     {
       "android_key": "pauseOnMinimizeVideo",
       "android_type": "BooleanPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "native iOS player behavior"
+      "status": "partial_iOS_analogue",
+      "ios_detail": "Native iOS playback lifecycle exists; configurable parity with the Android preference has not been implemented."
     },
     {
       "android_key": "pauseOnMinimizeVoice",
@@ -905,14 +927,14 @@
     {
       "android_key": "useGoogleCrashlytics",
       "android_type": "BooleanPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "useGoogleAnalytics",
       "android_type": "BooleanPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
     },
     {
       "android_key": "enableAdBlock",
@@ -989,62 +1011,126 @@
     {
       "android_key": "pluginsDevMode",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pluginsSafeMode",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "adapted_iOS",
+      "ios_detail": "Pauses automatic outgoing rules and manual text tools without losing enabled IDs; an open workbench cancels its worker when pause is enabled.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "pluginsCompactView",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "adapted_iOS",
+      "ios_detail": "Compact single-line 44pt plugin rows; persistent preference exposed in extera plugin settings.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "pluginsPySdkAutoUpdate",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pluginsPySdkBetaVersions",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pluginsDisableArtOpts",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pluginsUnknownSources",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pluginsStaticAnalysis",
       "android_type": "BooleanPref",
-      "status": "adapted_iOS_SDK",
-      "ios_detail": "iOS JSON rules + Web Worker text tools; not Python/JNI compatibility"
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
     },
     {
       "android_key": "pinnedPlugins",
       "android_type": "StringSetPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Persisted pin/unpin actions; pinned plugins sort first without being enabled; removing a plugin clears its pin.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "useSystemIconShape",
       "android_type": "BooleanPref",
-      "status": "Android_specific_not_copied",
-      "ios_detail": "Uses Android OS/framework behavior; no direct iOS mapping"
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    }
+  ],
+  "schema_version": 2,
+  "coverage_note": "174 delegated ExteraConfig preferences only; AI, feed, pill stack, export and full plugins have additional source/configuration outside this list. Pending items must not be called impossible without technical evidence.",
+  "additional_subsystems": [
+    {
+      "id": "ai",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/ai/AiConfig.kt",
+      "note": "Service endpoints/models, roles, history, text processing, summaries, on-device adapter."
+    },
+    {
+      "id": "feed",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
+      "note": "Channel feed, exclusions, categories and archive policy."
+    },
+    {
+      "id": "pillstack",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/pillstack/core/PillStackConfig.kt",
+      "note": "Pill/widget providers, actions and configuration."
+    },
+    {
+      "id": "export",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
+      "note": "Chat/media export and format options."
+    },
+    {
+      "id": "plugins",
+      "status": "partial",
+      "source": "TMessagesProj/src/full/java/com/exteragram/messenger/plugins/PluginsController.kt",
+      "note": "iOS JSON/JavaScript text SDK implemented; individual plugin-management settings and Android runtime hooks not yet ported."
     }
   ]
 }
