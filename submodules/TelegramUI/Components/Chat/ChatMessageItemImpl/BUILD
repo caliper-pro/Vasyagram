@@ -17,6 +17,7 @@ swift_library(
         "-warnings-as-errors",
     ],
     deps = sgdeps + [ # MARK: Swiftgram
+        "//submodules/PeerPresenceStatusManager",
         "//submodules/TelegramUI/Components/StaticGlassBackground",
         "//submodules/TelegramUI/Components/GlassBackgroundComponent",
         "//submodules/AsyncDisplayKit",

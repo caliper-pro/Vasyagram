@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var showOnlineStatus: Bool {
+        get { flag("showOnlineStatus") }
+        set { set(newValue, "showOnlineStatus") }
+    }
     public static var showForwardsCount: Bool {
         get { flag("showForwardsCount") }
         set { set(newValue, "showForwardsCount") }

@@ -1,4 +1,6 @@
 import Foundation
+import SGSimpleSettings
+import PeerPresenceStatusManager
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -1112,6 +1114,14 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
     private let containerNode: ContextControllerSourceNode
     public let avatarNode: AvatarNode
     private var avatarVideoNode: AvatarVideoNode?
+    private let sgOnlineDot = ASDisplayNode()
+    private let sgOnlinePresenceDisposable = MetaDisposable()
+    private var sgOnlinePresenceTimer: PeerPresenceStatusManager?
+    private var sgOnlinePresence: EnginePeer.Presence?
+    private var sgOnlineTargetPeerId: EnginePeer.Id?
+    private var sgOnlineInHierarchy = false
+    private var sgOnlineCustomLetters = false
+    private var sgOnlineObservers: [NSObjectProtocol] = []
         
     private var cachedDataDisposable = MetaDisposable()
     private var hierarchyTrackingLayer: HierarchyTrackingLayer?
@@ -1158,6 +1168,18 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
 
         self.addSubnode(self.containerNode)
         self.containerNode.addSubnode(self.avatarNode)
+        self.sgOnlineDot.isLayerBacked = true
+        self.sgOnlineDot.isUserInteractionEnabled = false
+        self.sgOnlineDot.isAccessibilityElement = false
+        self.sgOnlineDot.isHidden = true
+        self.avatarNode.addSubnode(self.sgOnlineDot)
+        self.sgOnlineDot.layer.zPosition = 1.0
+
+        for name in [SGPrivacySettings.changed, UIApplication.didBecomeActiveNotification] {
+            self.sgOnlineObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main, using: { [weak self] _ in
+                self?.sgUpdateOnlineSubscription()
+            }))
+        }
 
         if let peer = peer {
             self.setPeer(context: context, theme: presentationData.theme.theme, synchronousLoad: synchronousLoad, peer: peer, authorOfMessage: messageReference, emptyColor: .black)
@@ -1183,9 +1205,13 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
     
     deinit {
         self.cachedDataDisposable.dispose()
+        self.sgOnlinePresenceDisposable.dispose()
+        for observer in self.sgOnlineObservers { NotificationCenter.default.removeObserver(observer) }
     }
 
     public func setCustomLetters(context: AccountContext, theme: PresentationTheme, synchronousLoad: Bool, letters: [String], emptyColor: UIColor) {
+        self.sgOnlineCustomLetters = true
+        self.sgUpdateOnlineSubscription()
         self.containerNode.isGestureEnabled = false
 
         self.avatarNode.setCustomLetters(letters, icon: !letters.isEmpty ? nil : .phone)
@@ -1201,9 +1227,14 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
                 self.avatarNode.setPeer(context: self.context, theme: self.presentationData.theme.theme, peer: enginePeer, authorOfMessage: self.messageReference, overrideImage: nil, emptyColor: .black, synchronousLoad: false, displayDimensions: CGSize(width: avatarHeaderSize(), height: avatarHeaderSize()))
             }
         }
+        self.peer = enginePeer
+        self.sgUpdateOnlineSubscription()
     }
 
     public func setPeer(context: AccountContext, theme: PresentationTheme, synchronousLoad: Bool, peer enginePeer: EnginePeer, authorOfMessage: MessageReference?, emptyColor: UIColor) {
+        self.peer = enginePeer
+        self.sgOnlineCustomLetters = false
+        self.sgUpdateOnlineSubscription()
         let peer = enginePeer._asPeer()
         if let messageReference = self.messageReference, let id = messageReference.id {
             self.containerNode.isGestureEnabled = !id.peerId.isVerificationCodes
@@ -1376,6 +1407,7 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
         self.avatarNode.position = avatarFrame.center
         self.avatarNode.bounds = CGRect(origin: CGPoint(), size: avatarFrame.size)
         self.avatarNode.updateSize(size: avatarFrame.size)
+        self.sgLayoutOnlineDot()
     }
 
     override public func animateRemoved(duration: Double) {
@@ -1455,6 +1487,81 @@ public final class ChatMessageAvatarHeaderNodeImpl: ListViewItemHeaderNode, Chat
         }
     }
     
+    override public func didEnterHierarchy() {
+        super.didEnterHierarchy()
+        Queue.mainQueue().justDispatch { [weak self] in
+            self?.sgOnlineInHierarchy = true
+            self?.sgUpdateOnlineSubscription()
+        }
+    }
+
+    override public func didExitHierarchy() {
+        super.didExitHierarchy()
+        Queue.mainQueue().justDispatch { [weak self] in
+            self?.sgOnlineInHierarchy = false
+            self?.sgUpdateOnlineSubscription()
+        }
+    }
+
+    private func sgUpdateOnlineSubscription() {
+        guard self.sgOnlineInHierarchy, SGExteraSettings.showOnlineStatus, !self.sgOnlineCustomLetters,
+              !self.presentationData.isPreview, self.adMessageId == nil,
+              let peer = self.peer, case let .user(user) = peer, user.botInfo == nil,
+              !user.isDeleted, !user.flags.contains(.isSupport), !isServicePeer(peer._asPeer()),
+              peer.id != self.context.account.peerId else {
+            self.sgOnlineTargetPeerId = nil
+            self.sgOnlinePresenceDisposable.set(nil)
+            self.sgOnlinePresence = nil
+            self.sgUpdateOnlineAppearance()
+            return
+        }
+        if self.sgOnlineTargetPeerId == peer.id {
+            self.sgUpdateOnlineAppearance()
+            return
+        }
+        self.sgOnlineTargetPeerId = peer.id
+        self.sgOnlinePresence = nil
+        self.sgUpdateOnlineAppearance()
+        self.sgOnlinePresenceDisposable.set((self.context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Presence(id: peer.id))
+        |> deliverOnMainQueue).start(next: { [weak self] presence in
+            guard let self, self.sgOnlineTargetPeerId == peer.id else { return }
+            // Match native chat-list dots: do not infer online from lastActivity
+            // when a user's exact presence is unavailable.
+            self.sgOnlinePresence = presence.map { EnginePeer.Presence(status: $0.status, lastActivity: 0) }
+            self.sgUpdateOnlineAppearance()
+        }))
+    }
+
+    private func sgUpdateOnlineAppearance() {
+        let timestamp = Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970)
+        var isOnline = false
+        if self.sgOnlineInHierarchy, SGExteraSettings.showOnlineStatus, let presence = self.sgOnlinePresence,
+           case let .present(until) = presence.status, until >= timestamp {
+            isOnline = true
+            if self.sgOnlinePresenceTimer == nil {
+                self.sgOnlinePresenceTimer = PeerPresenceStatusManager(update: { [weak self] in
+                    self?.sgUpdateOnlineAppearance()
+                })
+            }
+            self.sgOnlinePresenceTimer?.reset(presence: presence, isOnline: true)
+        } else {
+            self.sgOnlinePresenceTimer = nil
+        }
+        self.sgOnlineDot.isHidden = !isOnline
+        self.sgLayoutOnlineDot()
+    }
+
+    private func sgLayoutOnlineDot() {
+        let theme = self.presentationData.theme.theme
+        let size = self.avatarNode.bounds.size
+        let diameter = max(7.0, floor(size.width * 0.24))
+        self.sgOnlineDot.frame = CGRect(x: max(0.0, size.width - diameter), y: max(0.0, size.height - diameter), width: diameter, height: diameter)
+        self.sgOnlineDot.cornerRadius = diameter * 0.5
+        self.sgOnlineDot.backgroundColor = theme.chatList.onlineDotColor
+        self.sgOnlineDot.layer.borderWidth = 1.5
+        self.sgOnlineDot.layer.borderColor = theme.list.itemBlocksBackgroundColor.cgColor
+    }
+
     private func updateVideoVisibility() {
         let isVisible = self.trackingIsInHierarchy
         self.avatarVideoNode?.updateVisibility(isVisible)

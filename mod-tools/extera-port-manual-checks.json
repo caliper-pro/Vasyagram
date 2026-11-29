@@ -181,6 +181,12 @@
       "state": "not_run",
       "steps": "Enable Forward count beside message time and reopen a channel with posts having positive/zero/unavailable forward counts. Check text, captioned media, albums, files, polls, stickers, edited labels, views/replies, long author signatures, RTL and narrow layouts. Toggle exact numeric counts and the setting. Open forward composer preview.",
       "expected": "Only available positive cloud counts appear, alongside native metadata using native footer measurement. Exact-count preference applies. No count is fabricated for missing data; no count in forward options preview. Disabled restores original timestamp. Check labelled simulator frames for clipping/truncation and all footer variants."
+    },
+    {
+      "id": "message_author_online_dot",
+      "state": "not_run",
+      "steps": "Enable author online dot in a group and have another account change explicit online/offline presence. Wait for present-until expiry without another update. Scroll headers off/on screen, background/resume, toggle setting, change themes and bubble mode, select messages, animate avatar hide/removal and open video avatars. Test bots, support/service/self, anonymous authors, ads, previews and last-seen privacy.",
+      "expected": "Dot appears only on eligible visible author avatars with explicit server online presence and disappears on expiry/disable. Hidden last-seen/lastActivity never fabricates online. Off-hierarchy headers release presence subscription and timer. Dot follows native avatar transforms and remains above video. Verify labelled frames for placement, clipping, theme border and transitions; no runtime claim from source checks."
     }
   ]
 }

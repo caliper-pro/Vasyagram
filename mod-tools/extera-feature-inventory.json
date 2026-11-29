@@ -822,8 +822,21 @@
     {
       "android_key": "showOnlineStatus",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false online dot on native message-author avatar header. Subscribes to native engine Peer.Presence only while header is in hierarchy and flag is enabled; shows only explicit present/until, without inferring online from hidden last-seen/lastActivity. PeerPresenceStatusManager expires the dot; foreground and settings changes reevaluate it. Bot/support/service/self/ad/preview/custom-letter avatars excluded; stale peer callbacks guarded. Native avatar transforms, video layering, theme and selection movement retained. No extra presence requests or privacy override. Source/syntax checked only; visual and device tests pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageDateHeader.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/BUILD",
+        "submodules/PeerPresenceStatusManager/Sources/PeerPresenceStatusManager.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "showForwardsCount",
