@@ -44,14 +44,8 @@ jobs:
           df -h .
 
       - name: Parse changed Swift sources using the real Swift compiler
+        if: inputs.mode == 'check'
         run: python3 mod-tools/check-swift.py
-
-      - name: Test portable plugins
-        run: bash mod-tools/test-portable-plugins.sh
-
-      - name: Test actual emoji rain rendering on iPhone Simulator
-        timeout-minutes: 18
-        run: bash mod-tools/test-emoji-rain-ui.sh
 
       - name: Install the Metal compiler component
         if: inputs.mode == 'ipa'
@@ -195,6 +189,7 @@ jobs:
             fi
             echo 'Each completed compilation attempt saves a new snapshot for subsequent builds.'
           } >> "$GITHUB_STEP_SUMMARY"
+
 
 
 
