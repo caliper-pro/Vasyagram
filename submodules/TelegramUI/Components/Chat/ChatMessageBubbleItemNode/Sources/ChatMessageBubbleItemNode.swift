@@ -6779,6 +6779,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     case let .optionalAction(f):
                         f()
                     case let .openContextMenu(openContextMenu):
+                        if case .doubleTap = gesture {
+                            if item.controllerInteraction.sgPerformMessageDoubleTap?(openContextMenu.tapMessage) == true {
+                                return
+                            }
+                        } else {
+                            item.controllerInteraction.openMessageContextMenu(openContextMenu.tapMessage, openContextMenu.selectAll, self, openContextMenu.subFrame, nil, nil)
+                            return
+                        }
                         // MARK: Swiftgram
                         sgHandleDoubleTapMessageAction(incoming: openContextMenu.tapMessage.effectivelyIncoming(item.context.account.peerId), message: openContextMenu.tapMessage, editAction: {
                             item.controllerInteraction.sgStartMessageEdit(openContextMenu.tapMessage)
@@ -6794,6 +6802,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 } else if case .tap = gesture {
                     item.controllerInteraction.clickThroughMessage(self.view, location)
                 } else if case .doubleTap = gesture {
+                    if item.controllerInteraction.sgPerformMessageDoubleTap?(item.message) == true {
+                        return
+                    }
                     // MARK: Swiftgram
                     sgHandleDoubleTapMessageAction(incoming: item.message.effectivelyIncoming(item.context.account.peerId), message: item.message, editAction: {
                         item.controllerInteraction.sgStartMessageEdit(item.message)

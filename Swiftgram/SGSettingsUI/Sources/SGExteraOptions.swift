@@ -10,6 +10,12 @@ struct SGExteraChoice {
     let read: () -> Int
     let write: (Int) -> Void
     func title(for value: Int, russian: Bool = false) -> String {
+        if key == "doubleTapAction" || key == "doubleTapActionOutOwner" {
+            let labels = russian
+                ? ["Отключено", "Реакция", "Ответить", "Копировать", "Переслать", "Изменить", "В избранное", "Повторить", "Удалить", "Перевести"]
+                : ["Disabled", "Reaction", "Reply", "Copy", "Forward", "Edit", "Save to Saved Messages", "Repeat", "Delete", "Translate"]
+            return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
+        }
         if key == "defaultProfileTab" {
             let labels = russian ? ["По умолчанию", "Медиа", "Общие группы"] : ["Default", "Media", "Groups in common"]
             return labels.indices.contains(value) ? labels[value] : labels[0]
@@ -21,6 +27,8 @@ struct SGExteraChoice {
         return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        .init(key: "doubleTapAction", section: "chats", ru: "Двойное нажатие: входящие", en: "Double tap: incoming", values: SGExteraSettings.DoubleTapAction.allCases.filter { $0 != .edit }.map { $0.rawValue }, read: { SGExteraSettings.doubleTapIncomingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapIncomingAction = value } }),
+        .init(key: "doubleTapActionOutOwner", section: "chats", ru: "Двойное нажатие: свои сообщения", en: "Double tap: own messages", values: SGExteraSettings.DoubleTapAction.allCases.map { $0.rawValue }, read: { SGExteraSettings.doubleTapOutgoingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapOutgoingAction = value } }),
         .init(key: "defaultProfileTab", section: "profile", ru: "Начальная вкладка профиля", en: "Default profile tab", values: SGExteraSettings.DefaultProfileTab.allCases.map { $0.rawValue }, read: { SGExteraSettings.defaultProfileTab.rawValue }, write: { if let value = SGExteraSettings.DefaultProfileTab(rawValue: $0) { SGExteraSettings.defaultProfileTab = value } }),
         .init(key: "stickerSize", section: "media", ru: "Размер стикеров", en: "Sticker size", values: [25, 50, 75, 100], read: { Int(SGSimpleSettings.shared.stickerSize) }, write: { if (0 ... 100).contains($0) { SGSimpleSettings.shared.stickerSize = Int32($0) } }),
         .init(key: "doubleTapSeekSeconds", section: "media", ru: "Перемотка двойным нажатием (сек.)", en: "Double-tap seek (seconds)", values: SGExteraSettings.doubleTapSeekChoices, read: { SGExteraSettings.doubleTapSeekSeconds }, write: { SGExteraSettings.doubleTapSeekSeconds = $0 }),

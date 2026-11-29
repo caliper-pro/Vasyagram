@@ -981,8 +981,10 @@ public class ChatMessageInstantVideoItemNode: ChatMessageItemView, ASGestureReco
                         f.action()
                     case let .optionalAction(f):
                         f()
-                    case .openContextMenu:
-                        break
+                    case let .openContextMenu(openContextMenu):
+                        if case .doubleTap = gesture, let item = self.item {
+                            _ = item.controllerInteraction.sgPerformMessageDoubleTap?(openContextMenu.tapMessage)
+                        }
                     }
                 } else if case .tap = gesture {
                     self.item?.controllerInteraction.clickThroughMessage(self.view, location)

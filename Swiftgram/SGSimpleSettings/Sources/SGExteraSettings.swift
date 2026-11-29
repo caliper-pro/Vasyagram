@@ -1,6 +1,37 @@
 import Foundation
 
 public enum SGExteraSettings {
+    // Action IDs from exteraGram DoubleTapUtils, not its incoming-menu indexes.
+    // -1 preserves the user's pre-existing Swiftgram double-tap behavior.
+    public enum DoubleTapAction: Int, CaseIterable {
+        case swiftgram = -1
+        case disabled = 0
+        case reaction = 1
+        case reply = 2
+        case copy = 3
+        case forward = 4
+        case edit = 5
+        case save = 6
+        case repeatMessage = 7
+        case delete = 8
+        case translate = 9
+    }
+    private static func doubleTapAction(_ key: String) -> DoubleTapAction {
+        guard let number = UserDefaults.standard.object(forKey: "sg.extera." + key) as? NSNumber else { return .swiftgram }
+        return DoubleTapAction(rawValue: number.intValue) ?? .swiftgram
+    }
+    private static func setDoubleTapAction(_ value: DoubleTapAction, key: String) {
+        UserDefaults.standard.set(value.rawValue, forKey: "sg.extera." + key)
+        NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+    }
+    public static var doubleTapIncomingAction: DoubleTapAction {
+        get { doubleTapAction("doubleTapAction") }
+        set { setDoubleTapAction(newValue, key: "doubleTapAction") }
+    }
+    public static var doubleTapOutgoingAction: DoubleTapAction {
+        get { doubleTapAction("doubleTapActionOutOwner") }
+        set { setDoubleTapAction(newValue, key: "doubleTapActionOutOwner") }
+    }
     public static var hideReactionsInPrivateChats: Bool {
         get { flag("hideReactionsInPrivateChats") }
         set { set(newValue, "hideReactionsInPrivateChats") }

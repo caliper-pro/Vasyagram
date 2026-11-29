@@ -563,14 +563,38 @@
     {
       "android_key": "doubleTapAction",
       "android_type": "SanitizedIntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Independent incoming/outgoing canonical action IDs, validated settings/backup, Disabled consumes the gesture and Swiftgram fallback preserves previous preferences. Bubble/album, static/animated sticker and standalone round-video routes call native reaction/reply/edit, rich Copy/Translate menu closures, available-action-gated forwarding/Saved Messages/deletion. Repeat prepares native composer without sending; direct repeat and nonforwardable reconstruction remain incomplete. Copy retains native menu eligibility; explicit Translate opens the native translation route for nonempty text independently of automatic language/menu preferences, while retaining the native secret-chat restriction; service, expired and ephemeral replacement messages are excluded. Source checked only; gesture routing and device behavior remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "doubleTapActionOutOwner",
       "android_type": "SanitizedIntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Independent incoming/outgoing canonical action IDs, validated settings/backup, Disabled consumes the gesture and Swiftgram fallback preserves previous preferences. Bubble/album, static/animated sticker and standalone round-video routes call native reaction/reply/edit, rich Copy/Translate menu closures, available-action-gated forwarding/Saved Messages/deletion. Repeat prepares native composer without sending; direct repeat and nonforwardable reconstruction remain incomplete. Copy retains native menu eligibility; explicit Translate opens the native translation route for nonempty text independently of automatic language/menu preferences, while retaining the native secret-chat restriction; service, expired and ephemeral replacement messages are excluded. Source checked only; gesture routing and device behavior remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "swipeActions",

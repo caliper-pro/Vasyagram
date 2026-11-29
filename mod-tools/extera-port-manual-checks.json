@@ -103,6 +103,36 @@
       "state": "not_run",
       "steps": "Disable Pause videos in background and repeat. Independently toggle round-message/voice background settings, play music and GIFs. Close/switch videos while backgrounded before returning. Export/import preferences and restart app.",
       "expected": "Disabled setting leaves native lifecycle/PiP behavior intact, without promising OS background playback. Voice/music, round-message preferences and GIFs are unaffected. Removed/replaced holders are never restarted; the Boolean preference persists and round-trips through backup."
+    },
+    {
+      "id": "double_tap_actions",
+      "state": "not_run",
+      "steps": "Set distinct incoming/outgoing actions in exteraGram. Exercise reaction, reply, copy, forward, edit, Saved Messages, repeat, delete and translate on text, captioned/captionless photos, rich messages, static/animated stickers and round videos.",
+      "expected": "Translate works with automatic translation menu disabled; native secret-chat restriction remains. Selected action uses native UI. Edit is own-message only; Repeat prepares the composer and preserves existing draft without sending. Delete opens native confirmation. Copy preserves current translation/summary, formatting, expanded transcription and cached image semantics."
+    },
+    {
+      "id": "double_tap_disabled_legacy",
+      "state": "not_run",
+      "steps": "Select Disabled for one direction and Swiftgram setting for the other. Double tap, long press and secondary tap; repeat after changing the old Swiftgram outgoing preference.",
+      "expected": "Disabled never falls back to reaction. Swiftgram uses previous behavior. Long/secondary tap opens normal context menu regardless of double-tap choice."
+    },
+    {
+      "id": "double_tap_album",
+      "state": "not_run",
+      "steps": "Use an album whose items have different captions. Double tap each item with Reply/Copy/Forward/Delete selected.",
+      "expected": "The item under the gesture is selected, rather than always the first album message. Only that item is passed to the native action."
+    },
+    {
+      "id": "double_tap_availability",
+      "state": "not_run",
+      "steps": "Try protected, expired, service, ephemeral, scheduled, failed and deleted messages; frozen account and read-only chats. Change/delete a message while an action signal is pending, then close the chat.",
+      "expected": "Unavailable operations do not run. Protected forwarding/copy stays unavailable. Native frozen/rights guards apply. Stale or cancelled pending requests do not dispatch; no reaction fallback for unavailable custom actions."
+    },
+    {
+      "id": "double_tap_backup",
+      "state": "not_run",
+      "steps": "Export settings, change both actions, import the backup, then import malformed/unsupported integer choices.",
+      "expected": "Incoming/outgoing actions restore correctly with canonical IDs. Invalid choices are rejected; no Android menu-index interpretation occurs."
     }
   ]
 }

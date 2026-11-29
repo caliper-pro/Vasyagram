@@ -340,6 +340,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     var interfaceInteraction: ChatPanelInterfaceInteraction?
     
     let messageContextDisposable = MetaDisposable()
+    let sgMessageDoubleTapDisposable = MetaDisposable()
     let controllerNavigationDisposable = MetaDisposable()
     let sentMessageEventsDisposable = MetaDisposable()
     let failedMessageEventsDisposable = MetaDisposable()
@@ -1910,7 +1911,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
             guard let messages = strongSelf.chatDisplayNode.historyNode.messageGroupInCurrentHistoryView(initialMessage.id) else {
                 return
             }
-            guard let message = messages.first else {
+            guard let message = messages.first(where: { $0.id == initialMessage.id }) else {
                 return
             }
             if Namespaces.Message.allEphemeral.contains(message.id.namespace) {
@@ -1939,7 +1940,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     guard let itemNode = itemNode as? ChatMessageItemView, let item = itemNode.item else {
                         return
                     }
-                    guard item.message.id == message.id else {
+                    guard item.content.contains(where: { $0.0.id == message.id }) else {
                         return
                     }
                     
@@ -1997,7 +1998,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     guard let itemNode = itemNode as? ChatMessageItemView, let item = itemNode.item else {
                         return
                     }
-                    guard item.message.id == message.id else {
+                    guard item.content.contains(where: { $0.0.id == message.id }) else {
                         return
                     }
                     
@@ -6191,6 +6192,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         controllerInteraction.enableFullTranslucency = context.sharedContext.energyUsageSettings.fullTranslucency
         
         self.controllerInteraction = controllerInteraction
+        controllerInteraction.sgPerformMessageDoubleTap = { [weak self] message in
+            return self?.sgPerformMessageDoubleTap(message) ?? false
+        }
         controllerInteraction.requestWalletTransferArrival = { [weak self] message in
             self?.walletTransferAnimationCoordinator().requestArrival(message)
         }
@@ -7282,6 +7286,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.galleryHiddenMesageAndMediaDisposable.dispose()
         self.temporaryHiddenGalleryMediaDisposable.dispose()
         self.messageContextDisposable.dispose()
+        self.sgMessageDoubleTapDisposable.dispose()
         self.controllerNavigationDisposable.dispose()
         self.sentMessageEventsDisposable.dispose()
         self.failedMessageEventsDisposable.dispose()
