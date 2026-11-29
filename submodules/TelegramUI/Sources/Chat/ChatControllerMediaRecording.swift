@@ -127,6 +127,7 @@ extension ChatControllerImpl {
         let sheet = ActionSheetController(presentationData: self.presentationData)
         self.sgVideoMessageCameraChooser = sheet
         let requestId = self.beginMediaRecordingRequestId
+        let chatLocation = self.chatLocation
         let russian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
         var selectedFrontCamera: Bool?
         sheet.setItemGroups([
@@ -152,6 +153,7 @@ extension ChatControllerImpl {
             // is a new, locked recording request, independent of the first hold.
             Queue.mainQueue().async { [weak self] in
                 guard let self, self.beginMediaRecordingRequestId == requestId,
+                      self.chatLocation == chatLocation,
                       self.isViewLoaded, self.view.window != nil,
                       UIApplication.shared.applicationState == .active,
                       SGExteraSettings.videoMessagesCamera == .ask else { return }
@@ -230,6 +232,7 @@ extension ChatControllerImpl {
             selectedFrontCamera = nil
         }
         let requestId = self.beginMediaRecordingRequestId
+        let chatLocation = self.chatLocation
         let begin: () -> Void = { [weak self] in
             guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
                 return
@@ -245,6 +248,11 @@ extension ChatControllerImpl {
             |> deliverOnMainQueue).startStandalone(next: { hasOngoingCall in
                 guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
                     return
+                }
+                if lockVideoRecording {
+                    guard strongSelf.chatLocation == chatLocation,
+                          strongSelf.isViewLoaded, strongSelf.view.window != nil,
+                          UIApplication.shared.applicationState == .active else { return }
                 }
                 if hasOngoingCall {
                     strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: strongSelf.presentationData.strings.Call_CallInProgressTitle, text: strongSelf.presentationData.strings.Call_RecordingDisabledMessage, actions: [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: {
