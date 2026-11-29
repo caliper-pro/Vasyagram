@@ -4,6 +4,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 paths = [
+    "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",

@@ -51,6 +51,7 @@ private struct MessageContextMenuData {
     let canEdit: Bool
     let canSelect: Bool
     let resourceStatus: EngineMediaResource.FetchStatus?
+    let hasCachedMedia: Bool
     let messageActions: ChatAvailableMessageActions
 }
 
@@ -922,12 +923,18 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
     }
     
+    let clearMediaAvailability: Signal<Bool, NoError>
+    if SGExteraSettings.showClearButton, messages.count == 1, messages[0].id.namespace == Namespaces.Message.Cloud, !messages[0].containsSecretMedia {
+        clearMediaAvailability = context.engine.resources.hasCachedMessageMedia(message: EngineMessage(messages[0]))
+    } else {
+        clearMediaAvailability = .single(false)
+    }
     let isScheduled = chatPresentationInterfaceState.subject == .scheduledMessages
     
     let dataSignal: Signal<(MessageContextMenuData, [EngineMessage.Id: ChatUpdatingMessageMedia], InfoSummaryData, AppConfiguration, Bool, Int32, AvailableReactions?, TranslationSettings, LoggingSettings, NotificationSoundList?, EnginePeer?), NoError> = combineLatest(
         loadLimits,
         loadStickerSaveStatusSignal,
-        loadResourceStatusSignal,
+        combineLatest(loadResourceStatusSignal, clearMediaAvailability),
         context.sharedContext.chatAvailableMessageActions(engine: context.engine, accountPeerId: context.account.peerId, messageIds: Set(messages.map { $0.id }), keepUpdated: false),
         context.account.pendingUpdateMessageManager.updatingMessageMedia
         |> take(1),
@@ -939,8 +946,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         context.engine.peers.notificationSoundList() |> take(1),
         context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
     )
-    |> map { limitsAndAppConfig, stickerSaveStatus, resourceStatus, messageActions, updatingMessageMedia, infoSummaryData, isMessageRead, messageViewsPrivacyTips, availableReactions, sharedData, notificationSoundList, accountPeer -> (MessageContextMenuData, [EngineMessage.Id: ChatUpdatingMessageMedia], InfoSummaryData, AppConfiguration, Bool, Int32, AvailableReactions?, TranslationSettings, LoggingSettings, NotificationSoundList?, EnginePeer?) in
+    |> map { limitsAndAppConfig, stickerSaveStatus, resourceData, messageActions, updatingMessageMedia, infoSummaryData, isMessageRead, messageViewsPrivacyTips, availableReactions, sharedData, notificationSoundList, accountPeer -> (MessageContextMenuData, [EngineMessage.Id: ChatUpdatingMessageMedia], InfoSummaryData, AppConfiguration, Bool, Int32, AvailableReactions?, TranslationSettings, LoggingSettings, NotificationSoundList?, EnginePeer?) in
         let (limitsConfiguration, appConfig) = limitsAndAppConfig
+        let (resourceStatus, hasCachedMedia) = resourceData
         var canEdit = false
         if !isAction {
             let message = messages[0]
@@ -984,6 +992,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             canEdit: canEdit && !isEmbeddedMode,
             canSelect: canSelect && !isEmbeddedMode,
             resourceStatus: resourceStatus,
+            hasCachedMedia: hasCachedMedia,
             messageActions: messageActions
         )
         
@@ -1567,11 +1576,18 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 })
                 finish(.default)
             })))
-        } else if SGExteraSettings.showClearButton, resourceAvailable, messages.count == 1, message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia {
+        } else if SGExteraSettings.showClearButton, (data.hasCachedMedia || resourceAvailable), messages.count == 1, message.id.namespace == Namespaces.Message.Cloud, !message.containsSecretMedia {
             func hasCloudResource(_ media: EngineRawMedia) -> Bool {
                 if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
                     if let file = content.file, hasCloudResource(file) { return true }
                     if let image = content.image, hasCloudResource(image) { return true }
+                    if let page = content.instantPage {
+                        for (_, media) in page.media {
+                            let parsed = media._parse()
+                            if let file = parsed as? TelegramMediaFile, hasCloudResource(file) { return true }
+                            if let image = parsed as? TelegramMediaImage, hasCloudResource(image) { return true }
+                        }
+                    }
                 }
                 if let file = media as? TelegramMediaFile { return file.resource is CloudDocumentMediaResource }
                 if let image = media as? TelegramMediaImage {

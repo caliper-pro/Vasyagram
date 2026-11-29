@@ -488,10 +488,38 @@ private func extractMediaResourceIds(message: Message, resourceIds: inout Set<Me
         } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
             if let image = content.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
             if let file = content.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
+            if let page = content.instantPage {
+                for (_, media) in page.media {
+                    let parsed = media._parse()
+                    if let image = parsed as? TelegramMediaImage {
+                        extractImageResourceIds(image, resourceIds: &resourceIds)
+                    } else if let file = parsed as? TelegramMediaFile {
+                        extractFileResourceIds(file, resourceIds: &resourceIds)
+                    }
+                }
+            }
         } else if let game = media as? TelegramMediaGame {
             if let image = game.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
             if let file = game.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
         }
+    }
+}
+
+func _internal_hasCachedMessageMedia(account: Account, message: Message) -> Signal<Bool, NoError> {
+    let mediaBox = account.postbox.mediaBox
+    return Signal { subscriber in
+        let cancelled = Atomic<Bool>(value: false)
+        DispatchQueue.global().async {
+            guard !cancelled.with({ $0 }) else { return }
+            var ids = Set<MediaResourceId>()
+            extractMediaResourceIds(message: message, resourceIds: &ids)
+            let hasCachedMedia = ids.contains(where: { mediaBox.fileSizeForId($0) > 0 })
+            if !cancelled.with({ $0 }) {
+                subscriber.putNext(hasCachedMedia)
+                subscriber.putCompletion()
+            }
+        }
+        return ActionDisposable { let _ = cancelled.swap(true) }
     }
 }
 

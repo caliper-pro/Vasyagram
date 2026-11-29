@@ -204,13 +204,19 @@
       "id": "clear_webpage_media_cache",
       "state": "not_run",
       "steps": "Cache the main photo/video/document of a loaded webpage preview. Open its message menu and clear cache; reopen/download it. Repeat with video alternative qualities/thumbnails, shared resources, active downloads/playback, paid wrappers, unavailable media and secret/timed messages.",
-      "expected": "Eligible main webpage media and unused alternative/thumbnail resources are evicted through native storage clearing. Actual removed IDs alone affect totals/status. Kept playback/download resources remain. Message/link text is retained; no paid/secret media clear action. Embedded Instant Page asset clearing is not yet claimed."
+      "expected": "Eligible main webpage media and unused alternative/thumbnail resources are evicted through native storage clearing. Actual removed IDs alone affect totals/status. Kept playback/download resources remain. Message/link text is retained; no paid/secret media clear action. Instant Page embedded photo/document resources are also collected; verify their local eviction on device."
     },
     {
       "id": "clear_local_voice_transcription",
       "state": "not_run",
       "steps": "Expand a completed server or local voice transcription and choose Clear transcription. Verify audio/text/message metadata and UI collapse. Open menu, replace/rate/retranscribe the attribute before choosing clear; also try deleted message, pending transcription and collapsed transcription.",
       "expected": "Only the exact completed local attribute from menu snapshot is removed; stale snapshot is skipped with feedback. Audio and message metadata stay intact, native transcribe button can be used again. No server deletion or API request is made. Pending cancellation is not implemented; future server sync can restore cached text."
+    },
+    {
+      "id": "clear_instant_page_cached_assets",
+      "state": "not_run",
+      "steps": "Open an Instant Page article and cache several embedded photos/videos/documents, leaving the main preview uncached if possible. Reopen the link message context menu, clear cache, and reopen article assets. Test partial downloads, files shared with another message, retained playback/downloads, repeated page media IDs and documents with alternative representations/video thumbnails. Disable showClearButton and repeat.",
+      "expected": "Clear cache appears when any supported article resource has local complete/partial bytes, even with no downloaded preview. The same collected resource set is used for availability and removal. Only actually evicted resources change totals/status; active retained data remains. Message, article blocks, captions and other metadata remain. Availability performs no media download/network request and does not block UI on filesystem reads. Device/storage checks still pending."
     }
   ]
 }

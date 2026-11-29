@@ -933,7 +933,7 @@
       "android_key": "showClearButton",
       "android_type": "BooleanPref",
       "status": "partial_iOS",
-      "ios_detail": "Native per-message cache clearing now includes loaded webpage main image/document; selected-resource availability and cloud-resource eligibility are checked, paid wrappers/secret media excluded. Shared resource extraction covers document alternative representations and video thumbnails, with native kept-resource handling and actual-removal accounting retained. Expanded completed voice transcription has a distinct local-clear action: transaction compares the full expected attribute before removing it, preserving audio/message/other metadata; expanded UI collapses when text disappears. No new network request or server deletion. Pending transcription cancellation and Instant Page embedded assets remain incomplete; later server updates can repopulate local transcription cache. Source/syntax only, not runtime tested.",
+      "ios_detail": "Native per-message cache clearing covers loaded webpage main image/document and Instant Page embedded photos/documents, including alternative document representations and video thumbnails. A narrow engine hasCachedMessageMedia query checks complete/partial local files off the UI thread using exactly the same resource set as clearStorage; menu eligibility no longer depends on main-preview download status. Cloud eligibility, secret/timed exclusions, kept-resource handling and actual-removal accounting remain. Expanded completed voice transcription has a distinct local-clear action guarded by full expected-attribute equality; audio/message/other metadata stay intact and expanded UI collapses. No new network request or server deletion. Pending transcription cancellation remains incomplete, and later server updates can repopulate local transcription cache. Source/syntax only, not runtime tested.",
       "implementation_paths": [
         "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
@@ -942,7 +942,8 @@
         "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
         "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
         "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift",
-        "submodules/Postbox/Sources/MediaBox.swift"
+        "submodules/Postbox/Sources/MediaBox.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift"
       ],
       "verification": {
         "source_review": true,
