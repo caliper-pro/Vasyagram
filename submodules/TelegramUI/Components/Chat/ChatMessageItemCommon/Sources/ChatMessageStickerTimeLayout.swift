@@ -12,10 +12,10 @@ public func sgStickerTimeUsesLegacyHidden() -> Bool {
 /// Adapted from exteraGram StickerTime: try beside the sticker, reserve the
 /// actual share button and overlapping author/reply rows, otherwise keep native.
 public func sgStickerTimeFrames(status: CGRect, sticker: CGRect, incoming: Bool, isEmoji: Bool, minimumX: CGFloat, maximumX: CGFloat, share: CGRect?, obstacles: [CGRect]) -> (status: CGRect, share: CGRect?) {
-    return stickerTimeSideFrames(enabled: SGExteraSettings.stickerTimeMode == .side, status: status, sticker: sticker, incoming: incoming, isEmoji: isEmoji, minimumX: minimumX, maximumX: maximumX, share: share, obstacles: obstacles)
+    return sgStickerTimeSideFrames(enabled: SGExteraSettings.stickerTimeMode == .side, status: status, sticker: sticker, incoming: incoming, isEmoji: isEmoji, minimumX: minimumX, maximumX: maximumX, share: share, obstacles: obstacles)
 }
 
-func stickerTimeSideFrames(enabled: Bool, status: CGRect, sticker: CGRect, incoming: Bool, isEmoji: Bool, minimumX: CGFloat, maximumX: CGFloat, share: CGRect?, obstacles: [CGRect]) -> (status: CGRect, share: CGRect?) {
+public func sgStickerTimeSideFrames(enabled: Bool, status: CGRect, sticker: CGRect, incoming: Bool, isEmoji: Bool, minimumX: CGFloat, maximumX: CGFloat, share: CGRect?, obstacles: [CGRect]) -> (status: CGRect, share: CGRect?) {
     guard enabled, !isEmoji, sticker.width > 0.0, status.width > 0.0 else { return (status, share) }
     let gap: CGFloat = 8.0
     var result = status
