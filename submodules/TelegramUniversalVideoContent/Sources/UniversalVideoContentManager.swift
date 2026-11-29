@@ -5,6 +5,7 @@ import SwiftSignalKit
 import UniversalMediaPlayer
 import AccountContext
 import RangeSet
+import SGSimpleSettings
 
 private final class UniversalVideoContentSubscriber {
     let id: Int32
@@ -27,6 +28,7 @@ private final class UniversalVideoContentHolder {
     
     var statusDisposable: Disposable?
     var statusValue: MediaPlayerStatus?
+    var pausedForBackground = false
     
     var bufferingStatusDisposable: Disposable?
     var bufferingStatusValue: (RangeSet<Int64>, Int64)?
@@ -154,8 +156,61 @@ private final class UniversalVideoContentHolderCallbacks {
 public final class UniversalVideoManagerImpl: UniversalVideoManager {
     private var holders: [AnyHashable: UniversalVideoContentHolder] = [:]
     private var holderCallbacks: [AnyHashable: UniversalVideoContentHolderCallbacks] = [:]
+    private var backgroundObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
     
     public init() {
+        self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            // Snapshot: pausing may synchronously detach a subscriber/holder.
+            for holder in Array(self.holders.values) {
+                self.pauseForBackgroundIfNeeded(holder)
+            }
+        }
+        self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            for holder in Array(self.holders.values) {
+                guard holder.pausedForBackground else { continue }
+                holder.pausedForBackground = false
+                guard SGExteraSettings.pauseOnMinimizeVideo, !holder.isEmpty,
+                      self.holders[holder.content.id] === holder, let status = holder.statusValue else { continue }
+                switch status.status {
+                case .paused, .buffering(_, false, _, _):
+                    holder.contentNode.play()
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let backgroundObserver = self.backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let foregroundObserver = self.foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
+        }
+    }
+
+    private func pauseForBackgroundIfNeeded(_ holder: UniversalVideoContentHolder) {
+        assert(Queue.mainQueue().isCurrent())
+        guard UIApplication.shared.applicationState == .background, SGExteraSettings.pauseOnMinimizeVideo else { return }
+        // Round messages have their own preference in SharedMediaPlayer. Do not
+        // let the ordinary-video setting override it, or treat GIFs as videos.
+        if let content = holder.content as? NativeVideoContent {
+            if content.isAudioVideoMessage || content.fileReference.media.isInstantVideo || content.fileReference.media.isAnimated { return }
+        } else if let content = holder.content as? HLSVideoContent {
+            if content.fileReference.media.isInstantVideo || content.fileReference.media.isAnimated { return }
+        }
+        guard let status = holder.statusValue else { return }
+        switch status.status {
+        case .playing, .buffering(_, true, _, _):
+            holder.pausedForBackground = true
+            holder.contentNode.pause()
+        default:
+            break
+        }
     }
     
     public func attachUniversalVideoContent(content: UniversalVideoContent, priority: UniversalVideoPriority, create: () -> UniversalVideoContentNode & ASDisplayNode, update: @escaping (((UniversalVideoContentNode & ASDisplayNode), Bool)?) -> Void) -> (AnyHashable, Int32) {
@@ -184,6 +239,11 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
                             for subscriber in current.status.copyItems() {
                                 subscriber(value)
                             }
+                        }
+                        // Also catches buffering/autoplay which completes after
+                        // didEnterBackground. Notify first: pause may emit a new status.
+                        if let current = strongSelf.holders[content.id] {
+                            strongSelf.pauseForBackgroundIfNeeded(current)
                         }
                     }
                 }, bufferingStatusUpdated: { [weak self] value in
@@ -217,6 +277,7 @@ public final class UniversalVideoManagerImpl: UniversalVideoManager {
         
         let id = holder.addSubscriber(priority: priority, update: update)
         holder.update(forceUpdateId: id, initiatedCreation: initiatedCreation ? id : nil)
+        self.pauseForBackgroundIfNeeded(holder)
         return (holder.content.id, id)
     }
     

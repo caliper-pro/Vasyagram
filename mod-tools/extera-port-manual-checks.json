@@ -91,6 +91,18 @@
       "state": "not_run",
       "steps": "Enable all three filters. Reopen Saved Messages with tagged messages, export preferences, change the flags, then import. Compare another Telegram client on the same account.",
       "expected": "Saved Messages tags remain visible and interactive; all three Boolean preferences round-trip independently. Server reaction state is unchanged. Existing global Swiftgram hideReactions preference keeps its previous behavior."
+    },
+    {
+      "id": "ordinary_video_background_pause_resume",
+      "state": "not_run",
+      "steps": "Enable Pause videos in background. Play cached native video, streaming HLS, system/platform video and supported web embeds in gallery/overlay; background and reopen the app. Repeat while buffering; separately background with a manually paused video and with a native PiP video.",
+      "expected": "Playing/buffering videos pause on background entry, including PiP, and the same retained video resumes on becoming active. Already paused videos stay paused. Late buffering completion cannot restart background playback. No extra pause on Control Center or other inactive-only transitions."
+    },
+    {
+      "id": "ordinary_video_background_isolation",
+      "state": "not_run",
+      "steps": "Disable Pause videos in background and repeat. Independently toggle round-message/voice background settings, play music and GIFs. Close/switch videos while backgrounded before returning. Export/import preferences and restart app.",
+      "expected": "Disabled setting leaves native lifecycle/PiP behavior intact, without promising OS background playback. Voice/music, round-message preferences and GIFs are unaffected. Removed/replaced holders are never restarted; the Boolean preference persists and round-trips through backup."
     }
   ]
 }

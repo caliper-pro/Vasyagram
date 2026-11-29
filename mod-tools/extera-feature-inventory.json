@@ -1014,8 +1014,23 @@
     {
       "android_key": "pauseOnMinimizeVideo",
       "android_type": "BooleanPref",
-      "status": "partial_iOS_analogue",
-      "ios_detail": "Native iOS playback lifecycle exists; configurable parity with the Android preference has not been implemented."
+      "status": "adapted_iOS",
+      "ios_detail": "Universal video manager pauses playing/buffering ordinary videos on actual background entry, including native PiP, and resumes only retained holders paused by this setting on return to active. Delayed background autoplay is also paused. Round messages and GIFs are excluded; their native/separate controls remain intact. Defaults to true as in Android PhotoViewer. Source and syntax checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUniversalVideoContent/Sources/UniversalVideoContentManager.swift"
+      ],
+      "source_evidence": [
+        "TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt:pauseOnMinimizeVideo",
+        "TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java:onPause/onResume"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "pauseOnMinimizeVoice",

@@ -54,6 +54,10 @@ public enum SGExteraSettings {
         get { flag("pauseOnMinimizeRound") }
         set { set(newValue, "pauseOnMinimizeRound") }
     }
+    public static var pauseOnMinimizeVideo: Bool {
+        get { flag("pauseOnMinimizeVideo", defaultValue: true) }
+        set { set(newValue, "pauseOnMinimizeVideo") }
+    }
     public static var showCopyPhotoButton: Bool {
         get { flag("showCopyPhotoButton", defaultValue: true) }
         set { set(newValue, "showCopyPhotoButton") }
