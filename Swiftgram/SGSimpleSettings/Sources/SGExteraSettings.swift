@@ -1,6 +1,11 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static let alwaysSendInHDDefaultsKey = "sg.extera.alwaysSendInHD"
+    public static var alwaysSendInHD: Bool {
+        get { flag("alwaysSendInHD", defaultValue: true) }
+        set { set(newValue, "alwaysSendInHD") }
+    }
     public static var hideArchiveFolder: Bool {
         get { flag("hideArchiveFolder") }
         set { set(newValue, "hideArchiveFolder") }

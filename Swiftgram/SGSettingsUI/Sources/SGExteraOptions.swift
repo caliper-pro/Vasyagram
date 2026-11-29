@@ -43,6 +43,7 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "alwaysSendInHD", section: "media", ru: "Фото: HD по умолчанию", en: "Photos: HD by default", read: { SGExteraSettings.alwaysSendInHD }, write: { SGExteraSettings.alwaysSendInHD = $0 }),
         .init(key: "hideArchiveFolder", section: "chats", ru: "Скрыть строку архива", en: "Hide archive folder", read: { SGExteraSettings.hideArchiveFolder }, write: { SGExteraSettings.hideArchiveFolder = $0 }),
         .init(key: "archiveOnPull", section: "chats", ru: "Открывать архив вытягиванием списка", en: "Open archive on pull", read: { SGExteraSettings.archiveOnPull }, write: { SGExteraSettings.archiveOnPull = $0 }),
         .init(key: "disableUnarchiveSwipe", section: "chats", ru: "Запретить извлечение из архива свайпом", en: "Disable swipe to unarchive", read: { SGExteraSettings.disableUnarchiveSwipe }, write: { SGExteraSettings.disableUnarchiveSwipe = $0 }),

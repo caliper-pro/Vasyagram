@@ -4,6 +4,10 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 paths = [
+    "submodules/MediaPickerUI/Sources/MediaPickerScreen.swift",
+    "submodules/MediaPickerUI/Sources/MediaPickerChatMediaSend.swift",
+    "submodules/TelegramUI/Components/ChatMediaSend/Sources/ChatMediaSendPlan.swift",
+    "submodules/TelegramUI/Components/ChatMediaSend/Tests/ChatMediaSendMessagesTests.swift",
     "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
     "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",

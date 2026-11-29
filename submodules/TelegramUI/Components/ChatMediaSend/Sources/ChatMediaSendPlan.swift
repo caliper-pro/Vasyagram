@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 
 public struct ChatMediaSendItemOptions: Equatable {
     public var caption: NSAttributedString?
@@ -120,6 +121,9 @@ public func chatMediaSendPlan(items: [ChatMediaSendItemOptions], global: ChatMed
 public let chatMediaSendHighQualityPhotoDefaultsKey = "TG_photoHighQuality_v0"
 
 public func chatMediaSendInitialHighQualityPhoto(defaults: UserDefaults = .standard) -> Bool {
+    if (defaults.object(forKey: SGExteraSettings.alwaysSendInHDDefaultsKey) as? NSNumber)?.boolValue ?? true {
+        return true
+    }
     return defaults.bool(forKey: chatMediaSendHighQualityPhotoDefaultsKey)
 }
 

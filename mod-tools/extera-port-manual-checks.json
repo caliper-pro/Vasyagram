@@ -151,6 +151,12 @@
       "state": "not_run",
       "steps": "Keep Archive visible and natively hidden above the list. Enable Open archive on pull, then pull through the native threshold. Repeat disabled, in editing, inside Archive, in a forum with hidden General, in peer selection, and while navigating away within 150ms. Repeat with stories enabled/disabled.",
       "expected": "One native Archive navigation after the reveal delay. Disabled preserves native reveal-only behavior. No navigation from hidden forum topics, editing, peer pickers or a detached list. Story gestures retain native thresholds. Record labelled simulator frames before claiming visual completion."
+    },
+    {
+      "id": "always_hd_photos",
+      "state": "not_run",
+      "steps": "Enable Photos: HD by default. Open library picker, camera and pasteboard image picker. Verify HD indication and send an ordinary photo and album; turn HD off for one send, then reopen a fresh picker. Disable the setting and test remembered SD/HD and Swiftgram sendLargePhotos. Exercise Live Photo, animation, self-destruct, spoiler and paid media.",
+      "expected": "New eligible photo selections start in HD while enabled. Manual SD affects current session only; a new selection resets to HD. Disabled falls back to native/Swiftgram quality preference. Photo dimensions and actual server HD representations must be checked on device; native exclusions and edits are retained. Video quality is not claimed as changed."
     }
   ]
 }

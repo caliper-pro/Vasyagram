@@ -1037,8 +1037,23 @@
     {
       "android_key": "alwaysSendInHD",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Photo HD default true is connected to legacy TGMediaEditingContext initialization and modern MediaPicker/ChatMediaSend initialization, including pasted photos. Native quality toggle still overrides the current session, while a new session resets to HD when enabled. Disabling preserves native remembered quality and existing Swiftgram sendLargePhotos behavior. Native allowsHd exclusions for Live Photos/animations remain. Video default quality is unchanged and Android all-media parity is not claimed. Swift syntax checked; Objective-C initializer manually reviewed; added defaults-precedence regression assertions are NOT RUN. No compilation/device verification.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/LegacyComponents/Sources/TGMediaEditingContext.m",
+        "submodules/MediaPickerUI/Sources/MediaPickerScreen.swift",
+        "submodules/MediaPickerUI/Sources/MediaPickerChatMediaSend.swift",
+        "submodules/TelegramUI/Components/ChatMediaSend/Sources/ChatMediaSendPlan.swift",
+        "submodules/TelegramUI/Components/ChatMediaSend/Tests/ChatMediaSendMessagesTests.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideCameraTile",

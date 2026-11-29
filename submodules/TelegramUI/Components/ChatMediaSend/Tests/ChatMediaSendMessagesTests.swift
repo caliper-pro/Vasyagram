@@ -429,6 +429,12 @@ final class ChatMediaSendMessagesTests: XCTestCase {
     func testHdPersistedOnSend() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "chat-media-send-hd-tests"))
         defaults.removePersistentDomain(forName: "chat-media-send-hd-tests")
+        defer { defaults.removePersistentDomain(forName: "chat-media-send-hd-tests") }
+        // Extera defaults a fresh selection to HD even after the last send was SD.
+        XCTAssertTrue(chatMediaSendInitialHighQualityPhoto(defaults: defaults))
+        chatMediaSendPersistHighQualityPhoto(false, defaults: defaults)
+        XCTAssertTrue(chatMediaSendInitialHighQualityPhoto(defaults: defaults))
+        defaults.set(false, forKey: "sg.extera.alwaysSendInHD")
         XCTAssertFalse(chatMediaSendInitialHighQualityPhoto(defaults: defaults))
         chatMediaSendPersistHighQualityPhoto(true, defaults: defaults)
         XCTAssertTrue(defaults.bool(forKey: "TG_photoHighQuality_v0"))
