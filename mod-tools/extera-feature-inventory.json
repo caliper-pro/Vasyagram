@@ -1090,8 +1090,20 @@
     {
       "android_key": "swipeToPip",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Extera hub and backup now expose existing Swiftgram videoPIPSwipeDirection up/none. Swipe-up delegates native UniversalVideoGalleryItem.maybePerformActionForSwipeDismiss to native PiP on iOS15+, retaining player eligibility, app configuration kill switch and explicit PiP button. Existing user preference/default is preserved rather than overwritten by Android false. Android uses its own eligible-player/window permission path; the iOS analogue is a native upward-dismiss gesture. Source checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SimpleSettings.swift",
+        "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+        "submodules/GalleryUI/Sources/GalleryControllerNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "unmuteWithVolumeButtons",

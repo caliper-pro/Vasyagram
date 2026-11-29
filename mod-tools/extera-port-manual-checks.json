@@ -163,6 +163,12 @@
       "state": "not_run",
       "steps": "Enable recent stickers without the 20-item limit, reopen keyboard and send 25+ distinct stickers in regular and secret chats. Check most-recent-first order after restart and cloud refresh; remove a recent sticker and clear recents. Disable and reopen, then send another sticker. Check favorites, premium stickers, recent GIFs and emoji separately.",
       "expected": "Enabled removes local twenty-item display/storage cutoff. Native cloud limits still apply. Removed/cleared entries do not return through a separate archive. Disabled displays at most 20 and next insertion restores native trimming; previously trimmed items are not fabricated. Other media collections remain native."
+    },
+    {
+      "id": "swipe_to_pip",
+      "state": "not_run",
+      "steps": "Enable Swipe up for picture in picture in exteraGram, play an eligible ordinary video and swipe upward beyond the native dismiss threshold. Disable and repeat. Check explicit PiP button, unsupported media, app-config kill switch, and the existing Swiftgram preference in both directions. Export/import setting.",
+      "expected": "Enabled starts native PiP only for eligible video on supported iOS; disabled retains normal dismissal. Explicit button remains independent. Both settings screens reflect the same stored preference, with no duplicate competing flag. Verify gesture frames on simulator/device before claiming visual completion."
     }
   ]
 }
