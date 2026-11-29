@@ -21,6 +21,9 @@ final class CameraNeo: NSObject, CameraProtocol {
     private let configuration: Camera.Configuration
     private let useMultiCam: Bool
     private let roundVideoMode: NeoCameraImpl.RoundVideoMode
+    // Session-queue state; preferences are sampled once per camera instance.
+    private var captureFrameRate: Double
+    private let configuredFrameRate = Atomic<Double>(value: roundVideoCaptureFrameRate)
     private let log: ((String) -> Void)?
     private let previewView: CameraPreviewView?
     private let secondaryPreviewView: CameraPreviewView?
@@ -88,6 +91,7 @@ final class CameraNeo: NSObject, CameraProtocol {
         self.secondaryPreviewView = secondaryPreviewView
         self.useMultiCam = useMultiCam
         self.roundVideoMode = roundVideoMode
+        self.captureFrameRate = configuration.isRoundVideo && SGPrivacySettings.videoNotes60FPS ? 60.0 : roundVideoCaptureFrameRate
         self.log = log
         self.singleMediaPosition = configuration.position
         self.positionValue = Atomic<Camera.Position>(value: configuration.position)
@@ -333,98 +337,104 @@ final class CameraNeo: NSObject, CameraProtocol {
                 guard let self else {
                     return
                 }
-                self.mediaQueue.async { [weak self] in
-                    guard let self else {
-                        return
-                    }
-                    guard subscriberActive.with({ $0 }), self.recordingActive.with({ $0 }) else {
-                        let _ = self.recordingActive.modify { _ in false }
-                        let _ = self.recordingStopRequested.modify { _ in false }
-                        return
-                    }
-                    if case let .failed(error) = self.captureInitializationStatus.with({ $0 }) {
-                        let _ = self.recordingActive.modify { _ in false }
-                        let _ = self.recordingStopRequested.modify { _ in false }
-                        if subscriberActive.swap(false) {
-                            subscriber.putError(error)
+                // Serialize recording setup after capture configuration/rate changes.
+                self.sessionQueue.async { [weak self] in
+                    guard let self else { return }
+                    let frameRate = self.configuredFrameRate.with { $0 }
+                    self.mediaQueue.async { [weak self] in
+                        guard let self else {
+                            return
                         }
-                        return
-                    }
-
-                    let processor: RoundVideoFrameProcessor
-                    if let current = self.frameProcessor {
-                        processor = current
-                    } else if let decorationResources, let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: decorationResources, mode: self.roundVideoMode) {
-                        self.frameProcessor = current
-                        processor = current
-                    } else {
-                        guard let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: nil, mode: self.roundVideoMode) else {
+                        guard subscriberActive.with({ $0 }), self.recordingActive.with({ $0 }) else {
+                            let _ = self.recordingActive.modify { _ in false }
+                            let _ = self.recordingStopRequested.modify { _ in false }
+                            return
+                        }
+                        if case let .failed(error) = self.captureInitializationStatus.with({ $0 }) {
                             let _ = self.recordingActive.modify { _ in false }
                             let _ = self.recordingStopRequested.modify { _ in false }
                             if subscriberActive.swap(false) {
-                                subscriber.putError(.videoRecorderInitializationError)
+                                subscriber.putError(error)
                             }
                             return
                         }
-                        self.frameProcessor = current
-                        processor = current
-                    }
 
-                    self.recordingOrientation = orientation
-                    let recorder = VideoRecorder(
-                        mediaQueue: self.mediaQueue,
-                        processor: processor,
-                        url: outputUrl,
-                        hasAudio: self.configuration.audio,
-                        initialPosition: self.positionValue.with { $0 },
-                        mode: self.roundVideoMode,
-                        usesMultiCam: self.useMultiCam,
-                        log: self.log,
-                        durationUpdated: { [weak self] duration in
-                            guard let self else {
+                        let processor: RoundVideoFrameProcessor
+                        if let current = self.frameProcessor {
+                            processor = current
+                        } else if let decorationResources, let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: decorationResources, mode: self.roundVideoMode) {
+                            self.frameProcessor = current
+                            processor = current
+                        } else {
+                            guard let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: nil, mode: self.roundVideoMode) else {
+                                let _ = self.recordingActive.modify { _ in false }
+                                let _ = self.recordingStopRequested.modify { _ in false }
+                                if subscriberActive.swap(false) {
+                                    subscriber.putError(.videoRecorderInitializationError)
+                                }
                                 return
                             }
-                            let _ = self.recordingDuration.modify { _ in duration }
-                        },
-                        transitionImageUpdated: { [weak self] image in
-                            self?.transitionImagePromise.set(image)
-                        },
-                        runtimeFailure: { error in
-                            let wasActive = subscriberActive.swap(false)
-                            if wasActive {
-                                subscriber.putError(error)
-                            }
-                        },
-                        completion: { [weak self] result in
-                            guard let self else {
-                                return
-                            }
-                            self.recorder = nil
-                            let _ = self.recordingActive.modify { _ in false }
-                            let _ = self.recordingStopRequested.modify { _ in false }
-                            switch result {
-                            case let .success(url, thumbnail, duration, positionChangeTimestamps):
-                                self.recordingCompletionPipe.putNext(.finished(
-                                    main: VideoCaptureResult.Result(
-                                        path: url.path,
-                                        thumbnail: thumbnail ?? UIImage(),
-                                        isMirrored: false,
-                                        dimensions: CGSize(width: RoundVideoFrameProcessor.outputWidth, height: RoundVideoFrameProcessor.outputHeight)
-                                    ),
-                                    additional: nil,
-                                    duration: duration,
-                                    positionChangeTimestamps: positionChangeTimestamps.map { ($0.0 == .front, $0.1) },
-                                    captureTimestamp: CACurrentMediaTime()
-                                ))
-                            case .failed:
-                                self.recordingCompletionPipe.putNext(.failed)
-                            }
+                            self.frameProcessor = current
+                            processor = current
                         }
-                    )
-                    self.recorder = recorder
-                    let _ = recordingPrepared.modify { _ in true }
-                    if self.recordingStopRequested.with({ $0 }) {
-                        recorder.stop()
+
+                        self.recordingOrientation = orientation
+                        let recorder = VideoRecorder(
+                            mediaQueue: self.mediaQueue,
+                            processor: processor,
+                            url: outputUrl,
+                            hasAudio: self.configuration.audio,
+                            initialPosition: self.positionValue.with { $0 },
+                            mode: self.roundVideoMode,
+                            usesMultiCam: self.useMultiCam,
+                            frameRate: frameRate,
+                            log: self.log,
+                            durationUpdated: { [weak self] duration in
+                                guard let self else {
+                                    return
+                                }
+                                let _ = self.recordingDuration.modify { _ in duration }
+                            },
+                            transitionImageUpdated: { [weak self] image in
+                                self?.transitionImagePromise.set(image)
+                            },
+                            runtimeFailure: { error in
+                                let wasActive = subscriberActive.swap(false)
+                                if wasActive {
+                                    subscriber.putError(error)
+                                }
+                            },
+                            completion: { [weak self] result in
+                                guard let self else {
+                                    return
+                                }
+                                self.recorder = nil
+                                let _ = self.recordingActive.modify { _ in false }
+                                let _ = self.recordingStopRequested.modify { _ in false }
+                                switch result {
+                                case let .success(url, thumbnail, duration, positionChangeTimestamps):
+                                    self.recordingCompletionPipe.putNext(.finished(
+                                        main: VideoCaptureResult.Result(
+                                            path: url.path,
+                                            thumbnail: thumbnail ?? UIImage(),
+                                            isMirrored: false,
+                                            dimensions: CGSize(width: RoundVideoFrameProcessor.outputWidth, height: RoundVideoFrameProcessor.outputHeight)
+                                        ),
+                                        additional: nil,
+                                        duration: duration,
+                                        positionChangeTimestamps: positionChangeTimestamps.map { ($0.0 == .front, $0.1) },
+                                        captureTimestamp: CACurrentMediaTime()
+                                    ))
+                                case .failed:
+                                    self.recordingCompletionPipe.putNext(.failed)
+                                }
+                            }
+                        )
+                        self.recorder = recorder
+                        let _ = recordingPrepared.modify { _ in true }
+                        if self.recordingStopRequested.with({ $0 }) {
+                            recorder.stop()
+                        }
                     }
                 }
             }
@@ -484,22 +494,49 @@ final class CameraNeo: NSObject, CameraProtocol {
 
     func setFps(_ fps: Double) {
         self.sessionQueue.async { [weak self] in
-            guard let self, !self.isInvalidated else {
-                return
-            }
-            self.session.beginConfiguration()
+            guard let self, !self.isInvalidated, self.isConfigured, fps.isFinite, fps > 0.0,
+                  !self.recordingActive.with({ $0 }) else { return }
+            var inputs: [(AVCaptureDevice, AVCaptureDeviceInput)] = []
             if self.useMultiCam {
-                if let backDevice = self.backDevice, let backVideoInput = self.backVideoInput {
-                    self.configureFrameRate(fps, device: backDevice, input: backVideoInput)
+                if let device = self.backDevice, let input = self.backVideoInput { inputs.append((device, input)) }
+                if let device = self.frontDevice, let input = self.frontVideoInput { inputs.append((device, input)) }
+            } else if let device = self.activeDevice, let input = self.singleVideoInput {
+                inputs.append((device, input))
+            }
+            guard inputs.count == (self.useMultiCam ? 2 : 1) else { return }
+            let oldRate = self.captureFrameRate
+            let oldFormats = inputs.map { $0.0.activeFormat }
+            self.captureFrameRate = self.commonCaptureFrameRate(preferred: fps)
+            self.session.beginConfiguration()
+            var configured = true
+            for (device, input) in inputs {
+                if !self.configureCaptureFormat(device: device) || !self.configureFrameRate(self.captureFrameRate, device: device, input: input) {
+                    configured = false
+                    break
                 }
-                if let frontDevice = self.frontDevice, let frontVideoInput = self.frontVideoInput {
-                    self.configureFrameRate(fps, device: frontDevice, input: frontVideoInput)
-                }
-            } else if let activeDevice = self.activeDevice, let singleVideoInput = self.singleVideoInput {
-                self.configureFrameRate(fps, device: activeDevice, input: singleVideoInput)
             }
             self.session.commitConfiguration()
+            if configured && self.useMultiCam { configured = self.configureSupportedMultiCamCosts() }
+            if configured {
+                let _ = self.configuredFrameRate.swap(self.captureFrameRate)
+            } else {
+                self.captureFrameRate = oldRate
+                self.session.beginConfiguration()
+                var restored = true
+                for (index, pair) in inputs.enumerated() {
+                    if !self.applyCaptureFormat(oldFormats[index], device: pair.0) || !self.configureFrameRate(oldRate, device: pair.0, input: pair.1) {
+                        restored = false
+                    }
+                }
+                self.session.commitConfiguration()
+                if !restored {
+                    self.isConfigured = false
+                    let _ = self.captureInitializationStatus.swap(.failed(.videoRecorderInitializationError))
+                    self.tearDownSession()
+                }
+            }
             self.configureVideoStabilization()
+            self.logCaptureState(reason: configured ? "frame rate updated" : "frame rate rollback")
         }
     }
 
@@ -604,6 +641,7 @@ final class CameraNeo: NSObject, CameraProtocol {
             return
         }
 
+        self.captureFrameRate = self.commonCaptureFrameRate(preferred: self.captureFrameRate)
         self.session.beginConfiguration()
         self.session.sessionPreset = .inputPriority
         var videoConfigured: Bool
@@ -621,6 +659,7 @@ final class CameraNeo: NSObject, CameraProtocol {
         self.logCaptureState(reason: "configured")
 
         self.isConfigured = videoConfigured && audioConfigured
+        if self.isConfigured { let _ = self.configuredFrameRate.swap(self.captureFrameRate) }
         let initializationStatus: CaptureInitializationStatus
         if !videoConfigured {
             initializationStatus = .failed(.videoRecorderInitializationError)
@@ -663,7 +702,7 @@ final class CameraNeo: NSObject, CameraProtocol {
             return false
         }
         self.session.addInput(videoInput)
-        self.configureFrameRate(roundVideoCaptureFrameRate, device: device, input: videoInput)
+        guard self.configureFrameRate(self.captureFrameRate, device: device, input: videoInput) else { return false }
 
         if addOutput {
             guard let output = self.makeVideoOutput(), self.session.canAddOutput(output) else {
@@ -707,8 +746,8 @@ final class CameraNeo: NSObject, CameraProtocol {
 
         multiCamSession.addInputWithNoConnections(backInput)
         multiCamSession.addInputWithNoConnections(frontInput)
-        self.configureFrameRate(roundVideoCaptureFrameRate, device: backDevice, input: backInput)
-        self.configureFrameRate(roundVideoCaptureFrameRate, device: frontDevice, input: frontInput)
+        guard self.configureFrameRate(self.captureFrameRate, device: backDevice, input: backInput),
+              self.configureFrameRate(self.captureFrameRate, device: frontDevice, input: frontInput) else { return false }
         multiCamSession.addOutputWithNoConnections(backOutput)
         multiCamSession.addOutputWithNoConnections(frontOutput)
 
@@ -845,8 +884,17 @@ final class CameraNeo: NSObject, CameraProtocol {
         ).devices.first
     }
 
+    private func commonCaptureFrameRate(preferred: Double) -> Double {
+        // Keep a single rate when switching cameras, even without MultiCam.
+        let devices = [self.makeVideoDevice(position: .back), self.makeVideoDevice(position: .front)].compactMap { $0 }
+        guard !devices.isEmpty, devices.allSatisfy({
+            roundVideoCaptureFormat(for: $0, requiresMultiCam: self.useMultiCam, mode: self.roundVideoMode, frameRate: preferred) != nil
+        }) else { return roundVideoCaptureFrameRate }
+        return preferred
+    }
+
     private func configureCaptureFormat(device: AVCaptureDevice) -> Bool {
-        guard let selectedFormat = roundVideoCaptureFormat(for: device, requiresMultiCam: self.useMultiCam, mode: self.roundVideoMode) else {
+        guard let selectedFormat = roundVideoCaptureFormat(for: device, requiresMultiCam: self.useMultiCam, mode: self.roundVideoMode, frameRate: self.captureFrameRate) else {
             return false
         }
         return self.applyCaptureFormat(selectedFormat, device: device)
@@ -878,48 +926,48 @@ final class CameraNeo: NSObject, CameraProtocol {
         }
 
         let initialProfile: RoundVideoCaptureProfile = self.roundVideoMode == .vga ? .vga : .high
-        for maximumProfile in RoundVideoCaptureProfile.allCases where maximumProfile.rawValue >= initialProfile.rawValue {
-            if maximumProfile != initialProfile {
-                guard let backFormat = roundVideoCaptureFormat(for: backDevice, requiresMultiCam: true, mode: self.roundVideoMode, maximumProfile: maximumProfile),
-                      let frontFormat = roundVideoCaptureFormat(for: frontDevice, requiresMultiCam: true, mode: self.roundVideoMode, maximumProfile: maximumProfile) else {
-                    continue
-                }
+        let frameRates = self.captureFrameRate == roundVideoCaptureFrameRate ? [self.captureFrameRate] : [self.captureFrameRate, roundVideoCaptureFrameRate]
+        for frameRate in frameRates {
+            for maximumProfile in RoundVideoCaptureProfile.allCases where maximumProfile.rawValue >= initialProfile.rawValue {
+                guard let backFormat = roundVideoCaptureFormat(for: backDevice, requiresMultiCam: true, mode: self.roundVideoMode, maximumProfile: maximumProfile, frameRate: frameRate),
+                      let frontFormat = roundVideoCaptureFormat(for: frontDevice, requiresMultiCam: true, mode: self.roundVideoMode, maximumProfile: maximumProfile, frameRate: frameRate) else { continue }
                 session.beginConfiguration()
                 let backConfigured = self.applyCaptureFormat(backFormat, device: backDevice)
+                    && self.configureFrameRate(frameRate, device: backDevice, input: backInput)
                 let frontConfigured = self.applyCaptureFormat(frontFormat, device: frontDevice)
-                self.configureFrameRate(roundVideoCaptureFrameRate, device: backDevice, input: backInput)
-                self.configureFrameRate(roundVideoCaptureFrameRate, device: frontDevice, input: frontInput)
+                    && self.configureFrameRate(frameRate, device: frontDevice, input: frontInput)
                 session.commitConfiguration()
-                guard backConfigured && frontConfigured else {
-                    return false
-                }
+                guard backConfigured && frontConfigured else { return false }
                 self.configureVideoStabilization()
-            }
-            self.logCaptureState(reason: "MultiCam budget")
-            if roundVideoCaptureCostsAreSupported(hardwareCost: session.hardwareCost, systemPressureCost: session.systemPressureCost) {
-                return true
+                self.logCaptureState(reason: "MultiCam budget \(frameRate) FPS")
+                if roundVideoCaptureCostsAreSupported(hardwareCost: session.hardwareCost, systemPressureCost: session.systemPressureCost) {
+                    self.captureFrameRate = frameRate
+                    return true
+                }
             }
         }
         return false
     }
 
-    private func configureFrameRate(_ fps: Double, device: AVCaptureDevice, input: AVCaptureDeviceInput) {
-        guard fps.isFinite, fps > 0.0 else {
-            return
-        }
-        guard let range = device.activeFormat.videoSupportedFrameRateRanges.first(where: { $0.minFrameRate <= fps && $0.maxFrameRate >= fps }) else {
-            return
-        }
-        let effectiveFps = min(range.maxFrameRate, max(range.minFrameRate, fps))
-        let duration = CMTime(seconds: 1.0 / effectiveFps, preferredTimescale: 60_000)
-        self.withLockedDevice(device) { device in
+    @discardableResult
+    private func configureFrameRate(_ fps: Double, device: AVCaptureDevice, input: AVCaptureDeviceInput) -> Bool {
+        guard fps.isFinite, fps > 0.0,
+              device.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.minFrameRate <= fps && $0.maxFrameRate >= fps }) else { return false }
+        let duration = CMTime(seconds: 1.0 / fps, preferredTimescale: 60_000)
+        do {
+            try device.lockForConfiguration()
+            defer { device.unlockForConfiguration() }
             if #available(iOS 18.0, *), device.activeFormat.isAutoVideoFrameRateSupported, device.isAutoVideoFrameRateEnabled {
                 device.isAutoVideoFrameRateEnabled = false
             }
             device.activeVideoMinFrameDuration = duration
             device.activeVideoMaxFrameDuration = duration
+            input.videoMinFrameDurationOverride = duration
+            return true
+        } catch {
+            self.log?("Could not configure round-video frame rate: \(error)")
+            return false
         }
-        input.videoMinFrameDurationOverride = duration
     }
 
     private func configureVideoStabilization() {

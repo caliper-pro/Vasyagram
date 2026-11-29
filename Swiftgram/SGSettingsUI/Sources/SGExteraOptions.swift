@@ -43,6 +43,7 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "extendedFramesPerSecond", section: "media", ru: "Кружки: до 60 FPS", en: "Video messages: up to 60 FPS", read: { SGPrivacySettings.videoNotes60FPS }, write: { SGPrivacySettings.videoNotes60FPS = $0 }),
         .init(key: "showOnlineStatus", section: "chats", ru: "Онлайн-индикатор у аватара автора", en: "Online dot on message author avatars", read: { SGExteraSettings.showOnlineStatus }, write: { SGExteraSettings.showOnlineStatus = $0 }),
         .init(key: "showForwardsCount", section: "chats", ru: "Число пересылок рядом со временем", en: "Forward count beside message time", read: { SGExteraSettings.showForwardsCount }, write: { SGExteraSettings.showForwardsCount = $0 }),
         .init(key: "unmuteWithVolumeButtons", section: "media", ru: "Кнопки громкости: звук видео в галерее", en: "Volume buttons unmute gallery video", read: { SGExteraSettings.unmuteWithVolumeButtons }, write: { SGExteraSettings.unmuteWithVolumeButtons = $0 }),

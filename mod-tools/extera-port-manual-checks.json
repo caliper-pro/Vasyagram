@@ -187,6 +187,12 @@
       "state": "not_run",
       "steps": "Enable author online dot in a group and have another account change explicit online/offline presence. Wait for present-until expiry without another update. Scroll headers off/on screen, background/resume, toggle setting, change themes and bubble mode, select messages, animate avatar hide/removal and open video avatars. Test bots, support/service/self, anonymous authors, ads, previews and last-seen privacy.",
       "expected": "Dot appears only on eligible visible author avatars with explicit server online presence and disappears on expiry/disable. Hidden last-seen/lastActivity never fabricates online. Off-hierarchy headers release presence subscription and timer. Dot follows native avatar transforms and remains above video. Verify labelled frames for placement, clipping, theme border and transitions; no runtime claim from source checks."
+    },
+    {
+      "id": "neo_video_note_60fps",
+      "state": "not_run",
+      "steps": "Enable video messages up to60FPS, reopen Neo round-video recording and record front/back with switches, supported single/MultiCam, ultra-wide preference, each processing mode and decoration on/off. Repeat disabled, on formats/camera pairs without60FPS, under MultiCam budget pressure, immediate record-after-open, stop-during-setup and cancellation. Change flag while camera is open/recording and test idle setFps errors/rollback. Inspect actual exported video frame timestamps, duration/audio sync and schema2 capture logs.",
+      "expected": "Disabled uses30. Enabled selects60 only if both switchable device profiles support it and capture budget allows; otherwise30 fallback is explicit in frame-duration/targetFps logs. Recording snapshot agrees with configured capture, encoder hint/bitrate and timelineMissingFramesAtTargetFps; no invented/duplicated frames. Rate does not change mid-recording from preference edits. Failed idle reconfiguration restores previous formats/rate or surfaces initialization failure. Actual60FPS and switching/audio behavior require device recordings, not source parsing."
     }
   ]
 }
