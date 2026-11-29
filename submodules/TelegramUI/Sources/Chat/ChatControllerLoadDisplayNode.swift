@@ -2168,7 +2168,7 @@ extension ChatControllerImpl {
                     }
                 }
                 
-                let text = trimChatInputText(convertMarkdownToAttributes(expandedInputStateAttributedString(editMessage.inputState.inputText)))
+                let text = trimChatInputText(convertUserMarkdownToAttributes(expandedInputStateAttributedString(editMessage.inputState.inputText)))
 
                 let content = editMessage.inputState.content
                 let richText: RichTextMessageAttribute? = content.isEntityExpressible() ? nil : RichTextMessageAttribute(instantPage: instantPage(from: content), fullInstantPage: nil)
@@ -5638,6 +5638,9 @@ extension ChatControllerImpl {
         historyNode.beganDragging = { [weak self] in
             guard let self else {
                 return
+            }
+            if SGExteraSettings.hideKeyboardOnScroll {
+                self.chatDisplayNode.dismissInput()
             }
             if self.presentationInterfaceState.search != nil && self.presentationInterfaceState.historyFilter != nil {
                 self.chatDisplayNode.historyNode.addAfterTransactionsCompleted { [weak self] in

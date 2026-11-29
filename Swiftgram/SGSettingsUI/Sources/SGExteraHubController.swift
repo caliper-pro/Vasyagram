@@ -17,6 +17,7 @@ public func sgPresentExteraHub(context: AccountContext) {
 private struct SGExteraBackup: Codable {
     let schemaVersion: Int
     let options: [String: Bool]
+    let values: [String: Int]?
 }
 
 private final class SGExteraHubController: UITableViewController, UIDocumentPickerDelegate {
@@ -32,6 +33,10 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private func text(_ russian: String, _ english: String) -> String { ru ? russian : english }
     private var options: [SGExteraOption] {
         if case let .options(section) = mode { return SGExteraOption.all.filter { $0.section == section } }
+        return []
+    }
+    private var choices: [SGExteraChoice] {
+        if case let .options(section) = mode { return SGExteraChoice.all.filter { $0.section == section } }
         return []
     }
     override func viewDidLoad() {
@@ -58,7 +63,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
         case .root: return [6, 2, 3, 1][section]
-        case .options: return options.count
+        case .options: return options.count + choices.count
         case .plugins: return SGPluginStore.shared.plugins.count + 1
         case .tools: return SGPluginStore.builtins.count + SGPluginStore.shared.plugins.filter { $0.hook == .textTool }.count
         }
@@ -95,6 +100,12 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 cell.detailTextLabel?.text = "github.com/exteraSquad/exteraGram · iOS adaptation"
             }
         case .options:
+            if indexPath.row >= options.count {
+                let choice = choices[indexPath.row - options.count]
+                cell.textLabel?.text = ru ? choice.ru : choice.en
+                cell.detailTextLabel?.text = String(choice.read())
+                break
+            }
             let option = options[indexPath.row]; cell.textLabel?.text = ru ? option.ru : option.en
             let toggle = UISwitch(); toggle.isOn = option.read(); toggle.tag = indexPath.row
             toggle.addTarget(self, action: #selector(optionChanged(_:)), for: .valueChanged)
@@ -143,7 +154,10 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 else { importSettings = true; pickJSON() }
             default: UIApplication.shared.open(URL(string: "https://github.com/exteraSquad/exteraGram")!)
             }
-        case .options: break
+        case .options:
+            if indexPath.row >= options.count {
+                chooseValue(choices[indexPath.row - options.count])
+            }
         case .tools: navigationController?.pushViewController(SGPluginWorkbench(plugin: tools[indexPath.row], russian: ru), animated: true)
         case .plugins:
             let plugins = SGPluginStore.shared.plugins
@@ -155,6 +169,19 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private func alert(_ title: String, _ message: String) {
         let controller = UIAlertController(title: title, message: message, preferredStyle: .alert)
         controller.addAction(UIAlertAction(title: "OK", style: .default)); present(controller, animated: true)
+    }
+    private func chooseValue(_ choice: SGExteraChoice) {
+        let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
+        for value in choice.values {
+            sheet.addAction(UIAlertAction(title: String(value) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
+                choice.write(value)
+                self.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
     }
     private func show(_ error: Error) { alert(text("Ошибка", "Error"), error.localizedDescription) }
     private func confirm(title: String, message: String, action: @escaping () -> Void) {
@@ -178,9 +205,14 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             let data = try Data(contentsOf: url)
             if importSettings {
                 let backup = try JSONDecoder().decode(SGExteraBackup.self, from: data)
-                guard backup.schemaVersion == 1, Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
-                confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле переключатели?", "Replace the toggles included in this file?")) {
+                guard (1 ... 2).contains(backup.schemaVersion), Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
+                let values = backup.values ?? [:]
+                guard values.allSatisfy({ key, value in
+                    SGExteraChoice.all.contains(where: { $0.key == key && $0.values.contains(value) })
+                }) else { throw SGPluginError.invalidManifest }
+                confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
                     for option in SGExteraOption.all { if let value = backup.options[option.key] { option.write(value) } }
+                    for choice in SGExteraChoice.all { if let value = values[choice.key] { choice.write(value) } }
                     self.tableView.reloadData()
                 }
             } else {
@@ -204,7 +236,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         } catch { show(error) }
     }
     private func exportSettings() {
-        let backup = SGExteraBackup(schemaVersion: 1, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }))
+        let backup = SGExteraBackup(schemaVersion: 2, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }))
         do { share(try JSONEncoder().encode(backup), name: "niggagram-settings.json") } catch { show(error) }
     }
     private func pluginActions(_ plugin: SGPortablePlugin) {

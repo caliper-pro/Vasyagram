@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import AsyncDisplayKit
@@ -1176,6 +1177,12 @@ public func breakChatInputText(_ text: NSAttributedString) -> [NSAttributedStrin
 
 private let markdownRegexFormat = "(^|\\s|\\n)(````?)([\\s\\S]+?)(````?)([\\s\\n\\.,:?!;]|$)|(^|\\s)(`|\\*\\*|__|~~|\\|\\|)([^\\n]+?)\\7([\\s\\.,:?!;]|$)|@(\\d+)\\s*\\((.+?)\\)"
 private let markdownRegex = try? NSRegularExpression(pattern: markdownRegexFormat, options: [.caseInsensitive, .anchorsMatchLines])
+
+/// Apply the user's typed-markdown preference without changing app-authored formatted text.
+/// Existing rich-text attributes are preserved when typed markdown conversion is disabled.
+public func convertUserMarkdownToAttributes(_ text: NSAttributedString) -> NSAttributedString {
+    return SGExteraSettings.disableMarkdown ? text : convertMarkdownToAttributes(text)
+}
 
 public func convertMarkdownToAttributes(_ text: NSAttributedString) -> NSAttributedString {
     var string = text.string as NSString

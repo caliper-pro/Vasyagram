@@ -1,7 +1,9 @@
 import Foundation
 
 public enum SGExteraSettings {
-    private static func flag(_ key: String) -> Bool { UserDefaults.standard.bool(forKey: "sg.extera." + key) }
+    private static func flag(_ key: String, defaultValue: Bool = false) -> Bool {
+        return (UserDefaults.standard.object(forKey: "sg.extera." + key) as? Bool) ?? defaultValue
+    }
     private static func set(_ value: Bool, _ key: String) {
         UserDefaults.standard.set(value, forKey: "sg.extera." + key)
         NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
@@ -13,5 +15,41 @@ public enum SGExteraSettings {
     public static var hideEditedLabel: Bool {
         get { flag("hideEditedLabel") }
         set { set(newValue, "hideEditedLabel") }
+    }
+    public static var disableNumberRounding: Bool {
+        get { flag("disableNumberRounding") }
+        set { set(newValue, "disableNumberRounding") }
+    }
+    public static var inAppVibration: Bool {
+        get { flag("inAppVibration", defaultValue: true) }
+        set { set(newValue, "inAppVibration") }
+    }
+    public static var hideKeyboardOnScroll: Bool {
+        get { flag("hideKeyboardOnScroll") }
+        set { set(newValue, "hideKeyboardOnScroll") }
+    }
+    public static var addCommaAfterMention: Bool {
+        get { flag("addCommaAfterMention") }
+        set { set(newValue, "addCommaAfterMention") }
+    }
+    public static var senderMiniAvatars: Bool {
+        get { flag("senderMiniAvatars", defaultValue: true) }
+        set { set(newValue, "senderMiniAvatars") }
+    }
+    public static var disableMarkdown: Bool {
+        get { flag("disableMarkdown") }
+        set { set(newValue, "disableMarkdown") }
+    }
+    public static let doubleTapSeekChoices = [5, 10, 15, 30]
+    public static var doubleTapSeekSeconds: Int {
+        get {
+            let value = UserDefaults.standard.integer(forKey: "sg.extera.doubleTapSeekSeconds")
+            return doubleTapSeekChoices.contains(value) ? value : 15
+        }
+        set {
+            guard doubleTapSeekChoices.contains(newValue) else { return }
+            UserDefaults.standard.set(newValue, forKey: "sg.extera.doubleTapSeekSeconds")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
     }
 }

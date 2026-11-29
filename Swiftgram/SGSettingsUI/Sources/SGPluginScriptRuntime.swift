@@ -48,7 +48,7 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
         armTimeout(seconds: 30)
         guard source.utf8.count <= 65536, input.utf8.count <= 65536,
               let payload = try? JSONSerialization.data(withJSONObject: ["source": source, "input": input, "id": operationId]) else {
-            finish(.failure(SGPluginError.textTooLarge)); return
+            finish(.failure(SGPluginRuntimeError.textTooLarge)); return
         }
         let encoded = payload.base64EncodedString()
         let html = """
@@ -139,11 +139,12 @@ final class SGPluginScriptRuntime: NSObject, WKNavigationDelegate {
     }
 }
 private enum SGPluginRuntimeError: Error, LocalizedError {
-    case timeout(String), invalidResult, script(String)
+    case timeout(String), invalidResult, script(String), textTooLarge
     var errorDescription: String? {
         switch self {
         case let .timeout(stage): return "Plugin timed out while " + stage + "."
         case .invalidResult: return "Plugin stopped or returned an invalid result."
+        case .textTooLarge: return "Plugin source or input exceeds 64 KiB."
         case let .script(error): return error
         }
     }

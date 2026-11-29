@@ -278,7 +278,7 @@ public final class ChatMessageItemImpl: ChatMessageItem, CustomStringConvertible
                 }
             }
             
-            if hasAvatar {
+            if hasAvatar && SGExteraSettings.senderMiniAvatars {
                 if let effectiveAuthor = effectiveAuthor {
                     var storyStats: EnginePeerStoryStats?
                     if case .peer(id: context.account.peerId) = chatLocation {

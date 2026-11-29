@@ -17,7 +17,7 @@ struct ChatMediaSendCaption {
 }
 
 func chatMediaSendCaption(_ caption: NSAttributedString?) -> ChatMediaSendCaption {
-    let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+    let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
     let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
 
     var bubbleUpEmojiOrStickersetsById: [Int64: EngineItemCollectionId] = [:]

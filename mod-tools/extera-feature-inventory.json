@@ -11,8 +11,8 @@
     {
       "android_key": "disableNumberRounding",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "compactNumericCountString returns exact counts; reopen views to refresh"
     },
     {
       "android_key": "formatTimeWithSeconds",
@@ -29,8 +29,8 @@
     {
       "android_key": "inAppVibration",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Display HapticFeedback and ContinuousHaptic wrappers; direct UIKit feedback elsewhere is outside this toggle"
     },
     {
       "android_key": "disableNotificationDelay",
@@ -155,8 +155,8 @@
     {
       "android_key": "hideStories",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "SGSimpleSettings.hideStories, exposed in extera hub"
     },
     {
       "android_key": "hideFloatingButton",
@@ -173,8 +173,8 @@
     {
       "android_key": "senderMiniAvatars",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageItemImpl avatar header switch; reopen chat to refresh"
     },
     {
       "android_key": "titleText",
@@ -437,8 +437,8 @@
     {
       "android_key": "stickerSize",
       "android_type": "FloatPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Existing Swiftgram stickerSize preference controls ChatMessageItemImpl sizeCoefficient"
     },
     {
       "android_key": "stickerTimeMode",
@@ -593,14 +593,14 @@
     {
       "android_key": "hideKeyboardOnScroll",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Chat history beganDragging dismisses input on both history backends"
     },
     {
       "android_key": "addCommaAfterMention",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Chat mention insertion and MessageInputPanel autocomplete; punctuation stays outside mention entity"
     },
     {
       "android_key": "inlineResults",
@@ -659,8 +659,8 @@
     {
       "android_key": "disableMarkdown",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Skip typed Markdown conversion on text send/edit, media/story captions, forwarding comments and business links; preserve explicit rich-text attributes"
     },
     {
       "android_key": "hideSendAsPeer",
@@ -695,8 +695,8 @@
     {
       "android_key": "hideShareButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "SGExteraSettings.hideShareButton gates side share button in chat bubbles"
     },
     {
       "android_key": "showResultsBeforeVoting",
@@ -839,8 +839,8 @@
     {
       "android_key": "doubleTapSeekDuration",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Video gallery double-tap seeks 5/10/15/30 seconds; default 15 preserves iOS behavior"
     },
     {
       "android_key": "preferOriginalQuality",

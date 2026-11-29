@@ -2831,7 +2831,7 @@ public final class MessageInputPanelComponent: Component {
                                     if let range = mentionQueryRange {
                                         let inputText = NSMutableAttributedString(attributedString: inputState.inputText)
                                         if let addressName = peer.addressName, !addressName.isEmpty {
-                                            let replacementText = addressName + " "
+                                            let replacementText = addressName + (SGExteraSettings.addCommaAfterMention ? ", " : " ")
                                             inputText.replaceCharacters(in: range, with: replacementText)
                                             
                                             let selectionPosition = range.lowerBound + (replacementText as NSString).length
@@ -2839,7 +2839,7 @@ public final class MessageInputPanelComponent: Component {
                                         } else if !peer.compactDisplayTitle.isEmpty {
                                             let replacementText = NSMutableAttributedString()
                                             replacementText.append(NSAttributedString(string: peer.compactDisplayTitle, attributes: [ChatTextInputAttributes.textMention: ChatTextInputTextMentionAttribute(peerId: peer.id)]))
-                                            replacementText.append(NSAttributedString(string: " "))
+                                            replacementText.append(NSAttributedString(string: SGExteraSettings.addCommaAfterMention ? ", " : " "))
                                             
                                             let updatedRange = NSRange(location: range.location - 1, length: range.length + 1)
                                             inputText.replaceCharacters(in: updatedRange, with: replacementText)

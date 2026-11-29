@@ -1,6 +1,19 @@
 import Foundation
 import SGSimpleSettings
 
+struct SGExteraChoice {
+    let key: String
+    let section: String
+    let ru: String
+    let en: String
+    let values: [Int]
+    let read: () -> Int
+    let write: (Int) -> Void
+    static let all: [SGExteraChoice] = [
+        .init(key: "doubleTapSeekSeconds", section: "media", ru: "Перемотка двойным нажатием (сек.)", en: "Double-tap seek (seconds)", values: SGExteraSettings.doubleTapSeekChoices, read: { SGExteraSettings.doubleTapSeekSeconds }, write: { SGExteraSettings.doubleTapSeekSeconds = $0 }),
+    ]
+}
+
 struct SGExteraOption {
     let key: String
     let section: String
@@ -9,6 +22,12 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "senderMiniAvatars", section: "chats", ru: "Аватары авторов у сообщений", en: "Sender avatars beside messages", read: { SGExteraSettings.senderMiniAvatars }, write: { SGExteraSettings.senderMiniAvatars = $0 }),
+        .init(key: "disableMarkdown", section: "chats", ru: "Не преобразовывать Markdown при отправке", en: "Do not convert typed Markdown on send", read: { SGExteraSettings.disableMarkdown }, write: { SGExteraSettings.disableMarkdown = $0 }),
+        .init(key: "disableNumberRounding", section: "appearance", ru: "Числа без сокращений K/M", en: "Full counts without K/M", read: { SGExteraSettings.disableNumberRounding }, write: { SGExteraSettings.disableNumberRounding = $0 }),
+        .init(key: "inAppVibration", section: "appearance", ru: "Виброотклик интерфейса", en: "Interface haptic feedback", read: { SGExteraSettings.inAppVibration }, write: { SGExteraSettings.inAppVibration = $0 }),
+        .init(key: "hideKeyboardOnScroll", section: "chats", ru: "Убирать клавиатуру при прокрутке", en: "Dismiss keyboard on scroll", read: { SGExteraSettings.hideKeyboardOnScroll }, write: { SGExteraSettings.hideKeyboardOnScroll = $0 }),
+        .init(key: "addCommaAfterMention", section: "chats", ru: "Запятая после вставки упоминания", en: "Comma after inserted mention", read: { SGExteraSettings.addCommaAfterMention }, write: { SGExteraSettings.addCommaAfterMention = $0 }),
         .init(key: "compactChatList", section: "appearance", ru: "Компактные чаты", en: "Compact chat list", read: { SGSimpleSettings.shared.compactChatList }, write: { SGSimpleSettings.shared.compactChatList = $0 }),
         .init(key: "compactFolderNames", section: "appearance", ru: "Короткие названия папок", en: "Compact folder names", read: { SGSimpleSettings.shared.compactFolderNames }, write: { SGSimpleSettings.shared.compactFolderNames = $0 }),
         .init(key: "showTabNames", section: "appearance", ru: "Подписи вкладок", en: "Tab labels", read: { SGSimpleSettings.shared.showTabNames }, write: { SGSimpleSettings.shared.showTabNames = $0 }),

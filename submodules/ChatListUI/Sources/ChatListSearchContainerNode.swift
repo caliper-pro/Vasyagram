@@ -1529,7 +1529,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                                 
                 var result: [EnqueueMessage] = []
                 if messageText.string.count > 0 {
-                    let inputText = convertMarkdownToAttributes(messageText)
+                    let inputText = convertUserMarkdownToAttributes(messageText)
                     for text in breakChatInputText(trimChatInputText(inputText)) {
                         if text.length != 0 {
                             var attributes: [EngineMessage.Attribute] = []

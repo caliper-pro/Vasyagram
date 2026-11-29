@@ -87,6 +87,24 @@ paths += [
     "mod-tools/tests/PluginRuntimeTestApp.swift",
     "mod-tools/tests/SimulatorTestSceneDelegate.swift",
 ]
+paths += [
+    "submodules/ChatListUI/Sources/ChatListSearchContainerNode.swift",
+    "submodules/ChatPresentationInterfaceState/Sources/ChatTextFormat.swift",
+    "submodules/Display/Source/HapticFeedback.swift",
+    "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+    "submodules/LegacyMediaPickerUI/Sources/LegacyMediaPickers.swift",
+    "submodules/TelegramPresentationData/Sources/NumericFormat.swift",
+    "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift",
+    "submodules/TelegramUI/Components/ChatMediaSend/Sources/ChatMediaSendMessages.swift",
+    "submodules/TelegramUI/Components/MediaEditorScreen/Sources/MediaEditorStoryCompletion.swift",
+    "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenMessageActions.swift",
+    "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift",
+    "submodules/TelegramUI/Sources/ChatController.swift",
+    "submodules/TelegramUI/Sources/ChatControllerForwardMessages.swift",
+    "submodules/TextFormat/Sources/ChatComposerSendPlan.swift",
+    "submodules/TextFormat/Sources/ChatTextInputAttributes.swift"
+]
+paths += ["submodules/TelegramUI/Sources/MentionChatInputContextPanelNode.swift"]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)
