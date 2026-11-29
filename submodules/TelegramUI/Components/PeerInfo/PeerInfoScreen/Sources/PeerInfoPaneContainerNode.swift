@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -669,6 +670,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
     private let updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?
     
     private let initialPaneKey: PeerInfoPaneKey?
+    private let preferredDefaultPaneKey: PeerInfoPaneKey?
+    private var didChoosePaneInteractively = false
     
     init(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peerId: EnginePeer.Id, chatLocation: ChatLocation, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, isMediaOnly: Bool, initialPaneKey: PeerInfoPaneKey?, initialStoryFolderId: Int64?, initialGiftCollectionId: Int64?, switchToMediaTarget: PeerInfoSwitchToMediaTarget?) {
         self.context = context
@@ -679,6 +682,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         self.sharedMediaFromForumTopic = sharedMediaFromForumTopic
         self.isMediaOnly = isMediaOnly
         self.initialPaneKey = initialPaneKey
+        switch SGExteraSettings.defaultProfileTab {
+        case .standard: self.preferredDefaultPaneKey = nil
+        case .media: self.preferredDefaultPaneKey = .media
+        case .groupsInCommon: self.preferredDefaultPaneKey = .groupsInCommon
+        }
         self.initialStoryFolderId = initialStoryFolderId
         self.initialGiftCollectionId = initialGiftCollectionId
         self.switchToMediaTarget = switchToMediaTarget
@@ -756,6 +764,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
     @objc private func panGesture(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began:
+            self.didChoosePaneInteractively = true
             self.isDraggingTabs = true
             
             func cancelContextGestures(view: UIView) {
@@ -910,6 +919,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                 }
 
                 self.didJustReorderTabs = true
+                self.didChoosePaneInteractively = true
                 let _ = (self.context.engine.peers.setMainProfileTab(peerId: self.peerId, tab: tab)
                 |> deliverOnMainQueue).start(completed: { [weak self] in
                     guard let self else {
@@ -957,7 +967,13 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         let previousCurrentPaneKey = self.currentPaneKey
         var updateCurrentPaneStatus = false
         
-        if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories) {
+        let preferredDefaultPaneKey = self.initialPaneKey == nil && !self.isMediaOnly && !self.didChoosePaneInteractively ? self.preferredDefaultPaneKey : nil
+        if !self.didChoosePaneInteractively, let preferredDefaultPaneKey, availablePanes.contains(preferredDefaultPaneKey),
+           self.currentPaneKey == nil || previousAvailablePanes?.contains(preferredDefaultPaneKey) != true {
+            self.pendingSwitchToPaneKey = preferredDefaultPaneKey
+        } else if !self.didChoosePaneInteractively, self.initialPaneKey == nil,
+                  preferredDefaultPaneKey.map({ !availablePanes.contains($0) }) ?? true,
+                  let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories) {
             self.pendingSwitchToPaneKey = .stories
         }
         
@@ -981,7 +997,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                 self.pendingSwitchToPaneKey = nil
             }
         } else if self.currentPaneKey == nil {
-            self.pendingSwitchToPaneKey = self.initialPaneKey ?? availablePanes.first
+            if !self.didChoosePaneInteractively || self.pendingSwitchToPaneKey == nil {
+                self.pendingSwitchToPaneKey = self.initialPaneKey
+                    ?? preferredDefaultPaneKey.flatMap { availablePanes.contains($0) ? $0 : nil }
+                    ?? availablePanes.first
+            }
         }
         
         let currentIndex: Int?
@@ -1367,6 +1387,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                             guard let self else {
                                 return
                             }
+                            self.didChoosePaneInteractively = true
                             if self.currentPaneKey == paneKey {
                                 if let requestExpandTabs = self.requestExpandTabs, requestExpandTabs() {
                                 } else {

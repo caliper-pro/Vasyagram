@@ -121,6 +121,13 @@ paths += [
     "submodules/TelegramCore/Sources/TelegramEngine/Resources/CollectCacheUsageStats.swift",
     "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
 ]
+paths += [
+    "submodules/Camera/CameraNeo/Sources/CameraNeo.swift",
+    "submodules/Camera/CameraNeo/Sources/NeoCameraImpl.swift",
+    "submodules/Camera/Sources/CameraDeviceCompatibility.swift",
+    "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoPaneContainerNode.swift",
+    "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

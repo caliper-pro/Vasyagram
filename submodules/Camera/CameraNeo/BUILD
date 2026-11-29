@@ -53,6 +53,7 @@ swift_library(
         ":CameraNeoBundle",
     ],
     deps = [
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//submodules/AppBundle",
         "//submodules/Camera",
         "//submodules/Display:Display",

@@ -1,6 +1,31 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public enum DefaultProfileTab: Int, CaseIterable {
+        case standard = 0
+        case media = 1
+        case groupsInCommon = 2
+    }
+    public static var defaultProfileTab: DefaultProfileTab {
+        get { DefaultProfileTab(rawValue: UserDefaults.standard.integer(forKey: "sg.extera.defaultProfileTab")) ?? .standard }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.defaultProfileTab")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+    public static var cameraStabilization: Bool {
+        // Keep the existing iOS default; unsupported devices still fall back to off.
+        get { flag("cameraStabilization", defaultValue: true) }
+        set { set(newValue, "cameraStabilization") }
+    }
+    public static var rememberLastUsedCamera: Bool {
+        get { flag("rememberLastUsedCamera") }
+        set { set(newValue, "rememberLastUsedCamera") }
+    }
+    public static var startWithWideAngleCamera: Bool {
+        get { flag("startWithWideAngleCamera") }
+        set { set(newValue, "startWithWideAngleCamera") }
+    }
     public static var showHistoryButton: Bool {
         get { flag("showHistoryButton") }
         set { set(newValue, "showHistoryButton") }

@@ -55,6 +55,30 @@
       "test_source": "submodules/Postbox/Tests/MediaBoxStalePartialFilesTests.swift",
       "test_symbol": "testExplicitCacheRemovalDoesNotNotifySkippedKeptResources",
       "expected": "A skipped kept resource retains its files and receives no false remote notification; an unkept requested resource is removed."
+    },
+    {
+      "id": "camera_last_position",
+      "state": "not_run",
+      "steps": "In Legacy and Neo, enable remembering the video-message camera, flip front/rear, close capture, relaunch the app and open capture again. Disable remembering and repeat flipping.",
+      "expected": "When enabled, next capture starts with the actual last-used position. When disabled, flipping does not rewrite the configured startup position."
+    },
+    {
+      "id": "camera_stabilization",
+      "state": "not_run",
+      "steps": "In each engine, switch stabilization off/on and reopen capture. Test front/rear camera and a device/format without stabilization support.",
+      "expected": "Requested mode changes to off/standard only when supported; unsupported formats stay off and capture remains available. Neo does not prioritize stabilized formats when disabled."
+    },
+    {
+      "id": "camera_ultra_wide",
+      "state": "not_run",
+      "steps": "Enable ultra-wide startup for round videos; test rear/front, single/dual capture, a device without an ultra-wide lens and one with an unsupported front/ultra-wide pair. Repeat in Legacy and Neo.",
+      "expected": "Compatible rear capture uses ultra-wide; front is unaffected. Missing/incompatible lenses fall back to native rear selection; Neo also checks capture-format compatibility. Preview and recording must remain functional."
+    },
+    {
+      "id": "profile_default_tab",
+      "state": "not_run",
+      "steps": "Choose each default tab, then open profiles with and without common groups/media. Test slow-loading tabs, manual swipe/tap before loading completes and explicit media/gifts/story deep links.",
+      "expected": "Configured tab opens when available, including a late-arriving tab. Missing tabs fall back to native order. A user-selected tab or explicit initial route is not replaced."
     }
   ]
 }

@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AVFoundation
 import CoreMedia
@@ -106,7 +107,7 @@ func roundVideoCaptureFormat(
     guard let index = selectRoundVideoCaptureFormat(
         candidates,
         requiresMultiCam: requiresMultiCam,
-        preferStabilization: mode != .vga && device.position == .back,
+        preferStabilization: SGExteraSettings.cameraStabilization && mode != .vga && device.position == .back,
         preferMediumProfile: device.position == .front,
         maximumProfile: mode == .vga ? .vga : maximumProfile
     ) else {

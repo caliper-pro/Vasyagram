@@ -1155,6 +1155,12 @@ public class VideoMessageCameraScreen: ViewController {
                     return
                 }
                 self.cameraState = self.cameraState.updatedPosition(position).updatedFlashMode(flashMode)
+                if SGExteraSettings.rememberLastUsedCamera {
+                    let useRearCamera = position == .back
+                    if SGSimpleSettings.shared.startTelescopeWithRearCam != useRearCamera {
+                        SGSimpleSettings.shared.startTelescopeWithRearCam = useRearCamera
+                    }
+                }
                 
                 if !self.cameraState.isDualCameraEnabled {
                     self.animatePositionChange()

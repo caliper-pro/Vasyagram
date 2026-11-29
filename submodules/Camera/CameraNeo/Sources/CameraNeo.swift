@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AVFoundation
 import CoreMedia
@@ -828,6 +829,12 @@ final class CameraNeo: NSObject, CameraProtocol {
     }
 
     private func makeVideoDevice(position: Camera.Position) -> AVCaptureDevice? {
+        if #available(iOS 13.0, *), self.configuration.isRoundVideo, SGExteraSettings.startWithWideAngleCamera, position == .back,
+           let device = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back),
+           !self.useMultiCam || cameraCanPairWithFront(device),
+           roundVideoCaptureFormat(for: device, requiresMultiCam: self.useMultiCam, mode: self.roundVideoMode) != nil {
+            return device
+        }
         if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position) {
             return device
         }
@@ -926,7 +933,7 @@ final class CameraNeo: NSObject, CameraProtocol {
                 continue
             }
             let supportsStandard = connection.isVideoStabilizationSupported && device.activeFormat.isVideoStabilizationModeSupported(.standard)
-            connection.preferredVideoStabilizationMode = supportsStandard ? .standard : .off
+            connection.preferredVideoStabilizationMode = SGExteraSettings.cameraStabilization && supportsStandard ? .standard : .off
             self.stabilizationObservers.append(connection.observe(\.activeVideoStabilizationMode, options: [.new]) { [weak self, weak connection] _, _ in
                 self?.sessionQueue.async { [weak self, weak connection] in
                     guard let self, let connection,

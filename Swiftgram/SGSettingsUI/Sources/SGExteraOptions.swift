@@ -9,7 +9,11 @@ struct SGExteraChoice {
     let values: [Int]
     let read: () -> Int
     let write: (Int) -> Void
-    func title(for value: Int) -> String {
+    func title(for value: Int, russian: Bool = false) -> String {
+        if key == "defaultProfileTab" {
+            let labels = russian ? ["По умолчанию", "Медиа", "Общие группы"] : ["Default", "Media", "Groups in common"]
+            return labels.indices.contains(value) ? labels[value] : labels[0]
+        }
         return key == "stickerSize" ? "\(value)%" : String(value)
     }
     func accepts(_ value: Int) -> Bool {
@@ -17,6 +21,7 @@ struct SGExteraChoice {
         return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        .init(key: "defaultProfileTab", section: "profile", ru: "Начальная вкладка профиля", en: "Default profile tab", values: SGExteraSettings.DefaultProfileTab.allCases.map { $0.rawValue }, read: { SGExteraSettings.defaultProfileTab.rawValue }, write: { if let value = SGExteraSettings.DefaultProfileTab(rawValue: $0) { SGExteraSettings.defaultProfileTab = value } }),
         .init(key: "stickerSize", section: "media", ru: "Размер стикеров", en: "Sticker size", values: [25, 50, 75, 100], read: { Int(SGSimpleSettings.shared.stickerSize) }, write: { if (0 ... 100).contains($0) { SGSimpleSettings.shared.stickerSize = Int32($0) } }),
         .init(key: "doubleTapSeekSeconds", section: "media", ru: "Перемотка двойным нажатием (сек.)", en: "Double-tap seek (seconds)", values: SGExteraSettings.doubleTapSeekChoices, read: { SGExteraSettings.doubleTapSeekSeconds }, write: { SGExteraSettings.doubleTapSeekSeconds = $0 }),
     ]
@@ -30,6 +35,9 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "cameraStabilization", section: "media", ru: "Стабилизация камеры", en: "Camera stabilization", read: { SGExteraSettings.cameraStabilization }, write: { SGExteraSettings.cameraStabilization = $0 }),
+        .init(key: "rememberLastUsedCamera", section: "media", ru: "Запоминать камеру кружков", en: "Remember video-message camera", read: { SGExteraSettings.rememberLastUsedCamera }, write: { SGExteraSettings.rememberLastUsedCamera = $0 }),
+        .init(key: "startWithWideAngleCamera", section: "media", ru: "Кружки с ультраширокой камеры", en: "Start video messages with ultra-wide camera", read: { SGExteraSettings.startWithWideAngleCamera }, write: { SGExteraSettings.startWithWideAngleCamera = $0 }),
         .init(key: "showHistoryButton", section: "menu", ru: "История сообщений автора", en: "Sender message history", read: { SGExteraSettings.showHistoryButton }, write: { SGExteraSettings.showHistoryButton = $0 }),
         .init(key: "showClearButton", section: "menu", ru: "Очистить кэш медиа сообщения", en: "Clear message media cache", read: { SGExteraSettings.showClearButton }, write: { SGExteraSettings.showClearButton = $0 }),
         .init(key: "pauseOnMinimizeVoice", section: "media", ru: "Пауза голосовых при сворачивании", en: "Pause voice messages in background", read: { SGExteraSettings.pauseOnMinimizeVoice }, write: { SGExteraSettings.pauseOnMinimizeVoice = $0 }),

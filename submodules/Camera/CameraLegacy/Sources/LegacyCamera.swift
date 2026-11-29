@@ -72,7 +72,7 @@ final class CameraDeviceContext {
         let captureMode = self.exclusive && !self.additional && !self.isRoundVideo ? captureMode : nil
         let audio = cameraAttachesAudio(captureMode: captureMode, configuredAudio: audio)
                 
-        self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio)
+        self.device.configure(for: session, position: position, dual: !self.exclusive || self.additional, switchAudio: switchAudio, preferUltraWide: self.isRoundVideo && SGExteraSettings.startWithWideAngleCamera)
         self.device.configureDeviceFormat(maxDimensions: self.maxDimensions(additional: self.additional, preferWide: preferWide), maxFramerate: self.preferredMaxFrameRate(useLower: preferLowerFramerate), captureMode: captureMode)
         self.input.configure(for: session, device: self.device, audio: audio && switchAudio)
         self.output.configure(for: session, device: self.device, input: self.input, previewView: previewView, audio: audio && switchAudio, photo: photo, metadata: metadata, captureMode: captureMode)

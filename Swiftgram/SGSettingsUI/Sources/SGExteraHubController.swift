@@ -71,7 +71,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch mode {
         case .root:
-            if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для обновления уже открытого чата закройте и откройте его.", "Options use native iOS client features. Reopen an existing chat to refresh its appearance.") }
+            if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для применения заново откройте чат или камеру. Ультраширокий объектив используется при наличии совместимого режима съёмки.", "Options use native iOS client features. Reopen the chat or camera to apply changes. Ultra-wide capture requires a compatible lens and capture mode.") }
             if section == 1 { return text("SDK iOS: правила текста и JavaScript-инструменты. Python/JNI-плагины Android требуют переноса. Сценарий получает только введённый текст и не имеет доступа к аккаунту, сети и файлам.", "iOS SDK: text rules and JavaScript tools. Android Python/JNI plugins require a port. Scripts receive only the supplied text, without account, network or file access.") }
             if section == 2 { return text("Экспорт содержит только эти переключатели оформления и функций, без аккаунтов, сессий и API-ключей. Плагины экспортируются отдельно.", "Exports contain only these appearance and feature toggles, without accounts, sessions or API keys. Export plugins separately.") }
             return nil
@@ -103,7 +103,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             if indexPath.row >= options.count {
                 let choice = choices[indexPath.row - options.count]
                 cell.textLabel?.text = ru ? choice.ru : choice.en
-                cell.detailTextLabel?.text = choice.title(for: choice.read())
+                cell.detailTextLabel?.text = choice.title(for: choice.read(), russian: ru)
                 break
             }
             let option = options[indexPath.row]; cell.textLabel?.text = ru ? option.ru : option.en
@@ -183,7 +183,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private func chooseValue(_ choice: SGExteraChoice) {
         let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
         for value in choice.values {
-            sheet.addAction(UIAlertAction(title: choice.title(for: value) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
+            sheet.addAction(UIAlertAction(title: choice.title(for: value, russian: ru) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
                 choice.write(value)
                 self.tableView.reloadData()
             })

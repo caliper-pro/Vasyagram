@@ -31,11 +31,15 @@ final class CameraDevice {
     
     private(set) var audioDevice: AVCaptureDevice? = nil
         
-    func configure(for session: CameraSession, position: Camera.Position, dual: Bool, switchAudio: Bool) {
+    func configure(for session: CameraSession, position: Camera.Position, dual: Bool, switchAudio: Bool, preferUltraWide: Bool = false) {
         self.position = position
         
         var selectedDevice: AVCaptureDevice?
-        if #available(iOS 13.0, *), position != .front && !dual {
+        if #available(iOS 13.0, *), preferUltraWide, position == .back,
+           let device = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .back),
+           !dual || cameraCanPairWithFront(device) {
+            selectedDevice = device
+        } else if #available(iOS 13.0, *), position != .front && !dual {
             if let device = AVCaptureDevice.default(.builtInTripleCamera, for: .video, position: position) {
                 selectedDevice = device
             } else if let device = AVCaptureDevice.default(.builtInDualCamera, for: .video, position: position) {

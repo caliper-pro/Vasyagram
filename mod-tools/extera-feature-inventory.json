@@ -93,8 +93,19 @@
     {
       "android_key": "defaultProfileTab",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Native profile tabs do not implement a selectable default tab; preference still needs a port."
+      "status": "adapted_iOS",
+      "ios_detail": "Default/Media/Groups-in-common choice matching original enum. Applies to available tabs and late-loading default tabs; explicit routes and user selection take precedence; unavailable tabs fall back normally.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoPaneContainerNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideArchiveFolder",
@@ -848,14 +859,27 @@
     {
       "android_key": "extendedFramesPerSecond",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS_analogue",
+      "ios_detail": "Existing SGPrivacySettings.videoNotes60FPS changes Legacy capture/encoder configuration. Neo still uses roundVideoCaptureFrameRate=30; full engine parity is pending."
     },
     {
       "android_key": "cameraStabilization",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Controls supported AVCapture video stabilization in both Legacy and Neo engines; Neo format selection also respects the preference. Existing iOS enabled default is preserved; reopen camera to apply.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraOutput.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift",
+        "submodules/Camera/CameraNeo/Sources/NeoCameraImpl.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "cameraMirrorMode",
@@ -866,20 +890,45 @@
     {
       "android_key": "videoMessagesCamera",
       "android_type": "EnumPref",
-      "status": "native_iOS_analogue",
-      "ios_detail": "startTelescopeWithRearCam"
+      "status": "partial_iOS_analogue",
+      "ios_detail": "Front/rear uses native startTelescopeWithRearCam, with new remember-last-camera support. Original ASK-each-time mode still needs adaptation."
     },
     {
       "android_key": "rememberLastUsedCamera",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Persists actual front/rear position from VideoMessageCameraScreen into existing startTelescopeWithRearCam; shared between both camera engines, retained across launches.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "startWithWideAngleCamera",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Selects physical rear ultra-wide lens for round videos in Legacy and Neo when available; validates front/rear MultiCam pairing, with compatible-format check in Neo and native-lens fallback.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Camera/Sources/CameraDeviceCompatibility.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraDevice.swift",
+        "submodules/Camera/CameraLegacy/Sources/LegacyCamera.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "zoomSlider",
