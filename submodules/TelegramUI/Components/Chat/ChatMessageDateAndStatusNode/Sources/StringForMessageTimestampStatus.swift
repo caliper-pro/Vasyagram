@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -258,5 +259,12 @@ public func stringForMessageTimestampStatus(
         }
     }
     
+    if SGExteraSettings.showForwardsCount, message.id.namespace == Namespaces.Message.Cloud, !associatedData.isForwardOptionsPreview,
+       let forwards = message.attributes.first(where: { $0 is ForwardCountMessageAttribute }) as? ForwardCountMessageAttribute, forwards.count > 0 {
+        let count = compactNumericCountString(forwards.count, decimalSeparator: dateTimeFormat.decimalSeparator)
+        // Text presentation keeps the count in every native footer's measured
+        // width and color, including media and sticker variants.
+        dateText = "↗\u{FE0E} \(count) · \(dateText)"
+    }
     return dateText
 }

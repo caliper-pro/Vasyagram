@@ -175,6 +175,12 @@
       "state": "not_run",
       "steps": "Enable Volume buttons unmute gallery video, open a muted ordinary Native/HLS video and press each physical volume key. Repeat at system volume minimum/maximum, on paused/silent/GIF/round/LivePhoto media, adjacent pager items, while a menu/modal is over the gallery, during a call or music, in background/PiP, after dismissal and with the flag disabled. Toggle setting while gallery is retained and export/import it.",
       "expected": "Only active central visible eligible muted playback gains sound, at current timestamp without a seek/restart. Listener stops claiming keys after sound is enabled, on inactivity, call, other playback, menus or item/dismissal changes. Native chat/story handling remains unchanged. Hardware/device check is required; source syntax is not a physical-button test."
+    },
+    {
+      "id": "forward_count_footer",
+      "state": "not_run",
+      "steps": "Enable Forward count beside message time and reopen a channel with posts having positive/zero/unavailable forward counts. Check text, captioned media, albums, files, polls, stickers, edited labels, views/replies, long author signatures, RTL and narrow layouts. Toggle exact numeric counts and the setting. Open forward composer preview.",
+      "expected": "Only available positive cloud counts appear, alongside native metadata using native footer measurement. Exact-count preference applies. No count is fabricated for missing data; no count in forward options preview. Disabled restores original timestamp. Check labelled simulator frames for clipping/truncation and all footer variants."
     }
   ]
 }

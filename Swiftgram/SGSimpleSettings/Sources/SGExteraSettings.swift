@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static var showForwardsCount: Bool {
+        get { flag("showForwardsCount") }
+        set { set(newValue, "showForwardsCount") }
+    }
     public static var unmuteWithVolumeButtons: Bool {
         get { flag("unmuteWithVolumeButtons") }
         set { set(newValue, "unmuteWithVolumeButtons") }

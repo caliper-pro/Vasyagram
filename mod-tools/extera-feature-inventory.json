@@ -828,8 +828,19 @@
     {
       "android_key": "showForwardsCount",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false setting adds a text-style forward arrow and compact count to shared native timestamp/status formatter used by 22 chat rendering call sites, including media, stickers and album footer. Reads only positive server ForwardCountMessageAttribute values on cloud messages; no extra API requests or fabricated counts. Forward-options previews excluded, ads/native early-return states preserved. Uses native measured text width/color and existing exact-count preference. Reopen chat after changing. Source checked, visual/device behavior unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "hideShareButton",
