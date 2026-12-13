@@ -215,6 +215,30 @@ import UIKit
         options.exportFormat = .json
         let json = try await SGHistoryExport.build(title: "Chat", options: options, load: load, progress: { _, _ in })
         self.check(json.output?.pathExtension == "json" && json.count == 4 && downloads == 1, "Text-only archive")
+        var migratedRequests: [Int32] = []
+        let legacy: SGHistoryExport.Load = { before, _ in
+            migratedRequests.append(before)
+            if before == 0 {
+                let image = SGHistoryExport.Attachment(kind: .photo, size: Int64(image.count), mimeType: "image/jpeg", load: { photo })
+                return .init(messages: [.init(id: 2, timestamp: 1, author: "Bob", text: "Old photo", attachment: image)], next: 2)
+            }
+            guard before == 2 else { throw SGHistoryExport.Failure.unavailable }
+            return .init(messages: [.init(id: 1, timestamp: 0, author: "Bob", text: "Oldest", attachment: nil)], next: nil)
+        }
+        var combinedOptions = SGHistoryExportOptions()
+        combinedOptions.exportFormat = .both
+        requested.removeAll()
+        let combined = try await SGHistoryExport.build(title: "Group", options: combinedOptions, migratedLoad: legacy, load: load, progress: { _, _ in })
+        self.check(requested == [0, 4, 3] && migratedRequests == [0, 2], "The original group reused the supergroup cursor")
+        self.check(combined.count == 7 && combined.files == 2, "An overlapping message or attachment was lost")
+        guard let migratedZip = combined.output else { throw SGHistoryExport.Failure.storage }
+        try FileManager.default.copyItem(at: migratedZip, to: self.documents.appendingPathComponent("migrated-history.zip"))
+        let oldOnly = try await SGHistoryExport.build(title: "Old", options: options, migratedLoad: legacy, load: { _, _ in .init(messages: [], next: nil) }, progress: { _, _ in })
+        self.check(oldOnly.count == 2, "Empty supergroup prevented exporting earlier history")
+        do {
+            _ = try await SGHistoryExport.build(title: "Revoked", options: options, migratedLoad: { _, _ in throw SGHistoryExport.Failure.unavailable }, load: load, progress: { _, _ in })
+            self.failures.append("Failed legacy page produced a partial export")
+        } catch SGHistoryExport.Failure.unavailable {}
         do {
             _ = try await SGHistoryExport.build(title: "Loop", options: options, load: { _, _ in .init(messages: [], next: 8) }, progress: { _, _ in })
             self.failures.append("Repeated history cursor was accepted")

@@ -27,6 +27,16 @@ private func sgExportValue<T, E>(_ signal: Signal<T, E>) async throws -> T? {
 }
 
 extension ChatControllerImpl {
+    var sgHistoryMigration: EngineMessage.Id? {
+        guard case let .peer(peerId) = self.chatLocation, peerId.namespace == Namespaces.Peer.CloudChannel,
+              let view = self.contentData?.state.peerView, view.peerId == peerId,
+              let channel = view.peers[peerId] as? TelegramChannel, case .group = channel.info,
+              let data = view.cachedData as? CachedChannelData, !data.isNotAccessible,
+              let boundary = data.migrationReference?.maxMessageId, boundary.id > 0,
+              boundary.namespace == Namespaces.Message.Cloud, boundary.peerId.namespace == Namespaces.Peer.CloudGroup else { return nil }
+        return boundary
+    }
+
     private func sgCanExportHistory(_ peerId: EnginePeer.Id, topicId: Int32?) -> Bool {
         let state = self.presentationInterfaceState
         guard self.chatLocation.peerId == peerId, state.subject == nil,
@@ -54,15 +64,21 @@ extension ChatControllerImpl {
                 guard let self, self.view.window != nil, self.sgCanExportHistory(peerId, topicId: topicId), let peer = self.presentationInterfaceState.renderedPeer?.peer else { return }
                 var title = EnginePeer(peer).displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
                 if let topicTitle { title += " · " + topicTitle }
-                let screen = SGHistoryExportController(chat: title, russian: russian, valid: { [weak self] in
-                    return self?.sgCanExportHistory(peerId, topicId: topicId) == true
-                }, load: { [weak self] before, timestamps in
-                    guard let self, self.sgCanExportHistory(peerId, topicId: topicId),
-                          let response = try await sgExportValue(self.context.engine.messages.chatExportPage(peerId: peerId, topicId: topicId, before: before, timestamps: timestamps)),
-                          let page = response, self.sgCanExportHistory(peerId, topicId: topicId) else { throw SGHistoryExport.Failure.unavailable }
-                    let messages = page.messages.compactMap { self.sgHistoryEntry($0, peerId: peerId, topicId: topicId) }
-                    return SGHistoryExport.Page(messages: messages, next: page.next)
-                })
+                let boundary = self.sgHistoryMigration
+                let valid = { [weak self] () -> Bool in
+                    guard let self else { return false }
+                    return self.sgCanExportHistory(peerId, topicId: topicId) && self.sgHistoryMigration == boundary
+                }
+                func loader(_ migratedThrough: EngineMessage.Id?) -> SGHistoryExport.Load {
+                    return { [weak self] before, timestamps in
+                        guard let self, valid(),
+                              let response = try await sgExportValue(self.context.engine.messages.chatExportPage(peerId: peerId, topicId: topicId, migratedThrough: migratedThrough, before: before, timestamps: timestamps)),
+                              let page = response, valid() else { throw SGHistoryExport.Failure.unavailable }
+                        let messages = page.messages.compactMap { self.sgHistoryEntry($0, migratedThrough: migratedThrough, valid: valid) }
+                        return SGHistoryExport.Page(messages: messages, next: page.next)
+                    }
+                }
+                let screen = SGHistoryExportController(chat: title, russian: russian, valid: valid, migratedLoad: boundary.map { loader($0) }, load: loader(nil))
                 let navigation = UINavigationController(rootViewController: screen)
                 navigation.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
                 self.chatDisplayNode.dismissInput()
@@ -71,8 +87,9 @@ extension ChatControllerImpl {
         }))
     }
 
-    private func sgHistoryEntry(_ message: EngineRawMessage, peerId: EnginePeer.Id, topicId: Int32?) -> SGHistoryExport.Message? {
-        guard message.id.peerId == peerId, self.sgAllowsPlainMessageContent(message) else { return nil }
+    private func sgHistoryEntry(_ message: EngineRawMessage, migratedThrough: EngineMessage.Id?, valid: @escaping () -> Bool) -> SGHistoryExport.Message? {
+        guard self.sgAllowsPlainMessageContent(message, migratedThrough: migratedThrough) else { return nil }
+        let peerId = message.id.peerId
         let resources = self.context.engine.resources
         var attachment: SGHistoryExport.Attachment?
         for media in message.media {
@@ -104,11 +121,13 @@ extension ChatControllerImpl {
                 return nil
             }
             let id = EngineMediaResource.Id(reference.resource.id)
-            attachment = SGHistoryExport.Attachment(kind: kind, size: size, mimeType: mime, load: { [weak self] in
-                guard self?.sgCanExportHistory(peerId, topicId: topicId) == true else { throw SGHistoryExport.Failure.unavailable }
+            attachment = SGHistoryExport.Attachment(kind: kind, size: size, mimeType: mime, load: {
+                guard valid() else { throw SGHistoryExport.Failure.unavailable }
                 if let path = resources.completedResourcePath(id: id) { return URL(fileURLWithPath: path) }
                 let fetch = resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: type, reportResultStatus: true)
-                guard try await sgExportValue(fetch) != nil, let path = resources.completedResourcePath(id: id) else { return nil }
+                let source = try await sgExportValue(fetch)
+                guard valid() else { throw SGHistoryExport.Failure.unavailable }
+                guard source != nil, let path = resources.completedResourcePath(id: id) else { return nil }
                 return URL(fileURLWithPath: path)
             })
         }

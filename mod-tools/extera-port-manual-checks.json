@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "chat_history_export_migration",
+      "state": "not_run",
+      "steps": "Export a converted group with overlapping message numbers and photos before and after conversion. Repeat with dates wholly before conversion, a forum topic, an unavailable old group and revoked chat access during a download.",
+      "expected": "Available old messages precede the supergroup messages and have negative IDs. Each photo has its own file, JSON path and HTML link. Topics exclude the former group. A failed history page or changed access prevents saving a partial result."
+    },
+    {
       "id": "chat_history_export_scope",
       "state": "not_run",
       "steps": "In light and dark themes open export from the avatar of a forum topic, General and the full group. Set and clear each date, select a single day with a daylight-saving change and export across a page boundary. Change a date after preparing the file. Reopen export and switch topics during a transfer.",

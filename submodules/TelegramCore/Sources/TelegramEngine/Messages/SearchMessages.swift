@@ -209,17 +209,33 @@ private func mergedState(transaction: Transaction, seedConfiguration: SeedConfig
 public extension TelegramEngine.Messages {
     /// Read one page without storing messages, filling holes or changing read state. A nil page is a
     /// failure. The cursor is derived from the wire IDs, including empty and unsupported messages.
-    func chatExportPage(peerId: EnginePeer.Id, topicId: Int32?, before: Int32, timestamps: Range<Int32>) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
+    func chatExportPage(peerId: EnginePeer.Id, topicId: Int32?, migratedThrough: EngineMessage.Id? = nil, before: Int32, timestamps: Range<Int32>) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
         typealias Page = (messages: [EngineRawMessage], next: Int32?)
         let account = self.account
         guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0, !timestamps.isEmpty else { return .single(nil) }
-        return account.postbox.transaction { transaction -> Api.InputPeer? in
+        let sourceId = migratedThrough?.peerId ?? peerId
+        func inputPeer(_ transaction: Transaction) -> Api.InputPeer? {
             guard let peer = transaction.getPeer(peerId), !peer.isCopyProtectionEnabled else { return nil }
+            let cached = transaction.getPeerCachedData(peerId: peerId)
+            if let user = cached as? CachedUserData, user.flags.contains(.copyProtectionEnabled) || user.flags.contains(.myCopyProtectionEnabled) { return nil }
+            if let channel = cached as? CachedChannelData, channel.isNotAccessible { return nil }
+            if let migratedThrough {
+                guard topicId == nil, let channel = peer as? TelegramChannel, case .group = channel.info,
+                      let data = cached as? CachedChannelData, data.migrationReference?.maxMessageId == migratedThrough,
+                      migratedThrough.namespace == Namespaces.Message.Cloud, migratedThrough.id > 0,
+                      sourceId.namespace == Namespaces.Peer.CloudGroup else { return nil }
+                // The new group can be in the chat list before its old peer has been cached.
+                if let group = transaction.getPeer(sourceId) as? TelegramGroup {
+                    guard !group.isCopyProtectionEnabled, group.migrationReference.map({ $0.peerId == peerId }) ?? true else { return nil }
+                }
+                return .inputPeerChat(.init(chatId: sourceId.id._internalGetInt64Value()))
+            }
             if let topicId {
                 guard topicId > 0, peer is TelegramChannel, peer.isForum, !peer.isMonoForum else { return nil }
             }
             return apiInputPeer(peer)
         }
+        return account.postbox.transaction { inputPeer($0) }
         |> mapToSignal { peer -> Signal<Page?, NoError> in
             guard let peer else { return .single(nil) }
             // Only the first request uses a date. Pages can straddle a second with many messages.
@@ -228,7 +244,8 @@ public extension TelegramEngine.Messages {
             if let topicId {
                 request = account.network.request(Api.functions.messages.getReplies(peer: peer, msgId: topicId, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
             } else {
-                request = account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+                let maxId = migratedThrough.map { $0.id == Int32.max ? 0 : $0.id + 1 } ?? 0
+                request = account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: maxId, minId: 0, hash: 0))
             }
             return request
             |> map(Optional.init)
@@ -242,13 +259,15 @@ public extension TelegramEngine.Messages {
                 case let .channelMessages(page): raw = page.messages
                 case .messagesNotModified: return .single(nil)
                 }
-                guard let oldest = raw.map(\.rawId).min() else { return .single(([], nil)) }
-                guard oldest > 0, before == 0 || oldest < before else { return .single(nil) }
-                let reachedStart = oldest == 1 || raw.allSatisfy { ($0.timestamp ?? Int32.max) < timestamps.lowerBound }
                 return account.postbox.transaction { transaction -> Page? in
+                    guard inputPeer(transaction) != nil else { return nil }
+                    guard let oldest = raw.map(\.rawId).min() else { return ([], nil) }
+                    guard oldest > 0, before == 0 || oldest < before else { return nil }
+                    let reachedStart = oldest == 1 || raw.allSatisfy { ($0.timestamp ?? Int32.max) < timestamps.lowerBound }
                     guard let page = mergedState(transaction: transaction, seedConfiguration: account.postbox.seedConfiguration, accountPeerId: account.peerId, state: nil, result: result) else { return nil }
                     let messages = page.messages.filter { message in
-                        guard message.id.peerId == peerId, before == 0 || message.id.id < before,
+                        guard message.id.peerId == sourceId, before == 0 || message.id.id < before,
+                              message.id.id <= (migratedThrough?.id ?? Int32.max),
                               timestamps.contains(message.timestamp) else { return false }
                         if let topicId { return message.threadId == Int64(topicId) }
                         return true

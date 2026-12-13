@@ -80,46 +80,55 @@ final class SGHistoryExport {
 
     deinit { try? FileManager.default.removeItem(at: self.root) }
 
-    static func build(title: String, options: Options, period: Period = Period(), load: Load, progress: Progress) async throws -> SGHistoryExport {
+    static func build(title: String, options: Options, period: Period = Period(), migratedLoad: Load? = nil, load: Load, progress: Progress) async throws -> SGHistoryExport {
         let timestamps = period.timestamps
         guard options.isValid, !timestamps.isEmpty else { throw Failure.unavailable }
         let result = SGHistoryExport()
         try FileManager.default.createDirectory(at: result.folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
         let formatter = ISO8601DateFormatter()
         let encoder = JSONEncoder()
-        var before: Int32 = 0
         var pageCount = 0
-        while true {
-            try Task.checkCancellation()
-            let page = try await load(before, timestamps)
-            if let next = page.next, next < 1 || (before != 0 && next >= before) { throw Failure.unavailable }
-            var entries: [Entry] = []
-            var previous = before
-            for message in page.messages.sorted(by: { $0.id > $1.id }) {
+
+        // Both peers have independent positive ID spaces. Spool the old group's pages last
+        // so reversing the pages places them before the supergroup, even for equal timestamps.
+        func appendHistory(_ load: Load, migrated: Bool) async throws {
+            var before: Int32 = 0
+            while true {
                 try Task.checkCancellation()
-                guard message.id > 0, previous == 0 || message.id < previous,
-                      message.id >= (page.next ?? 1) else { throw Failure.unavailable }
-                previous = message.id
-                guard timestamps.contains(message.timestamp) else { continue }
-                var file: String?
-                if let attachment = message.attachment, options.includes(attachment.kind) {
-                    file = try await result.copy(attachment, id: message.id, limit: options.exportSizeLimit)
-                    if file == nil { result.skippedFiles += 1 }
+                let page = try await load(before, timestamps)
+                if let next = page.next, next < 1 || (before != 0 && next >= before) { throw Failure.unavailable }
+                var entries: [Entry] = []
+                var previous = before
+                for message in page.messages.sorted(by: { $0.id > $1.id }) {
+                    try Task.checkCancellation()
+                    guard message.id > 0, previous == 0 || message.id < previous,
+                          message.id >= (page.next ?? 1) else { throw Failure.unavailable }
+                    previous = message.id
+                    guard timestamps.contains(message.timestamp) else { continue }
+                    // Shift only exported identifiers, never API cursors or media references.
+                    let id = migrated ? Int32.min + message.id : message.id
+                    var file: String?
+                    if let attachment = message.attachment, options.includes(attachment.kind) {
+                        file = try await result.copy(attachment, id: id, limit: options.exportSizeLimit)
+                        if file == nil { result.skippedFiles += 1 }
+                    }
+                    guard !message.text.isEmpty || file != nil else { continue }
+                    let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
+                    entries.append(Entry(id: id, date: date, from: message.author, text: message.text, file: file))
+                    result.count += 1
+                    if file != nil { result.files += 1 }
+                    if file != nil || result.count % 100 == 0 { await progress(result.count, result.files) }
                 }
-                guard !message.text.isEmpty || file != nil else { continue }
-                let date = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(message.timestamp)))
-                entries.append(Entry(id: message.id, date: date, from: message.author, text: message.text, file: file))
-                result.count += 1
-                if file != nil { result.files += 1 }
-                if file != nil || result.count % 100 == 0 { await progress(result.count, result.files) }
+                if !entries.isEmpty {
+                    try encoder.encode(entries).write(to: result.pageURL(pageCount), options: .completeFileProtection)
+                    pageCount += 1
+                }
+                guard let next = page.next else { break }
+                before = next
             }
-            if !entries.isEmpty {
-                try encoder.encode(entries).write(to: result.pageURL(pageCount), options: .completeFileProtection)
-                pageCount += 1
-            }
-            guard let next = page.next else { break }
-            before = next
         }
+        try await appendHistory(load, migrated: false)
+        if let migratedLoad { try await appendHistory(migratedLoad, migrated: true) }
         try Task.checkCancellation()
         guard result.count > 0 else { throw Failure.empty }
         await progress(result.count, result.files)

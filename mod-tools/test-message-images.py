@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)
     simctl('install', app)
     documents = pathlib.Path(simctl('get_app_container', bundle, 'data')) / 'Documents'
-    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip']
+    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip']
     for name in [*artifacts, 'export-start', 'export-ready']:
         (documents / name).unlink(missing_ok=True)
     try:
@@ -107,6 +107,22 @@ with tempfile.TemporaryDirectory() as work:
             assert archive.read(folder + 'media/2.jpg').startswith(b'\xff\xd8')
             assert not any('page-' in path for path in archive.namelist())
         print('History ZIP verified: ordering, escaping, attachment limits and relative paths')
+        with zipfile.ZipFile(documents / 'migrated-history.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('result.json') for path in archive.namelist() if path.endswith('result.json')]
+            messages = json.loads(archive.read(folder + 'result.json'))['messages']
+            assert [m['text'] for m in messages[:2]] == ['Oldest', 'Old photo']
+            assert messages[1]['date'] == messages[2]['date']
+            ids = [m['id'] for m in messages]
+            assert ids[0] < ids[1] < 0 and ids[2:] == [1, 2, 4, 5, 6]
+            files = [m['file'] for m in messages if 'file' in m]
+            assert files == [f'media/{ids[1]}.jpg', 'media/2.jpg']
+            html = archive.read(folder + 'messages.html').decode()
+            positions = [html.index(f'id="m{identifier}"') for identifier in ids]
+            assert positions == sorted(positions)
+            for name in files:
+                assert f'src="{name}"' in html and archive.read(folder + name).startswith(b'\xff\xd8')
+        print('Migrated group ZIP verified: chronological order and distinct IDs, anchors and attachments')
     finally:
         for name in artifacts:
             if (documents / name).is_file():

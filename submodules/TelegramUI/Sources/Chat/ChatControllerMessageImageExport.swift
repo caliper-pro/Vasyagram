@@ -112,13 +112,18 @@ extension ChatControllerImpl {
     }
 
     /// A plain-text conversion must never reveal protected, ephemeral, hidden or restricted content.
-    func sgAllowsPlainMessageContent(_ message: EngineRawMessage) -> Bool {
-        guard let peerId = self.chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat,
-              message.id.peerId == peerId, message.id.namespace == Namespaces.Message.Cloud,
+    func sgAllowsPlainMessageContent(_ message: EngineRawMessage, migratedThrough: EngineMessage.Id? = nil) -> Bool {
+        guard let chatId = self.chatLocation.peerId, chatId.namespace != Namespaces.Peer.SecretChat,
+              message.id.namespace == Namespaces.Message.Cloud, !self.presentationInterfaceState.isNotAccessible,
               !self.presentationInterfaceState.copyProtectionEnabled, !self.presentationInterfaceState.myCopyProtectionEnabled,
               !message.isCopyProtected(), !message.containsSecretMedia, !message.isSelfExpiring,
               !message.isEphemeral, message.activeEphemeralReplacementMessage == nil, message.adAttribute == nil,
-              !message.flags.isSending, !message.flags.contains(.Failed), let peer = message.peers[peerId] else { return false }
+              !message.flags.isSending, !message.flags.contains(.Failed), let peer = message.peers[message.id.peerId] else { return false }
+        if let migratedThrough {
+            guard self.chatLocation == .peer(id: chatId), self.sgHistoryMigration == migratedThrough,
+                  message.id.peerId == migratedThrough.peerId, message.id.id <= migratedThrough.id,
+                  let group = peer as? TelegramGroup, group.migrationReference.map({ $0.peerId == chatId }) ?? true else { return false }
+        } else if message.id.peerId != chatId { return false }
         let settings = self.context.currentContentSettings.with { $0 }
         guard peer.restrictionText(platform: "ios", contentSettings: settings) == nil,
               !message.isRestricted(platform: "ios", contentSettings: settings),

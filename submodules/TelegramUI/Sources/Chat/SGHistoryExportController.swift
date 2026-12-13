@@ -9,17 +9,19 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
     private let russian: Bool
     private let valid: () -> Bool
     private let load: SGHistoryExport.Load
+    private let migratedLoad: SGHistoryExport.Load?
     private var options = Options.current
     private var period = SGHistoryExport.Period()
     private var task: Task<Void, Never>?
     private var document: SGHistoryExport?
     private var status: String?
 
-    init(chat: String, russian: Bool, valid: @escaping () -> Bool, load: @escaping SGHistoryExport.Load) {
+    init(chat: String, russian: Bool, valid: @escaping () -> Bool, migratedLoad: SGHistoryExport.Load? = nil, load: @escaping SGHistoryExport.Load) {
         self.chat = chat
         self.russian = russian
         self.valid = valid
         self.load = load
+        self.migratedLoad = migratedLoad
         super.init(style: .insetGrouped)
     }
 
@@ -80,9 +82,9 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             return
         }
         self.status = self.text("Загрузка истории…", "Loading history…")
-        self.task = Task { @MainActor [weak self, options, period, chat, load] in
+        self.task = Task { @MainActor [weak self, options, period, chat, load, migratedLoad] in
             do {
-                let document = try await SGHistoryExport.build(title: chat, options: options, period: period, load: load, progress: { [weak self] count, files in
+                let document = try await SGHistoryExport.build(title: chat, options: options, period: period, migratedLoad: migratedLoad, load: load, progress: { [weak self] count, files in
                     guard let self, !Task.isCancelled else { return }
                     self.status = self.text("Сообщений \(count) · Файлов \(files)", "Messages \(count) · Files \(files)")
                     self.tableView.cellForRow(at: IndexPath(row: 0, section: 0))?.textLabel?.text = self.status
