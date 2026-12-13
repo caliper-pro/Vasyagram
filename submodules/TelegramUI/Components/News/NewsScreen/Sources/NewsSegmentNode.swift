@@ -13,6 +13,10 @@ import NewsFeedSupport
 /// (`PeerInfoPaneContainerNode`), on a `GlassBackgroundView` inside a `GlassBackgroundContainerView`, in its `.fill`
 /// layout so each tab gets half. The header sizes and places it as the mockup's island (Feed2 FeedScreen.swift:216-249).
 final class NewsSegmentNode: ASDisplayNode {
+    var localOnly = false
+    var categoryTitle: String? {
+        didSet { self.fittingWidthCache = nil }
+    }
     private let backgroundContainer = GlassBackgroundContainerView(spacing: NewsRefreshMetrics.pullSpacing)
     private let backgroundView = GlassBackgroundView()
     /// The pull-to-refresh drop: in the same glass container as the island, so they merge on iOS 26.
@@ -33,7 +37,8 @@ final class NewsSegmentNode: ASDisplayNode {
     }
 
     private func tabsComponent(context: AccountContext, theme: PresentationTheme, strings: PresentationStrings, selectedIndex: Int, layout: HorizontalTabsComponent.Layout, liftWhileSwitching: Bool, action: @escaping (Int) -> Void) -> HorizontalTabsComponent {
-        let titles = [strings.News_Segment_ForYou, strings.News_Segment_Added]
+        let titles = self.localOnly ? [self.categoryTitle ?? strings.News_Title] : [strings.News_Segment_ForYou, strings.News_Segment_Added]
+        let localOnly = self.localOnly
         return HorizontalTabsComponent(
             context: context,
             theme: theme,
@@ -43,11 +48,11 @@ final class NewsSegmentNode: ASDisplayNode {
                     content: .title(HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false)),
                     badge: nil,
                     action: {
-                        action(index)
+                        action(localOnly ? 1 : index)
                     }
                 )
             },
-            selectedTab: AnyHashable(selectedIndex),
+            selectedTab: AnyHashable(localOnly ? 0 : selectedIndex),
             isEditing: false,
             layout: layout,
             liftWhileSwitching: liftWhileSwitching

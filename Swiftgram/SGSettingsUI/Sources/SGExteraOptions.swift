@@ -81,6 +81,9 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "showFeedTab", section: "feed", ru: "Лента каналов", en: "Channel feed tab", read: { SGLocalFeedSettings.showTab }, write: { SGLocalFeedSettings.showTab = $0 }),
+        .init(key: "showFeedUnreadCounter", section: "feed", ru: "Счётчик непрочитанных постов", en: "Unread post count", read: { SGLocalFeedSettings.showUnreadCounter }, write: { SGLocalFeedSettings.showUnreadCounter = $0 }),
+        .init(key: "widePostsInFeed", section: "feed", ru: "Широкие посты", en: "Wide posts", read: { SGLocalFeedSettings.widePosts }, write: { SGLocalFeedSettings.widePosts = $0 }),
         .init(key: "inlineResults", section: "inline", ru: "Подсказки при вводе", en: "Inline results", read: { SGExteraSettings.inlineResults }, write: { SGExteraSettings.inlineResults = $0 }),
         .init(key: "inlineMathResult", section: "inline", ru: "Калькулятор", en: "Calculator", read: { SGExteraSettings.inlineMathResult }, write: { SGExteraSettings.inlineMathResult = $0 }),
         .init(key: "inlineCurrencyRates", section: "inline", ru: "Конвертация валют", en: "Currency conversion", read: { SGExteraSettings.inlineCurrencyRates }, write: { SGExteraSettings.inlineCurrencyRates = $0 }),

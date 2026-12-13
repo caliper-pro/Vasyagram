@@ -54,10 +54,8 @@ final class NewsAddedFeedBinding {
     /// `windowReplaced` is true when the window was replaced wholesale and the list must be repositioned.
     var updated: ((_ windowReplaced: Bool) -> Void)?
 
-    init(context: AccountContext) {
-        // Without the server's feed (not a dev account) the page is built on the device from the subscribed channels.
-        let serverAvailable = isNewsFeedServerAvailable(appConfiguration: context.currentAppConfiguration.with { $0 })
-        self.feed = context.engine.feed.addedFeedContext(filterId: 0, source: serverAvailable ? .server : .localChannels)
+    init(context: AccountContext, feed: AddedFeedContext) {
+        self.feed = feed
         let engine = context.engine
         let state = self.feed.state
         let ids = state

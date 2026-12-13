@@ -16,7 +16,7 @@ private let newsSearchLimit: Int32 = 50
 /// Typing pauses this long before the query goes to the server.
 private let newsSearchDelay: Double = 0.3
 
-/// News search: the server's For you search (`feed.getForYou` with a query), one page per query, as feed rows.
+/// Search local subscriptions in the active feed window, or use For you when available.
 final class NewsSearchContentNode: SearchDisplayControllerContentNode {
     private enum Results {
         case posts(entries: [EngineFeedEntry], messages: [EngineMessage.Id: EngineMessage])
@@ -24,6 +24,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
     }
 
     private let context: AccountContext
+    private let localFeed: AddedFeedContext?
     private var presentationData: PresentationData
     private let itemEnvironment: (NewsFeedListView) -> NewsFeedItemEnvironment?
     private let listView = NewsFeedListView()
@@ -39,8 +40,9 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
         return self.isSearchingPromise.get()
     }
 
-    init(context: AccountContext, presentationData: PresentationData, itemEnvironment: @escaping (NewsFeedListView) -> NewsFeedItemEnvironment?) {
+    init(context: AccountContext, presentationData: PresentationData, localFeed: AddedFeedContext?, itemEnvironment: @escaping (NewsFeedListView) -> NewsFeedItemEnvironment?) {
         self.context = context
+        self.localFeed = localFeed
         self.presentationData = presentationData
         self.itemEnvironment = itemEnvironment
 
@@ -83,10 +85,19 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
         }
         self.isSearchingPromise.set(true)
         let engine = self.context.engine
-        // The delay comes before the request, so a query replaced while typing is never sent.
+        let entriesSignal: Signal<[EngineFeedEntry]?, NoError>
+        let isLocal = self.localFeed != nil
+        if let localFeed = self.localFeed {
+            entriesSignal = localFeed.state
+            |> filter { !$0.isLoadingInitial }
+            |> map { state -> [EngineFeedEntry]? in state.entries }
+            |> distinctUntilChanged
+        } else {
+            entriesSignal = engine.feed.searchForYouPosts(query: query, limit: newsSearchLimit)
+        }
         let signal: Signal<Results, NoError> = (Signal<[EngineFeedEntry]?, NoError>.complete()
         |> delay(newsSearchDelay, queue: .mainQueue())
-        |> then(engine.feed.searchForYouPosts(query: query, limit: newsSearchLimit)))
+        |> then(entriesSignal))
         |> mapToSignal { entries -> Signal<Results, NoError> in
             guard let entries else {
                 return .single(.failed)
@@ -96,7 +107,22 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
             }
             // Kept live, so a post edited or deleted meanwhile updates its row.
             return newsFeedMessages(engine: engine, ids: .single(entries.flatMap(\.messageIds)))
+            |> deliverOn(Queue.concurrentDefaultQueue())
             |> map { loaded -> Results in
+                if isLocal {
+                    // Match any caption in an album and keep the entire album in the results.
+                    let matches = entries.filter { entry in
+                        entry.messageIds.contains { id in
+                            guard let message = loaded.messages[id] else { return false }
+                            if message.text.localizedStandardContains(query) { return true }
+                            if case let .channel(channel)? = message.enginePeers[entry.peerId] {
+                                return channel.title.localizedStandardContains(query)
+                            }
+                            return false
+                        }
+                    }
+                    return .posts(entries: matches, messages: loaded.messages)
+                }
                 return .posts(entries: entries, messages: loaded.messages)
             }
         }
@@ -136,7 +162,7 @@ final class NewsSearchContentNode: SearchDisplayControllerContentNode {
         guard let (layout, navigationBarHeight) = self.validLayout else {
             return
         }
-        let insets = UIEdgeInsets(top: navigationBarHeight, left: layout.safeInsets.left, bottom: layout.insets(options: [.input]).bottom, right: layout.safeInsets.right)
+        let insets = newsPostInsets(layout: layout, top: navigationBarHeight, bottom: layout.insets(options: [.input]).bottom, local: self.localFeed != nil)
         let theme = self.presentationData.theme
         let strings = self.presentationData.strings
 

@@ -26,9 +26,17 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private let mode: Mode
     private let ru: Bool
     private var importSettings = false
-    private let sections = ["appearance", "chats", "profile", "media", "menu", "stories", "inline", "plugins"]
-    private let titlesRU = ["Оформление", "Чаты", "Профили", "Медиа", "Меню сообщений", "Истории", "Вычисления при вводе", "Настройки плагинов"]
-    private let titlesEN = ["Appearance", "Chats", "Profiles", "Media", "Message menu", "Stories", "Inline calculations", "Plugin settings"]
+    private let sections: [(key: String, ru: String, en: String, icon: String)] = [
+        ("appearance", "Оформление", "Appearance", "paintpalette"),
+        ("chats", "Чаты", "Chats", "bubble.left.and.bubble.right"),
+        ("profile", "Профили", "Profiles", "person.crop.circle"),
+        ("media", "Медиа", "Media", "photo.on.rectangle"),
+        ("menu", "Меню сообщений", "Message menu", "list.bullet"),
+        ("stories", "Истории", "Stories", "circle.dashed"),
+        ("inline", "Вычисления при вводе", "Inline calculations", "function"),
+        ("feed", "Лента каналов", "Channel feed", "newspaper"),
+        ("plugins", "Настройки плагинов", "Plugin settings", "puzzlepiece.extension")
+    ]
     init(mode: Mode, russian: Bool) { self.mode = mode; self.ru = russian; super.init(style: .insetGrouped) }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
     private func text(_ russian: String, _ english: String) -> String { ru ? russian : english }
@@ -52,7 +60,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             title = text("Функции Vasyagram", "Vasyagram Features")
             navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
         case let .options(section):
-            title = (ru ? titlesRU : titlesEN)[sections.firstIndex(of: section) ?? 0]
+            if let item = sections.first(where: { $0.key == section }) { title = text(item.ru, item.en) }
         case .plugins:
             title = text("Плагины iOS", "iOS plugins")
             navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(importPlugin))
@@ -75,6 +83,8 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch mode {
+        case .options("feed"):
+            return text("На вкладке новостей откройте «…» → «Каналы и категории». Лента показывает посты до 40 активных каналов. Счётчик учитывает загруженные посты. Категории и исключения хранятся на этом устройстве отдельно для каждого аккаунта.", "Open News → … → Channels and categories. The feed follows up to 40 active channels. The counter covers loaded posts. Categories and exclusions stay on this device, separately for each account.")
         case .root:
             if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для применения заново откройте чат или камеру. Ультраширокий объектив используется при наличии совместимого режима съёмки.", "Options use native iOS client features. Reopen the chat or camera to apply changes. Ultra-wide capture requires a compatible lens and capture mode.") }
             if section == 1 { return text("SDK iOS: правила текста и JavaScript-инструменты. Python/JNI-плагины Android требуют переноса. Сценарий получает только введённый текст и не имеет доступа к аккаунту, сети и файлам.", "iOS SDK: text rules and JavaScript tools. Android Python/JNI plugins require a port. Scripts receive only the supplied text, without account, network or file access.") }
@@ -93,8 +103,9 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         case .root:
             switch indexPath.section {
             case 0:
-                cell.textLabel?.text = (ru ? titlesRU : titlesEN)[indexPath.row]
-                cell.imageView?.image = UIImage(systemName: ["paintpalette", "bubble.left.and.bubble.right", "person.crop.circle", "photo.on.rectangle", "list.bullet", "circle.dashed", "function", "puzzlepiece.extension"][indexPath.row])
+                let item = sections[indexPath.row]
+                cell.textLabel?.text = text(item.ru, item.en)
+                cell.imageView?.image = UIImage(systemName: item.icon)
             case 1:
                 cell.textLabel?.text = indexPath.row == 0 ? text("Плагины iOS", "iOS plugins") : text("Инструменты текста", "Text tools")
                 cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "puzzlepiece.extension" : "textformat")
@@ -167,7 +178,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         switch mode {
         case .root:
             switch indexPath.section {
-            case 0: navigationController?.pushViewController(SGExteraHubController(mode: .options(sections[indexPath.row]), russian: ru), animated: true)
+            case 0: navigationController?.pushViewController(SGExteraHubController(mode: .options(sections[indexPath.row].key), russian: ru), animated: true)
             case 1: navigationController?.pushViewController(SGExteraHubController(mode: indexPath.row == 0 ? .plugins : .tools, russian: ru), animated: true)
             case 2:
                 if indexPath.row == 0 { presets() }

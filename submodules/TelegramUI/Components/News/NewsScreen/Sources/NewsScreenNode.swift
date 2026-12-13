@@ -19,6 +19,14 @@ import CoreList
 import CoreListComponentHost
 import NewsFeedSupport
 import NewsFeedComponents
+import SGSimpleSettings
+
+/// Keep search, post rows and their loading skeletons in the same column.
+func newsPostInsets(layout: ContainerViewLayout, top: CGFloat, bottom: CGFloat, local: Bool) -> UIEdgeInsets {
+    let available = layout.size.width - layout.safeInsets.left - layout.safeInsets.right
+    let margin: CGFloat = local && !SGLocalFeedSettings.widePosts ? max(0, min(16, (available - 320) / 2), floor((available - 600) / 2)) : 0
+    return UIEdgeInsets(top: top, left: layout.safeInsets.left + margin, bottom: bottom, right: layout.safeInsets.right + margin)
+}
 
 /// What a post row's context menu offers: For you's votes, and opening or forwarding the post.
 struct NewsPostMenu {
@@ -54,8 +62,8 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private let pill = ComponentView<Empty>()
     private let edgeEffectView = EdgeEffectView()
 
-    private let forYou: NewsForYouFeedBinding
-    private let added: NewsAddedFeedBinding
+    private let forYou: NewsForYouFeedBinding?
+    private var added: NewsAddedFeedBinding
     private var addedRows = NewsAddedFeedBinding.Rows(items: [], positions: [:], firstUnreadItemIndex: nil)
     /// The pull-to-refresh drop (spec): its model, ticked while anything moves.
     private let refreshController = NewsRefreshController()
@@ -138,18 +146,22 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         }
     }
 
-    init(context: AccountContext, controller: NewsScreen) {
+    init(context: AccountContext, controller: NewsScreen, addedFeed: AddedFeedContext) {
         self.context = context
         self.controller = controller
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        self.forYou = NewsForYouFeedBinding(context: context)
-        self.added = NewsAddedFeedBinding(context: context)
+        self.forYou = controller.localOnly ? nil : NewsForYouFeedBinding(context: context)
+        self.added = NewsAddedFeedBinding(context: context, feed: addedFeed)
         // For you is the server's; without it the tab opens on Added, which is built on the device.
-        if !isNewsFeedServerAvailable(appConfiguration: context.currentAppConfiguration.with { $0 }) {
+        if controller.localOnly {
             self.selectedSegment = 1
         }
 
         super.init()
+        if controller.localOnly {
+            self.headerView.segmentNode.localOnly = true
+            self.headerView.segmentNode.categoryTitle = SGLocalFeedSettings.load(accountId: context.account.id.int64).selectedCategory?.title
+        }
 
         self.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
 
@@ -177,7 +189,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
 
         self.forYouList.onEdgeReached = { [weak self] edge in
             if edge == .bottom {
-                self?.forYou.feed.loadMore()
+                self?.forYou?.feed.loadMore()
             }
         }
         self.bindScrolling(of: self.forYouList)
@@ -191,7 +203,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         }
         self.refreshController.onBegin = { [weak self] page in
             if page == 0 {
-                self?.forYou.beginPullRefresh()
+                self?.forYou?.beginPullRefresh()
             } else {
                 self?.added.beginPullRefresh()
             }
@@ -208,31 +220,20 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.refreshController.onInsertRows = { [weak self] page, slides in
             self?.revealPullRefresh(page: page, slides: slides)
         }
-        self.forYou.onPullRefreshEnded = { [weak self] outcome in
+        self.forYou?.onPullRefreshEnded = { [weak self] outcome in
             self?.refreshController.fetchEnded(outcome)
         }
-        self.added.onPullRefreshEnded = { [weak self] outcome in
-            self?.refreshController.fetchEnded(outcome)
-        }
+        self.bindAddedFeed()
 
-        self.forYou.updated = { [weak self] in
+        self.forYou?.updated = { [weak self] in
             self?.updateForYouList(transition: .immediate)
-        }
-        self.added.updated = { [weak self] windowReplaced in
-            guard let self else {
-                return
-            }
-            if windowReplaced {
-                self.pendingAddedReposition = true
-            }
-            self.updateAddedList(transition: .immediate)
         }
         // Rows going in or out ride `NewsSpring.rows` and play their own appears, so the list adds no fade of its own.
         self.forYouFeedback.updated = { [weak self] rowsChanged in
             self?.updateForYouList(transition: rowsChanged ? NewsFeedListView.feedbackRowsTransition : .immediate, animatesInsertions: !rowsChanged)
         }
         self.forYouFeedback.currentPosts = { [weak self] in
-            return self?.forYou.feedbackPosts ?? []
+            return self?.forYou?.feedbackPosts ?? []
         }
         self.forYouFeedback.visiblePosts = { [weak self] in
             return self?.forYouList.visibleItemIdentities ?? []
@@ -279,6 +280,36 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.foregroundDisposable?.dispose()
         self.settingsDisposable?.dispose()
         self.accountPeerDisposable?.dispose()
+    }
+
+    private func bindAddedFeed() {
+        self.added.onPullRefreshEnded = { [weak self] outcome in
+            self?.refreshController.fetchEnded(outcome)
+        }
+        self.added.updated = { [weak self] windowReplaced in
+            guard let self else { return }
+            if windowReplaced { self.pendingAddedReposition = true }
+            self.updateAddedList(transition: .immediate)
+        }
+    }
+
+    func replaceLocalFeed(_ feed: AddedFeedContext) {
+        self.refreshController.detach()
+        self.closeSwipedRows(animated: false)
+        self.added = NewsAddedFeedBinding(context: self.context, feed: feed)
+        self.bindAddedFeed()
+        self.pendingAddedReposition = true
+        self.addedUserScrolledSinceReposition = false
+        self.appliedAddedJump = nil
+        self.previousAddedCount = 0
+        self.headerView.segmentNode.categoryTitle = SGLocalFeedSettings.load(accountId: self.context.account.id.int64).selectedCategory?.title
+        self.refreshLocalLayout()
+    }
+
+    func refreshLocalLayout() {
+        if let (layout, navigationBarHeight) = self.validLayout {
+            self.containerLayoutUpdated(layout, navigationBarHeight: navigationBarHeight, transition: .immediate)
+        }
     }
 
     // MARK: Display mode (the "…" menu's Compact / Expanded)
@@ -487,7 +518,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
 
         // Swiping between the lists, set up as Peer Info's panes (PeerInfoPaneContainerNode).
         let panRecognizer = InteractiveTransitionGestureRecognizer(target: self, action: #selector(self.pagerPanGesture(_:)), allowedDirections: { [weak self] point in
-            guard let self, !self.isSearchActive, self.tappedSegment == nil else {
+            guard let self, self.forYou != nil, !self.isSearchActive, self.tappedSegment == nil else {
                 return []
             }
             // An expanded post's gallery scrolls sideways itself: a swipe on it is the gallery's.
@@ -687,6 +718,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.isScreenVisible = true
         self.refreshController.isScreenVisible = true
         self.added.feed.revalidate()
+        self.trackAddedReading()
     }
 
     func didDisappear() {
@@ -720,7 +752,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     func reloadFeed() {
         self.activeList.scroll(toIndex: 0, pointOffset: 0.0, transition: .immediate)
         if self.selectedSegment == 0 {
-            self.forYou.reloadFeed()
+            self.forYou?.reloadFeed()
         } else {
             // The reload is the user's own request: its window opens at the read mark however the list was
             // scrolled before.
@@ -730,6 +762,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
 
     private func selectSegment(_ index: Int) {
+        guard index == 1 || self.forYou != nil else { return }
         let displayed = self.tappedSegment ?? self.selectedSegment
         guard index != displayed else {
             if self.tappedSegment == nil {
@@ -1041,11 +1074,11 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
 
     private func updateForYouList(transition: CoreListTransition, anchorMode: CoreListAnchorMode = .automatic, animatesInsertions: Bool = true) {
-        guard let (layout, _) = self.validLayout else {
+        guard let forYou = self.forYou, let (layout, _) = self.validLayout else {
             return
         }
         let environment = self.itemEnvironment(list: self.forYouList)
-        let forYouRows = self.forYou.items(environment: environment)
+        let forYouRows = forYou.items(environment: environment)
         self.forYouList.setShowsSkeleton(forYouRows.isLoading, theme: environment.presentationData.theme, rowLayout: environment.skeletonRowLayout)
         self.forYouHasPosts = forYouRows.hasPosts
         self.forYouList.update(size: layout.size, insets: self.listInsets, items: forYouRows.items, scrollTo: nil, anchorMode: anchorMode, animatesInsertions: animatesInsertions, transition: transition)
@@ -1167,7 +1200,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
                 return
             }
             if self.forYouList.coreList.reachedLoadedEdges.contains(.bottom) {
-                self.forYou.feed.loadMore()
+                self.forYou?.feed.loadMore()
             }
         }
     }
@@ -1357,7 +1390,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         // active bar.
         insets.top += geometry.listTopInset
         // The first row starts at the search field's bottom edge; rows carry their own top padding.
-        self.listInsets = UIEdgeInsets(top: insets.top, left: layout.safeInsets.left, bottom: insets.bottom, right: layout.safeInsets.right)
+        self.listInsets = newsPostInsets(layout: layout, top: insets.top, bottom: insets.bottom, local: self.forYou == nil)
 
         var searchInsets = layout.insets(options: [.input])
         let searchNavigationHeight = self.isSearchActive ? self.headerView.activeSearchNavigationHeight : geometry.listTopInset
@@ -1417,7 +1450,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         let list = page == 0 ? self.forYouList : self.addedList
         let anchorMode: CoreListAnchorMode = slides || list.isAtTopEdge ? .automatic : .preserveVisibleContent
         if page == 0 {
-            self.forYou.revealPullRefresh(now: now)
+            self.forYou?.revealPullRefresh(now: now)
             self.updateForYouList(transition: transition, anchorMode: anchorMode, animatesInsertions: false)
         } else {
             self.added.revealPullRefresh(now: now)
@@ -1435,7 +1468,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.closeSwipedRows(animated: false)
         self.isSearchActive = true
 
-        let contentNode = NewsSearchContentNode(context: self.context, presentationData: self.presentationData, itemEnvironment: { [weak self] list in
+        let contentNode = NewsSearchContentNode(context: self.context, presentationData: self.presentationData, localFeed: self.forYou == nil ? self.added.feed : nil, itemEnvironment: { [weak self] list in
             return self?.itemEnvironment(list: list)
         })
         self.searchContentNode = contentNode

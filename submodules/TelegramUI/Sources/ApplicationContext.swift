@@ -1,5 +1,6 @@
 // MARK: Swiftgram
 import SGStrings
+import SGSimpleSettings
 //
 
 import Foundation
@@ -160,6 +161,7 @@ final class AuthorizedApplicationContext {
     private var showCallsTabDisposable: Disposable?
     private var showNewsTab: Bool
     private var showNewsTabDisposable: Disposable?
+    private var feedVisibilityObserver: NSObjectProtocol?
     private var enablePostboxTransactionsDiposable: Disposable?
     
     init(sharedApplicationContext: SharedApplicationContext, mainWindow: Window1, context: AccountContextImpl, accountManager: AccountManager<TelegramAccountManagerTypes>, showContactsTab: Bool, /* MARK: Swiftgram */ showCallsTab: Bool, reinitializedNotificationSettings: @escaping () -> Void) {
@@ -175,7 +177,7 @@ final class AuthorizedApplicationContext {
         self.showContactsTab = showContactsTab // MARK: Swiftgram
 
         self.showCallsTab = showCallsTab
-        self.showNewsTab = isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 })
+        self.showNewsTab = SGLocalFeedSettings.showTab || isNewsFeedEnabled(appConfiguration: context.currentAppConfiguration.with { $0 })
         
         self.notificationController = NotificationContainerController(context: context)
         
@@ -843,17 +845,17 @@ final class AuthorizedApplicationContext {
         })
         //
 
-        self.showNewsTabDisposable = (context.appConfiguration
-        |> map { appConfiguration -> Bool in
-            return isNewsFeedEnabled(appConfiguration: appConfiguration)
-        }
-        |> distinctUntilChanged
-        |> deliverOnMainQueue).start(next: { [weak self] value in
+        let updateFeedVisibility: (AppConfiguration) -> Void = { [weak self] configuration in
+            let value = SGLocalFeedSettings.showTab || isNewsFeedEnabled(appConfiguration: configuration)
             guard let self, self.showNewsTab != value else {
                 return
             }
             self.showNewsTab = value
             self.rootController.updateRootControllers(showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, /* MARK: Swiftgram */ showNewsTab: value)
+        }
+        self.showNewsTabDisposable = (context.appConfiguration |> deliverOnMainQueue).start(next: updateFeedVisibility)
+        self.feedVisibilityObserver = NotificationCenter.default.addObserver(forName: SGLocalFeedSettings.visibilityChanged, object: nil, queue: .main, using: { [weak context] _ in
+            if let context { updateFeedVisibility(context.currentAppConfiguration.with { $0 }) }
         })
         
         self.rootController.setForceInCallStatusBar((self.context.sharedContext as! SharedAccountContextImpl).currentCallStatusBarNode)
@@ -868,6 +870,7 @@ final class AuthorizedApplicationContext {
     deinit {
         self.context.account.postbox.clearCaches()
         self.showNewsTabDisposable?.dispose()
+        if let feedVisibilityObserver { NotificationCenter.default.removeObserver(feedVisibilityObserver) }
         self.context.account.shouldKeepOnlinePresence.set(.single(false))
         self.context.account.shouldBeServiceTaskMaster.set(.single(.never))
         self.loggedOutDisposable.dispose()

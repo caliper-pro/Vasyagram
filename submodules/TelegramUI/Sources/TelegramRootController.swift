@@ -218,8 +218,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             chatListController.tabBarItem.accessibilityValue = sharedContext.switchingData.chatListBadgeAccessibilityValue
         }
         let callListController = CallListController(context: self.context, mode: .tab)
-        // Created even when hidden, like the calls tab: `updateRootControllers` shows and hides it.
-        let newsController = NewsScreen(context: self.context)
+        // Dropping a hidden tab also releases its local history subscriptions.
+        let newsController = showNewsTab ? NewsScreen(context: self.context) : nil
         
         var controllers: [ViewController] = []
         
@@ -237,7 +237,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         if showCallsTab {
             controllers.append(callListController)
         }
-        if showNewsTab {
+        if let newsController {
             controllers.append(newsController)
         }
         controllers.append(chatListController)
@@ -285,7 +285,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         if showCallsTab {
             controllers.append(self.callListController!)
         }
-        if showNewsTab, let newsController = self.newsController {
+        if !showNewsTab {
+            self.newsController = nil
+        } else if self.newsController == nil {
+            self.newsController = NewsScreen(context: self.context)
+        }
+        if let newsController = self.newsController {
             controllers.append(newsController)
         }
         controllers.append(self.chatListController!)

@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import SwiftSignalKit
+import SGSimpleSettings
 
 /// How many channels the local feed follows (the most recently active ones), and how many of each one's latest
 /// posts it shows: the first window, each Load older step, and the most it ever asks for.
@@ -14,8 +15,35 @@ private let localFeedMaxPostsPerChannel = 60
 private let localFeedWindowPage = 100
 /// Channel histories arrive one hole at a time: updates within this interval are merged into one window.
 private let localFeedCoalesceInterval: Double = 0.4
-/// The local feed's own read mark, apart from the server feed's filters (which are never negative).
-let localChannelsFeedFilterId: Int32 = -1
+
+/// The picker and the feed use the same candidate lists. Filter before imposing the 40-channel budget.
+private func localChannelCandidates(account: Account, queue: Queue, includeArchived: Bool) -> Signal<[(TelegramChannel, Bool)], NoError> {
+    let groupIds: [PeerGroupId] = includeArchived ? [.root, Namespaces.PeerGroup.archive] : [.root]
+    let lists = groupIds.map { groupId -> Signal<[(ChatListIndex, TelegramChannel, Bool)], NoError> in
+        return account.postbox.tailChatListView(groupId: groupId, filterPredicate: nil, count: 500, summaryComponents: ChatListEntrySummaryComponents(), extractCachedData: nil, accountPeerId: account.peerId)
+        |> map { view, _ in
+            var result: [(ChatListIndex, TelegramChannel, Bool)] = []
+            for entry in view.entries {
+                if case let .MessageEntry(data) = entry, let channel = data.renderedPeer.peer as? TelegramChannel, case .broadcast = channel.info, channel.participationStatus == .member {
+                    result.append((data.index, channel, groupId != .root))
+                }
+            }
+            return result
+        }
+    }
+    return combineLatest(queue: queue, lists)
+    |> map { groups in
+        var seen = Set<PeerId>()
+        return groups.flatMap { $0 }.sorted { $0.0 > $1.0 }.filter { seen.insert($0.1.id).inserted }.map { ($0.1, $0.2) }
+    }
+}
+
+public func localFeedChannelChoices(account: Account) -> Signal<[(id: Int64, title: String, archived: Bool)], NoError> {
+    return localChannelCandidates(account: account, queue: Queue(), includeArchived: true)
+    |> map { channels in
+        channels.map { (id: $0.0.id.toInt64(), title: $0.0.title, archived: $0.1) }
+    }
+}
 
 /// One followed channel's latest posts.
 private final class LocalFeedChannel {
@@ -37,6 +65,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     /// The chat lists' flattening and the posts' merge run here, off `queue` (the main queue).
     private let workQueue = Queue()
     private let account: Account
+    private let filter: SGLocalFeedSettings
 
     private var state: AddedFeedContext.State
     private let statePromise = Promise<AddedFeedContext.State>()
@@ -64,11 +93,12 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     init(queue: Queue, account: Account) {
         self.queue = queue
         self.account = account
+        self.filter = SGLocalFeedSettings.load(accountId: account.id.int64)
         self.state = AddedFeedContext.State(entries: [], hasNewer: false, hasOlder: true, readMaxPosition: nil, newestKnownPosition: nil, isLoadingInitial: true, isLoadingNewer: false, isLoadingOlder: false, hasError: false, windowGeneration: 0, windowAnchor: .readMark, windowReadMarkPosition: nil)
         self.pushState()
 
         // The read mark first: the first window opens at it.
-        let readStateKey = PostboxViewKey.cachedItem(feedReadStateEntryId(filterId: localChannelsFeedFilterId))
+        let readStateKey = PostboxViewKey.cachedItem(feedReadStateEntryId(filterId: self.filter.readFilterId))
         self.readStateDisposable.set((account.postbox.combinedView(keys: [readStateKey])
         |> deliverOn(queue)).start(next: { [weak self] views in
             guard let self else {
@@ -95,6 +125,13 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         self.readWriteDisposable.dispose()
         self.readTimer?.invalidate()
         self.coalesceTimer?.invalidate()
+        // A category switch can tear down the source inside the read coalescing interval.
+        if let position = self.pendingReadPosition {
+            let filterId = self.filter.readFilterId
+            let _ = self.account.postbox.transaction { transaction -> Void in
+                applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: position)
+            }.start()
+        }
     }
 
     private func pushState() {
@@ -103,24 +140,10 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
 
     /// The subscribed broadcast channels, most recently active first, from the main and archived chat lists.
     private func subscribeChannels() {
-        let account = self.account
-        let summaryComponents = ChatListEntrySummaryComponents()
-        let groupIds: [PeerGroupId] = [.root, Namespaces.PeerGroup.archive]
-        let channels = combineLatest(queue: self.workQueue, groupIds.map { groupId -> Signal<[(ChatListIndex, PeerId)], NoError> in
-            return account.postbox.tailChatListView(groupId: groupId, filterPredicate: nil, count: 500, summaryComponents: summaryComponents, extractCachedData: nil, accountPeerId: account.peerId)
-            |> map { view, _ -> [(ChatListIndex, PeerId)] in
-                var result: [(ChatListIndex, PeerId)] = []
-                for entry in view.entries {
-                    if case let .MessageEntry(data) = entry, let channel = data.renderedPeer.peer as? TelegramChannel, case .broadcast = channel.info {
-                        result.append((data.index, channel.id))
-                    }
-                }
-                return result
-            }
-        })
-        |> map { lists -> [PeerId] in
-            let sorted = lists.flatMap { $0 }.sorted(by: { $0.0 > $1.0 })
-            return Array(sorted.prefix(localFeedChannelLimit).map(\.1))
+        let filter = self.filter
+        let channels = localChannelCandidates(account: self.account, queue: self.workQueue, includeArchived: filter.includeArchived)
+        |> map { candidates -> [PeerId] in
+            candidates.lazy.map { $0.0.id }.filter { filter.includes($0.toInt64()) }.prefix(localFeedChannelLimit).map { $0 }
         }
         |> distinctUntilChanged
         self.channelsDisposable.set((channels
@@ -347,8 +370,9 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             return
         }
         self.pendingReadPosition = nil
+        let filterId = self.filter.readFilterId
         self.readWriteDisposable.set(self.account.postbox.transaction({ transaction -> Void in
-            applyFeedReadState(transaction: transaction, filterId: localChannelsFeedFilterId, maxPosition: position)
+            applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: position)
         }).start())
     }
 }

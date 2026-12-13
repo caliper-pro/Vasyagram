@@ -176,6 +176,14 @@ paths += [
     "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoPaneContainerNode.swift",
     "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
 ]
+paths += [
+    "Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift",
+    "mod-tools/tests/SGLocalFeedSettingsTests.swift",
+    "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift",
+    "submodules/TelegramUI/Sources/ApplicationContext.swift",
+    "submodules/TelegramUI/Sources/TelegramRootController.swift",
+]
+paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)
@@ -184,6 +192,7 @@ subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "mod-t
 
 settings = root / "Swiftgram/SGSimpleSettings/Sources"
 tests = {
+    "SGLocalFeedSettings": [settings / "SGLocalFeedSettings.swift"],
     "SGInlineResults": [settings / "SGInlineResults.swift", settings / "SGPollResultsPreview.swift"],
     "SGAppStorage": [settings / "SGAppStorage.swift"],
     "SGPushEnvironment": [settings / "SGPushEnvironment.swift"],

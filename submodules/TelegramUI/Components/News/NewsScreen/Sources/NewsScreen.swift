@@ -10,6 +10,8 @@ import TelegramUIPreferences
 import ContextUI
 import SearchUI
 import ChatListHeaderComponent
+import NewsFeedSupport
+import SGSimpleSettings
 
 private final class NewsContextReferenceContentSource: ContextReferenceContentSource {
     private let controller: ViewController
@@ -30,6 +32,11 @@ public final class NewsScreen: ViewController {
     private let context: AccountContext
     private var presentationData: PresentationData
     private var presentationDataDisposable: Disposable?
+    let localOnly: Bool
+    private lazy var addedFeed = self.makeAddedFeed()
+    private let badgeDisposable = MetaDisposable()
+    private var badgeObserver: NSObjectProtocol?
+    private var widthObserver: NSObjectProtocol?
 
     /// News draws its own header (no Display bar); its top row takes part in navigation transitions as a bar.
     override public var navigationBarTransitionSource: NavigationBarTransitionSource? {
@@ -45,6 +52,7 @@ public final class NewsScreen: ViewController {
 
     public init(context: AccountContext) {
         self.context = context
+        self.localOnly = !isNewsFeedServerAvailable(appConfiguration: context.currentAppConfiguration.with { $0 })
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
 
         super.init(navigationBarPresentationData: nil)
@@ -57,6 +65,16 @@ public final class NewsScreen: ViewController {
         let icon = UIImage(bundleImageName: "Chat List/Tabs/IconNews")?.withRenderingMode(.alwaysTemplate)
         self.tabBarItem.image = icon
         self.tabBarItem.selectedImage = icon
+        if self.localOnly {
+            self.observeBadge()
+            self.badgeObserver = NotificationCenter.default.addObserver(forName: SGLocalFeedSettings.counterChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.observeBadge()
+            }
+            self.widthObserver = NotificationCenter.default.addObserver(forName: SGLocalFeedSettings.widthChanged, object: nil, queue: .main) { [weak self] _ in
+                guard let self, self.isNodeLoaded else { return }
+                self.newsNode.refreshLocalLayout()
+            }
+        }
         if !self.presentationData.reduceMotion {
             self.tabBarItem.animationName = "TabNews"
             self.tabBarItem.animationOffset = CGPoint(x: 0.0, y: UIScreenPixel)
@@ -92,10 +110,46 @@ public final class NewsScreen: ViewController {
 
     deinit {
         self.presentationDataDisposable?.dispose()
+        self.badgeDisposable.dispose()
+        if let badgeObserver { NotificationCenter.default.removeObserver(badgeObserver) }
+        if let widthObserver { NotificationCenter.default.removeObserver(widthObserver) }
+    }
+
+    private func makeAddedFeed() -> AddedFeedContext {
+        self.context.engine.feed.addedFeedContext(filterId: 0, source: self.localOnly ? .localChannels : .server)
+    }
+
+    private func observeBadge() {
+        self.badgeDisposable.set(nil)
+        self.tabBarItem.badgeValue = nil
+        guard SGLocalFeedSettings.showUnreadCounter else { return }
+        self.badgeDisposable.set((self.addedFeed.state
+        |> map { state -> Int in
+            guard let readMark = state.readMaxPosition else { return state.entries.count }
+            return state.entries.prefix(while: { $0.position > readMark }).count
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { [weak self] count in
+            self?.tabBarItem.badgeValue = count == 0 ? nil : String(count)
+        }))
+    }
+
+    private func editLocalChannels() {
+        let editor = NewsLocalChannelsController(context: self.context) { [weak self] in
+            guard let self else { return }
+            self.addedFeed = self.makeAddedFeed()
+            self.observeBadge()
+            if self.isNodeLoaded {
+                self.newsNode.replaceLocalFeed(self.addedFeed)
+            }
+        }
+        let navigation = UINavigationController(rootViewController: editor)
+        navigation.modalPresentationStyle = .formSheet
+        self.context.sharedContext.applicationBindings.presentNativeController(navigation)
     }
 
     override public func loadDisplayNode() {
-        self.displayNode = NewsScreenNode(context: self.context, controller: self)
+        self.displayNode = NewsScreenNode(context: self.context, controller: self, addedFeed: self.addedFeed)
         self.newsNode.requestActivateSearch = { [weak self] in
             self?.activateSearch()
         }
@@ -217,6 +271,15 @@ public final class NewsScreen: ViewController {
             })),
             .separator
         ]
+        if self.localOnly {
+            let title = strings.baseLanguageCode.hasPrefix("ru") ? "Каналы и категории" : "Channels and categories"
+            items.insert(.action(ContextMenuActionItem(text: title, icon: { theme in
+                generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Settings"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] _, f in
+                f(.default)
+                Queue.mainQueue().after(0.25, { self?.editLocalChannels() })
+            })), at: 0)
+        }
         // Compact or expanded posts: the size icon on the left (`iconPosition: .left`), the current one checked on the
         // right, where the item draws its `additionalLeftIcon` despite the name (the rich-text editor's list items).
         for (mode, title, iconName) in [(NewsFeedDisplayMode.compact, strings.News_Display_Compact, "Chat/Context Menu/MediaSizeCollapse"), (NewsFeedDisplayMode.expanded, strings.News_Display_Expanded, "Chat/Context Menu/MediaSizeExpand")] {
