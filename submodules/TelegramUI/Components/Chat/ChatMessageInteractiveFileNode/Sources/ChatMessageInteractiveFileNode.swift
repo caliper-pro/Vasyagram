@@ -501,14 +501,14 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
             |> take(1)
             |> mapToSignal { data -> Signal<String?, NoError> in
                 guard data.isComplete, data.availableSize > 0, data.availableSize <= Int64(Int32.max) else { return .single(nil) }
-                return deferred {
+                return convertOpusToAAC(sourcePath: data.path, allocateTempFile: {
                     let audio = EngineTempBox.shared.tempFile(fileName: "audio.m4a")
-                    return convertOpusToAAC(sourcePath: data.path, allocateTempFile: { audio.path })
-                    |> mapToSignal { path -> Signal<String?, NoError> in
-                        guard let path else { return .single(nil) }
-                        return transcribeAudio(path: path, appLocale: locale)
-                    }
-                    |> afterDisposed { EngineTempBox.shared.dispose(audio) }
+                    return AACOutputFile(path: audio.path) { EngineTempBox.shared.dispose(audio) }
+                })
+                |> mapToSignal { audio -> Signal<String?, NoError> in
+                    guard let audio else { return .single(nil) }
+                    return transcribeAudio(path: audio.path, appLocale: locale)
+                    |> afterDisposed { withExtendedLifetime(audio) {} }
                 }
             }
         }

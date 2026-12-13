@@ -10,6 +10,9 @@ paths = [
     "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
     "submodules/TelegramCore/Tests/LocalAudioTranscriptionTargetTests.swift",
+    "submodules/Media/ConvertOpusToAAC/Sources/ConvertOpusToAAC.swift",
+    "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
+    "Telegram/NotificationService/Sources/NotificationService.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Tests/StickerTimeLayoutTests.swift",
@@ -273,6 +276,7 @@ with tempfile.TemporaryDirectory(prefix="vasyagram-camera-") as directory:
                     root / "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift"], cwd=root, check=True)
     print("Checking on-device transcription and language selection against iOS 15", flush=True)
     subprocess.run([*ios_typecheck, "-I", directory,
+                    root / "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
                     root / "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift"], cwd=root, check=True)
 chat = root / "submodules/TelegramUI/Sources/Chat"
 print("Checking exports, message actions and local generation against iOS 15", flush=True)

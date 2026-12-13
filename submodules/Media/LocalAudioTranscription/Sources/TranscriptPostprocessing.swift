@@ -32,7 +32,7 @@ public enum TranscriptPostprocessing {
         return result
     }
 
-    static func process(_ text: String, generate: @escaping (String) async throws -> String) -> Signal<String, NoError> {
+    static func process(_ text: String, timeLimit: Double = 15.0, generate: @escaping (String) async throws -> String) -> Signal<String, NoError> {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf8.count <= 4096 else { return .single(text) }
         return Signal<String, NoError> { subscriber in
             let task = Task {
@@ -44,7 +44,7 @@ public enum TranscriptPostprocessing {
             }
             return ActionDisposable { task.cancel() }
         }
-        |> timeout(15.0, queue: .mainQueue(), alternate: .single(text))
+        |> timeout(timeLimit, queue: .mainQueue(), alternate: .single(text))
         |> take(1)
     }
 

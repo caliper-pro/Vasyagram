@@ -41,6 +41,7 @@ def wait_for(path, seconds, recorder=None):
 with tempfile.TemporaryDirectory() as work:
     app = pathlib.Path(work) / 'MessageImages.app'
     app.mkdir()
+    shutil.copyfile(root / 'submodules/MediaPlayer/Tests/Fixtures/fragment720.mp4', app / 'fragment720.mp4')
     scene = {'UISceneConfigurationName': 'Tests', 'UISceneDelegateClassName': 'SGSimulatorTestSceneDelegate'}
     manifest = {'UIApplicationSupportsMultipleScenes': False,
                 'UISceneConfigurations': {'UIWindowSceneSessionRoleApplication': [scene]}}
@@ -73,6 +74,7 @@ with tempfile.TemporaryDirectory() as work:
                         pathlib.Path(work) / f'{module}.swiftmodule', *sources, '-o', obj], check=True)
         objects.append(obj)
     subprocess.run([*swiftc, '-I', work, *objects,
+                    root / 'submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift',
                     root / 'Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift',
                     root / 'submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',

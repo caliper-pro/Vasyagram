@@ -835,6 +835,69 @@ import SwiftSignalKit
         await self.pause(350)
     }
 
+    private func testVoiceConversion() async throws {
+        let url = self.documents.appendingPathComponent("voice.m4a")
+        let releases = Atomic(value: 0)
+        let allocate = {
+            AACOutputFile(path: url.path) {
+                try? FileManager.default.removeItem(at: url)
+                _ = releases.modify { $0 + 1 }
+            }
+        }
+        func waitForRelease(_ count: Int) async {
+            for _ in 0 ..< 150 where releases.with({ $0 }) < count { await self.pause(20) }
+            self.check(releases.with { $0 } == count && !FileManager.default.fileExists(atPath: url.path), "Temporary M4A cleanup \(count)")
+        }
+        try? FileManager.default.removeItem(at: url)
+        guard let fixture = Bundle.main.url(forResource: "fragment720", withExtension: "mp4") else {
+            self.failures.append("Missing audio fixture")
+            return
+        }
+        let asset = AVURLAsset(url: fixture)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let track = tracks.first else {
+            self.failures.append("Fixture has no audio track")
+            return
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16])
+        reader.add(output)
+        self.check(reader.startReading(), "Fixture audio could not be decoded")
+        var file = await (writeAAC(allocateTempFile: allocate) { { output.copyNextSampleBuffer() } }
+            |> timeout(10, queue: .mainQueue(), alternate: .single(nil))).get()
+        self.check(reader.status == .completed && file?.path == url.path, "No finalized audio file")
+        if let file {
+            let audio = try AVAudioFile(forReading: URL(fileURLWithPath: file.path))
+            self.check(audio.length > 40000 && audio.fileFormat.channelCount == 1 && audio.fileFormat.sampleRate == 48000, "Truncated or invalid AAC")
+        }
+        file = nil
+        await waitForRelease(1)
+
+        let rejected = await (writeAAC(allocateTempFile: allocate) { { nil } }
+            |> map { $0 == nil }
+            |> timeout(5, queue: .mainQueue(), alternate: .single(false))).get()
+        self.check(rejected, "Empty audio accepted or conversion stalled")
+        await waitForRelease(2)
+
+        let replies = Atomic(value: 0)
+        let unblock = DispatchSemaphore(value: 0)
+        let started = Atomic(value: false)
+        let pending = writeAAC(allocateTempFile: allocate) {
+            return {
+                _ = started.swap(true)
+                _ = unblock.wait(timeout: .now() + 5)
+                return nil
+            }
+        }.start(next: { _ in _ = replies.modify { $0 + 1 } })
+        for _ in 0 ..< 150 where !started.with({ $0 }) { await self.pause(20) }
+        self.check(started.with { $0 }, "Decoder did not start")
+        pending.dispose()
+        self.check(releases.with { $0 } == 2, "Cancellation removed the file while the decoder was active")
+        unblock.signal()
+        await waitForRelease(3)
+        self.check(replies.with { $0 } == 0, "Cancelled converter returned a partial file")
+    }
+
     private func testTranscriptProcessing() async {
         let source = "meet me at 12:30 it's -1.5 degrees"
         let punctuated = "Meet me at 12:30.\nIt's -1.5 degrees!"
@@ -847,6 +910,11 @@ import SwiftSignalKit
         }
         let failed = await TranscriptPostprocessing.process(source) { _ in throw CancellationError() }.get()
         self.check(failed == source, "Model error discarded the original")
+        let timedOut = await TranscriptPostprocessing.process(source, timeLimit: 0.05) { _ in
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            return punctuated
+        }.get()
+        self.check(timedOut == source, "Model timeout discarded the original")
         let long = String(repeating: "т", count: 2049)
         let bypassed = await TranscriptPostprocessing.process(long) { _ in fatalError("Oversized transcript sent to model") }.get()
         self.check(bypassed == long, "Long transcript truncated")
@@ -935,6 +1003,7 @@ import SwiftSignalKit
             do {
                 let messages = try self.fixtures()
                 self.testCameraGeometry()
+                try await self.testVoiceConversion()
                 await self.testTranscriptProcessing()
                 try self.testPages(messages)
                 try await self.testHistoryFiles()

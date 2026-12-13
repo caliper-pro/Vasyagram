@@ -1201,6 +1201,8 @@
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
         "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift",
+        "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
+        "submodules/Media/ConvertOpusToAAC/Sources/ConvertOpusToAAC.swift",
         "submodules/Media/LocalAudioTranscription/Sources/LocalAudioTranscription.swift",
         "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift",
         "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
