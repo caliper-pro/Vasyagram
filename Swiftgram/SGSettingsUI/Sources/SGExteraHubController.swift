@@ -19,6 +19,7 @@ private struct SGExteraBackup: Codable {
     let options: [String: Bool]
     let values: [String: Int]?
     let textValues: [String: String]?
+    let historyExport: SGHistoryExportOptions?
 }
 
 private final class SGExteraHubController: UITableViewController, UIDocumentPickerDelegate {
@@ -257,7 +258,8 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             let data = try Data(contentsOf: url)
             if importSettings {
                 let backup = try JSONDecoder().decode(SGExteraBackup.self, from: data)
-                guard (1 ... 3).contains(backup.schemaVersion), Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
+                guard (1 ... 3).contains(backup.schemaVersion), backup.historyExport?.isValid != false,
+                      Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
                 let options = SGExteraSettings.migratedOptions(backup.options)
                 let values = backup.values ?? [:]
                 guard values.allSatisfy({ key, value in
@@ -271,6 +273,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                     for option in SGExteraOption.all { if let value = options[option.key] { option.write(value) } }
                     for choice in SGExteraChoice.all { if let value = values[choice.key] { choice.write(value) } }
                     for choice in SGExteraStringChoice.all { if let value = textValues[choice.key] { choice.write(value) } }
+                    if let historyExport = backup.historyExport { SGHistoryExportOptions.current = historyExport }
                     self.tableView.reloadData()
                 }
             } else {
@@ -294,7 +297,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         } catch { show(error) }
     }
     private func exportSettings() {
-        let backup = SGExteraBackup(schemaVersion: 3, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }), textValues: Dictionary(uniqueKeysWithValues: SGExteraStringChoice.all.map { ($0.key, $0.read()) }))
+        let backup = SGExteraBackup(schemaVersion: 3, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }), textValues: Dictionary(uniqueKeysWithValues: SGExteraStringChoice.all.map { ($0.key, $0.read()) }), historyExport: SGHistoryExportOptions.current)
         do { share(try JSONEncoder().encode(backup), name: "vasyagram-settings.json") } catch { show(error) }
     }
     private func pluginActions(_ plugin: SGPortablePlugin) {

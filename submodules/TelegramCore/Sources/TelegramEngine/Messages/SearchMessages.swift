@@ -206,6 +206,43 @@ private func mergedState(transaction: Transaction, seedConfiguration: SeedConfig
     }
 }
 
+public extension TelegramEngine.Messages {
+    /// Read one page without storing messages, filling holes or changing read state. A nil page is a
+    /// failure. The cursor is derived from the wire IDs, including empty and unsupported messages.
+    func chatExportPage(peerId: EnginePeer.Id, before: Int32) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
+        typealias Page = (messages: [EngineRawMessage], next: Int32?)
+        let account = self.account
+        guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0 else { return .single(nil) }
+        return account.postbox.transaction { transaction -> Api.InputPeer? in
+            guard let peer = transaction.getPeer(peerId) else { return nil }
+            return apiInputPeer(peer)
+        }
+        |> mapToSignal { peer -> Signal<Page?, NoError> in
+            guard let peer else { return .single(nil) }
+            return account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+            |> map(Optional.init)
+            |> `catch` { _ -> Signal<Api.messages.Messages?, NoError> in .single(nil) }
+            |> mapToSignal { result -> Signal<Page?, NoError> in
+                guard let result else { return .single(nil) }
+                let raw: [Api.Message]
+                switch result {
+                case let .messages(page): raw = page.messages
+                case let .messagesSlice(page): raw = page.messages
+                case let .channelMessages(page): raw = page.messages
+                case .messagesNotModified: return .single(nil)
+                }
+                guard let oldest = raw.map(\.rawId).min() else { return .single(([], nil)) }
+                guard oldest > 0, before == 0 || oldest < before else { return .single(nil) }
+                return account.postbox.transaction { transaction -> Page? in
+                    guard let page = mergedState(transaction: transaction, seedConfiguration: account.postbox.seedConfiguration, accountPeerId: account.peerId, state: nil, result: result) else { return nil }
+                    let messages = page.messages.filter { $0.id.peerId == peerId && (before == 0 || $0.id.id < before) }
+                    return (messages, oldest == 1 ? nil : oldest)
+                }
+            }
+        }
+    }
+}
+
 private func mergedResult(_ state: SearchMessagesState) -> SearchMessagesResult {
     var messages: [Message] = state.main.messages
     if let additional = state.additional {

@@ -200,6 +200,12 @@ paths += [
     "submodules/TelegramUI/Sources/Chat/SGMessageGenerationController.swift",
     "submodules/TelegramUI/Sources/Chat/SGMessageImageExport.swift",
     "submodules/TelegramUI/Sources/Chat/SGMessageImagePreview.swift",
+    "Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift",
+    "submodules/TelegramCore/Sources/TelegramEngine/Messages/SearchMessages.swift",
+    "submodules/TelegramUI/Sources/Chat/ChatControllerHistoryExport.swift",
+    "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift",
+    "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift",
+    "mod-tools/tests/MessageImageExportTests.swift",
 ]
 paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
 for path in sorted(set(paths)):
@@ -215,10 +221,11 @@ ios_typecheck = ["xcrun", "--sdk", "iphoneos", "swiftc", "-typecheck", "-warning
 print("Checking standalone settings against the app's iOS 15 deployment target", flush=True)
 subprocess.run([*ios_typecheck, *sorted(settings.glob("SG*.swift"))], cwd=root, check=True)
 chat = root / "submodules/TelegramUI/Sources/Chat"
-print("Checking the PNG renderer, preview, message action bar and local generation against iOS 15", flush=True)
+print("Checking exports, message actions and local generation against iOS 15", flush=True)
 subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGMessageImagePreview.swift",
                 chat / "SGMessageMenuBar.swift", chat / "SGMessageGeneration.swift",
-                chat / "SGMessageGenerationController.swift"], cwd=root, check=True)
+                chat / "SGMessageGenerationController.swift", settings / "SGHistoryExportOptions.swift",
+                chat / "SGHistoryExport.swift", chat / "SGHistoryExportController.swift"], cwd=root, check=True)
 
 tests = {
     "SGExteraSettings": [settings / source for source in (

@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "chat_history_export",
+      "state": "not_run",
+      "steps": "Hold the chat avatar in light and dark themes. Export over 200 messages from a cloud chat in HTML, JSON and both with photos, videos, voice, round videos, GIFs, stickers and files. Toggle file types, change the size limit and try the Files picker. Stop an offline transfer, restart, revoke access and test a protected chat, secret chat, spoilers and expiring messages. Restore the preferences from a settings backup.",
+      "expected": "The sheet moves as one over about half a second. Only eligible messages are saved in chronological order. The archive references included files by relative paths. Stopping or changing options discards the output. A failed page or a revoked permission prevents Save. No directory path is backed up."
+    },
+    {
       "id": "message_generation",
       "state": "not_run",
       "steps": "On an iPhone with the local Apple Intelligence model available, open Generate on a text or caption in both themes. Try reply, summary, proofreading and a custom prompt. Switch tasks mid-request, close, reopen, edit the original elsewhere, then try Insert. Check a read-only channel, a protected chat, a secret chat, a spoiler, expiring media and an unavailable model. Disable Generate and restore a settings backup.",

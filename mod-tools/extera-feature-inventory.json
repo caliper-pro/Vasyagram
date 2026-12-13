@@ -1532,26 +1532,30 @@
     {
       "android_key": "exportMediaTypes",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Single-chat exports support photos (default), video, voice, video messages, stickers, GIFs and files. Cloud attachments with a known size are downloaded one at a time.",
+      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramUI/Sources/Chat/ChatControllerHistoryExport.swift"]
     },
     {
       "android_key": "exportSizeLimit",
       "android_type": "LongPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Per-file presets from 1 to 4000 MiB, initially 8 MiB. File sizes are checked before downloading and after copying.",
+      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift"]
     },
     {
       "android_key": "exportFormat",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Single-chat HTML (default), JSON or both. A ZIP groups multiple outputs and attachments.",
+      "implementation_paths": ["submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
     },
     {
       "android_key": "exportFolder",
       "android_type": "StringPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "The Files export picker chooses a destination for each chat export. No directory access is persisted or included in settings backups.",
+      "implementation_paths": ["submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
     },
     {
       "android_key": "updateScheduleTimestamp",
@@ -1705,7 +1709,7 @@
       "id": "export",
       "status": "partial",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
-      "note": "Selection → Share supports local PNGs for up to 100 eligible cloud messages with plain text or cached photos. Full chat history, media downloads and archive formats are pending."
+      "note": "Selection → Share supports local PNGs. Holding a chat avatar opens single-peer history export with media downloads, HTML, JSON and ZIP. Coverage excludes protected, temporary, hidden and unsupported messages. Date ranges, topics, pre-migration history, account-wide export and on-device checks remain pending."
     },
     {
       "id": "plugins",

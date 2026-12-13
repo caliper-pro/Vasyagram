@@ -173,6 +173,102 @@ import UIKit
         }
     }
 
+    private func testHistoryFiles() async throws {
+        let photo = self.documents.appendingPathComponent("history-photo.jpg")
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        }
+        try image.write(to: photo)
+        defer { try? FileManager.default.removeItem(at: photo) }
+        var options = SGHistoryExportOptions()
+        self.check(options.exportFormat == .html && options.exportMediaTypes == 1 && options.exportSizeLimit == 8388608, "History defaults")
+        options.exportFormat = .both
+        var requested: [Int32] = []
+        var downloads = 0
+        let load: SGHistoryExport.Load = { before in
+            requested.append(before)
+            func entry(_ id: Int32, _ text: String, kind: SGHistoryExportOptions.Media = .photo, size: Int64? = nil) -> SGHistoryExport.Message {
+                let media = size.map { size in
+                    SGHistoryExport.Attachment(kind: kind, size: size, mimeType: "image/jpeg", load: {
+                        downloads += 1
+                        return photo
+                    })
+                }
+                return SGHistoryExport.Message(id: id, timestamp: id, author: "<Alice>", text: text, attachment: media)
+            }
+            switch before {
+            case 0: return .init(messages: [entry(4, "Caption", size: 8388609), entry(6, "Newest"), entry(5, "Video", kind: .video, size: 2)], next: 4)
+            case 4: return .init(messages: [], next: 3)
+            case 3: return .init(messages: [entry(2, "", size: Int64(image.count)), entry(1, "<script>hello</script>\n👋")], next: nil)
+            default: throw SGHistoryExport.Failure.unavailable
+            }
+        }
+        var file: SGHistoryExport? = try await SGHistoryExport.build(title: "Friends <&>", options: options, load: load, progress: { _, _ in })
+        self.check(requested == [0, 4, 3] && downloads == 1, "Empty page stopped pagination or excluded files were fetched")
+        self.check(file?.count == 5 && file?.files == 1 && file?.skippedFiles == 1, "History counts")
+        guard let zip = file?.output else { throw SGHistoryExport.Failure.storage }
+        try FileManager.default.copyItem(at: zip, to: self.documents.appendingPathComponent("history.zip"))
+        file = nil
+        self.check(!FileManager.default.fileExists(atPath: zip.path), "Temporary archive not released")
+        options.exportMediaTypes = 0
+        options.exportFormat = .json
+        let json = try await SGHistoryExport.build(title: "Chat", options: options, load: load, progress: { _, _ in })
+        self.check(json.output?.pathExtension == "json" && json.count == 4 && downloads == 1, "Text-only archive")
+        do {
+            _ = try await SGHistoryExport.build(title: "Loop", options: options, load: { _ in .init(messages: [], next: 8) }, progress: { _, _ in })
+            self.failures.append("Repeated history cursor was accepted")
+        } catch SGHistoryExport.Failure.unavailable {}
+        do {
+            _ = try await SGHistoryExport.build(title: "Interrupted", options: options, load: { before in
+                guard before == 0 else { throw SGHistoryExport.Failure.unavailable }
+                return try await load(before)
+            }, progress: { _, _ in })
+            self.failures.append("Failed page produced a partial export")
+        } catch SGHistoryExport.Failure.unavailable {}
+    }
+
+    private func testHistoryScreen(host: UIViewController, dark: Bool) async {
+        SGHistoryExportOptions.current = SGHistoryExportOptions()
+        var granted = true
+        let screen = SGHistoryExportController(chat: dark ? "Friends" : "Друзья", russian: !dark, valid: { granted }, load: { _ in
+            try await Task.sleep(nanoseconds: 400_000_000)
+            return .init(messages: [.init(id: 1, timestamp: 1, author: "Alice", text: "Hello", attachment: nil)], next: nil)
+        })
+        let navigation = UINavigationController(rootViewController: screen)
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: true)
+        await self.pause(1000)
+        guard let button = screen.navigationItem.rightBarButtonItem, let action = button.action else {
+            self.failures.append("Missing export action")
+            host.dismiss(animated: false)
+            return
+        }
+        func tap() { UIApplication.shared.sendAction(action, to: button.target, from: button, for: nil) }
+        screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
+        self.check(SGHistoryExportOptions.current.exportFormat == .json, "Export preferences were not persisted")
+        await self.pause(300)
+        tap()
+        await self.pause(180)
+        tap()
+        await self.pause(600)
+        self.check(button.title == (dark ? "Start" : "Начать") && screen.presentedViewController == nil, "Stopped history export became shareable")
+        tap()
+        await self.pause(950)
+        self.check(button.title == (dark ? "Save" : "Сохранить"), "Finished history export cannot be saved")
+        if dark {
+            granted = false
+            tap()
+            self.check(!button.isEnabled && screen.presentedViewController == nil, "Revoked permissions allowed saving")
+        } else {
+            screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 2))
+            self.check(button.title == "Начать" && SGHistoryExportOptions.current.exportMediaTypes == 0, "Changing attachment selection kept the previous export")
+        }
+        await self.pause(700)
+        host.dismiss(animated: true)
+        await self.pause(850)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -185,6 +281,7 @@ import UIKit
             do {
                 let messages = try self.fixtures()
                 try self.testPages(messages)
+                try await self.testHistoryFiles()
                 try Data().write(to: self.documents.appendingPathComponent("export-ready"))
                 while !FileManager.default.fileExists(atPath: self.documents.appendingPathComponent("export-start").path) {
                     await self.pause(100)
@@ -197,6 +294,9 @@ import UIKit
                 await self.testMenuBar(host: host)
                 for dark in [false, true] {
                     await self.testGeneration(host: host, dark: dark)
+                }
+                for dark in [false, true] {
+                    await self.testHistoryScreen(host: host, dark: dark)
                 }
             } catch {
                 self.failures.append(String(describing: error))

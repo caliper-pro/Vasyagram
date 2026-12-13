@@ -1,4 +1,4 @@
-"""Run the production PNG export UI with synthetic content on a booted test simulator."""
+"""Exercise message actions and validate exported files with synthetic content in a simulator."""
 import json
 import pathlib
 import platform
@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
 chat = root / 'submodules/TelegramUI/Sources/Chat'
@@ -60,12 +61,14 @@ with tempfile.TemporaryDirectory() as work:
                     '-target', f'{platform.machine()}-apple-ios15.0-simulator',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',
                     chat / 'SGMessageGeneration.swift', chat / 'SGMessageGenerationController.swift',
+                    root / 'Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift',
+                    chat / 'SGHistoryExport.swift', chat / 'SGHistoryExportController.swift',
                     tests / 'SimulatorTestSceneDelegate.swift', tests / 'MessageImageExportTests.swift',
                     '-o', app / 'MessageImages'], check=True)
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)
     simctl('install', app)
     documents = pathlib.Path(simctl('get_app_container', bundle, 'data')) / 'Documents'
-    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png']
+    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip']
     for name in [*artifacts, 'export-start', 'export-ready']:
         (documents / name).unlink(missing_ok=True)
     try:
@@ -78,7 +81,7 @@ with tempfile.TemporaryDirectory() as work:
             try:
                 wait_for(log, 30, recorder)
                 (documents / 'export-start').touch()
-                wait_for(documents / 'export-result.json', 45)
+                wait_for(documents / 'export-result.json', 80)
             finally:
                 recorder.send_signal(signal.SIGINT)
                 recorder.wait(timeout=30)
@@ -86,7 +89,24 @@ with tempfile.TemporaryDirectory() as work:
             raise RuntimeError('Empty preview recording')
         result = json.loads((documents / 'export-result.json').read_bytes())
         print(json.dumps(result, indent=2))
-        sys.exit(0 if result['passed'] else 1)
+        if not result['passed']:
+            sys.exit(1)
+        with zipfile.ZipFile(documents / 'history.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('result.json') for path in archive.namelist() if path.endswith('result.json')]
+            history = json.loads(archive.read(folder + 'result.json'))
+            assert history['name'] == 'Friends <&>'
+            messages = history['messages']
+            assert [m['id'] for m in messages] == [1, 2, 4, 5, 6]
+            assert messages[0]['text'] == '<script>hello</script>\n👋' and messages[0]['from'] == '<Alice>'
+            assert [m.get('file') for m in messages] == [None, 'media/2.jpg', None, None, None]
+            html = archive.read(folder + 'messages.html').decode()
+            assert '<script>' not in html and '<Alice>' not in html and '&lt;script&gt;hello&lt;/script&gt;' in html
+            assert 'Friends &lt;&amp;&gt;' in html and 'src="media/2.jpg"' in html
+            assert html.index('id="m1"') < html.index('id="m2"') < html.index('id="m6"')
+            assert archive.read(folder + 'media/2.jpg').startswith(b'\xff\xd8')
+            assert not any('page-' in path for path in archive.namelist())
+        print('History ZIP verified: ordering, escaping, attachment limits and relative paths')
     finally:
         for name in artifacts:
             if (documents / name).is_file():

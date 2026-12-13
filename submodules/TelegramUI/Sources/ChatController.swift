@@ -6231,6 +6231,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                 let items: Signal<[ContextMenuItem], NoError>
                 switch chatLocation {
                 case .peer:
+                    let historyExport = strongSelf.sgHistoryExportAction(peer.id)
                     items = context.engine.data.get(
                         TelegramEngine.EngineData.Item.Peer.CanViewStats(id: peer.id)
                     )
@@ -6270,6 +6271,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             f(.dismissWithoutContent)
                             self?.interfaceInteraction?.beginMessageSearch(.everything, "")
                         })))
+                        if let historyExport { items.append(historyExport) }
                                                 
                         return items
                     }
