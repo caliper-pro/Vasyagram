@@ -57,6 +57,26 @@ final class WidgetHarnessUITests: XCTestCase {
         XCTAssertFalse(after.contains("(not concealed)"), after)
     }
 
+    func testFirstTapStartsOnlyTheSelectedWidgetWithoutClickingItsLink() throws {
+        let app = self.launch(["-widget-manual-start", "-widget-posts", "fixture/double-tap.html,fixture/open-link.html", "-widget-anchors", "0x96"])
+        let initial = self.waitForReadout(app) { $0.components(separatedBy: " placeholder").count == 3 }
+        XCTAssertFalse(initial.contains(" widget"), initial)
+        self.attachScreenshot(app, "Two widgets waiting for a tap")
+        let start = try XCTUnwrap(self.centre(of: "open-link", in: initial), initial)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(start).press(forDuration: 0.1)
+        let running = self.waitForReadout(app) { value in
+            value.split(separator: "\n").contains { $0.contains("open-link.html") && $0.contains(" widget") }
+        }
+        XCTAssertTrue(running.split(separator: "\n").contains { $0.contains("double-tap.html") && $0.contains(" placeholder") }, running)
+        XCTAssertEqual(self.bubble("open-link", in: running)?.size.split(separator: "x").last, "96", running)
+        XCTAssertFalse(running.contains("openLink"), running)
+        self.attachScreenshot(app, "Only the selected widget running")
+        let link = try XCTUnwrap(self.centre(of: "open-link", in: running), running)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(link).press(forDuration: 0.1)
+        let after = self.waitForReadout(app, timeout: 5.0) { $0.contains("openLink https://example.org/harness") }
+        XCTAssertEqual(after.components(separatedBy: "openLink https://example.org/harness").count, 2, after)
+    }
+
     /// widget-sandbox v0.1.2: a hold is by touch-action, not by what the widget handles. On a button with touch-action:
     /// auto it is the bubble's menu, the widget's touch ends with a pointercancel, and lifting the finger clicks nothing.
     func testALongPressOnAnAutoButtonOpensTheMenu() throws {

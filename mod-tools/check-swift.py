@@ -188,6 +188,8 @@ paths += [
     "submodules/TelegramUI/Components/RichTextAttachmentScreen/Sources/RichTextAttachmentScreen.swift",
     "submodules/TelegramUI/Sources/ChatControllerNode.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/Summarize.swift",
+    "Tests/WidgetHarness/Sources/AppDelegate.swift",
+    "Tests/WidgetHarness/UITests/WidgetHarnessUITests.swift",
 ]
 paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
 for path in sorted(set(paths)):

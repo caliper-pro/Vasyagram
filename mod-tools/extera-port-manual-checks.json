@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "message_widget_manual_start",
+      "state": "not_run",
+      "steps": "Record WidgetHarness on K1 with -widget-manual-start -widget-posts fixture/double-tap.html,fixture/open-link.html and inspect time-labelled frames, then repeat without captions and in dark mode. Tap the date, scroll, long-press, then tap the start button and the live link separately. Also test auto-run toggles in an open chat, payload replacement, state-only edits, kill switch, invalid payload and backup import.",
+      "expected": "Until the first deliberate tap each bubble has a launch button, with no live view, bot request or shared-state polling. The button clears once, only in the chosen bubble. The content, clip and caption settle together in the list's normal size transition, with no overlapping date, stray tail, extra bounce or link tap. Only the next tap invokes the link prompt. Auto-run off stops automatic widgets. A changed payload needs a new tap, a state edit keeps the running widget. Disabled or invalid widgets use Telegram's unsupported pill."
+    },
+    {
       "id": "telegram_ai_editor",
       "state": "not_run",
       "steps": "Record light and dark runs with the Telegram AI editor on and off. Grow a chat draft to three lines and shrink it, open expanded input, a standalone article, both media caption panels and a secret chat. Try editing the draft and toggling the setting while a chat is open. Inspect labelled frames from tools/animation_sheet.py.",

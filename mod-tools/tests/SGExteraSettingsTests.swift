@@ -6,12 +6,18 @@ import Foundation
         let editor = "telegramAiEditor"
         let general = "telegramAiSummaries"
         let instant = "telegramAiInstantViewSummaries"
-        let keys = [editor, general, instant].map { "sg.extera." + $0 }
+        let keys = [editor, general, instant, "autoRunWidgets"].map { "sg.extera." + $0 }
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
         }
         for key in keys { defaults.removeObject(forKey: key) }
+
+        precondition(!SGExteraSettings.autoRunWidgets)
+        SGExteraSettings.autoRunWidgets = true
+        precondition(SGExteraSettings.autoRunWidgets)
+        SGExteraSettings.autoRunWidgets = false
+        precondition(!SGExteraSettings.autoRunWidgets)
 
         precondition(SGExteraSettings.telegramAiEditor)
         precondition(SGExteraSettings.telegramAiSummaries && SGExteraSettings.telegramAiInstantViewSummaries)

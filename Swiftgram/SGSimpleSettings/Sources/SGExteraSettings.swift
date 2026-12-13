@@ -2,6 +2,16 @@ import Foundation
 
 public enum SGExteraSettings {
     public static let telegramAIChanged = Notification.Name("Vasyagram.TelegramAIChanged")
+    public static let widgetAutoRunChanged = Notification.Name("Vasyagram.WidgetAutoRunChanged")
+
+    public static var autoRunWidgets: Bool {
+        get { flag("autoRunWidgets") }
+        set {
+            guard newValue != self.autoRunWidgets else { return }
+            set(newValue, "autoRunWidgets")
+            NotificationCenter.default.post(name: widgetAutoRunChanged, object: nil)
+        }
+    }
 
     public static var telegramAiEditor: Bool {
         get { flag("telegramAiEditor", defaultValue: true) }

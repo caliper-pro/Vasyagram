@@ -3,6 +3,7 @@ import UIKit
 import AsyncDisplayKit
 import Display
 import SwiftSignalKit
+import SGSimpleSettings
 import TelegramCore
 import TelegramPresentationData
 import TelegramUIPreferences
@@ -81,6 +82,27 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     /// widget's source and cache key to read the anchor by.
     private var laidOutResize: (height: MessageWidgetLaidOutHeight, source: String, heightKey: AnyHashable)?
     private var availabilityObserver: NSObjectProtocol?
+    private var autoRunObserver: NSObjectProtocol?
+    // A state update keeps the user's choice. Reusing this bubble or replacing the code requires a new tap.
+    private struct LaunchKey: Equatable {
+        let accountId: EnginePeer.Id
+        let peerId: EnginePeer.Id
+        let stableId: UInt32
+        let payload: Data
+    }
+    private let startedWidget = Atomic<LaunchKey?>(value: nil)
+    private var pendingWidget: LaunchKey?
+    private var launchButton: UIButton?
+
+    private func makeLaunchButton() -> UIButton {
+        let button = UIButton(type: .system)
+        button.titleLabel?.font = UIFont.systemFont(ofSize: 16.0, weight: .semibold)
+        button.titleLabel?.adjustsFontSizeToFitWidth = true
+        button.layer.cornerRadius = 12.0
+        button.accessibilityIdentifier = "messageWidget.start"
+        button.addTarget(self, action: #selector(self.startWidget(_:)), for: .touchUpInside)
+        return button
+    }
     private let hapticFeedback = HapticFeedback()
     /// widget-sandbox v0.2 (W2): the widget's requests on their way to the bot; all are cancelled when the node shows
     /// another message (its widget is destroyed then) and with the node.
@@ -127,6 +149,15 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.pillView = UnsupportedContentPillView()
 
         super.init()
+
+        self.autoRunObserver = NotificationCenter.default.addObserver(forName: SGExteraSettings.widgetAutoRunChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let item = self.item else { return }
+            _ = self.startedWidget.swap(nil)
+            if !SGExteraSettings.autoRunWidgets {
+                self.stopWidget()
+            }
+            item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+        }
 
         self.pillView.action = { [weak self] in
             guard let item = self?.item else {
@@ -269,6 +300,9 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
     }
 
     deinit {
+        if let autoRunObserver = self.autoRunObserver {
+            NotificationCenter.default.removeObserver(autoRunObserver)
+        }
         if let availabilityObserver = self.availabilityObserver {
             NotificationCenter.default.removeObserver(availabilityObserver)
         }
@@ -307,6 +341,18 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         self.view.layer.insertSublayer(self.tailLayer, below: self.clipView.layer)
     }
 
+    @objc private func startWidget(_ sender: UIButton) {
+        guard sender === self.launchButton, let item = self.item, let key = self.pendingWidget, !self.isExtracted, chatMessageWidgetRenderingEnabled() else { return }
+        _ = self.startedWidget.swap(key)
+        item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+    }
+
+    private func stopWidget() {
+        self.registry.destroyAll()
+        self.requests.cancelAll()
+        self.updatePublicDataPolling()
+    }
+
     override public func asyncLayoutContent() -> (_ item: ChatMessageBubbleContentItem, _ layoutConstants: ChatMessageItemLayoutConstants, _ preparePosition: ChatMessageBubblePreparePosition, _ messageSelection: Bool?, _ constrainedSize: CGSize, _ avatarInset: CGFloat) -> (ChatMessageBubbleContentProperties, CGSize?, CGFloat, (CGSize, ChatMessageBubbleContentPosition) -> (CGFloat, (CGFloat) -> (CGSize, (ListViewItemUpdateAnimation, Bool, ListViewItemApply?) -> Void))) {
         let statusLayout = self.dateAndStatusNode.asyncLayout()
         let registry = self.registry
@@ -320,6 +366,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
             // Whether the widget may run at all: the client's flag, and a payload that decodes to some HTML.
             let enabled = chatMessageWidgetRenderingEnabled()
             let renderable = enabled && !source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let launchKey = widget.map { LaunchKey(accountId: item.context.account.peerId, peerId: item.message.id.peerId, stableId: item.message.stableId, payload: $0.payload) }
             let heightKey = AnyHashable(item.message.stableId)
 
             var incoming = item.message.effectivelyIncoming(item.context.account.peerId)
@@ -442,11 +489,12 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                 // main (the chat history's CoreList backend lays out there). Off main the bubble takes its placeholder
                 // or fixed height and shows no widget until a main-thread pass.
                 let isMainThreadPass = Thread.isMainThread
+                let waitsForTap = renderable && !SGExteraSettings.autoRunWidgets && self?.startedWidget.with({ $0 == launchKey }) != true
                 var reported: CGFloat?
                 var reportedAnchor: MessageWidgetResizeAnchor = .top
                 var cached: CGFloat?
                 var failedToStart = false
-                if isMainThreadPass {
+                if isMainThreadPass && renderable && !waitsForTap {
                     var bubbleIsVisible = false
                     if let self, case .visible = self.visibility {
                         bubbleIsVisible = true
@@ -492,19 +540,14 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                         self?.laidOutWallet = wallet
                         registry.state = MessageWidgetState(chatData: widget.chatData, publicData: widget.publicData)
                     }
-                    // Not asked when it may not run: the pass then ends with no widget, which destroys a running one
-                    // (the flag was just turned off).
-                    if renderable {
-                        // A fixed height is the most the widget's document may be, so a stopped widget's badge, at the
-                        // document's bottom, stays inside the clip. Handed over on every pass, so an edit of the anchors reaches it.
-                        registry.maximumHeight = anchors.height > 0 ? MessageWidgetBubbleSize.height(anchors: anchors, reported: nil, cached: nil) : MessageWidgetBubbleSize.maximumHeight
-                        registry.contentSafeArea = contentSafeArea
-                        if registry.size(path: ChatMessageWidgetBubbleContentNode.path, source: source, width: widgetWidth) != nil {
-                            reported = registry.reportedHeight(path: ChatMessageWidgetBubbleContentNode.path, source: source)
-                            reportedAnchor = registry.resizeAnchor(path: ChatMessageWidgetBubbleContentNode.path, source: source) ?? .top
-                        } else {
-                            failedToStart = true
-                        }
+                    // A fixed height keeps the stopped badge inside the clip even after an edit of the anchors.
+                    registry.maximumHeight = anchors.height > 0 ? MessageWidgetBubbleSize.height(anchors: anchors, reported: nil, cached: nil) : MessageWidgetBubbleSize.maximumHeight
+                    registry.contentSafeArea = contentSafeArea
+                    if registry.size(path: ChatMessageWidgetBubbleContentNode.path, source: source, width: widgetWidth) != nil {
+                        reported = registry.reportedHeight(path: ChatMessageWidgetBubbleContentNode.path, source: source)
+                        reportedAnchor = registry.resizeAnchor(path: ChatMessageWidgetBubbleContentNode.path, source: source) ?? .top
+                    } else {
+                        failedToStart = true
                     }
                     registry.endPass()
                     if anchors.height <= 0, let reported {
@@ -526,8 +569,15 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                     isDark: presentationData.theme.theme.overallDarkAppearance
                 )
                 let pillLayout = UnsupportedContentPill.layout(strings: pillStrings, colors: pillColors, constrainedWidth: maximumWidgetWidth)
-                let widgetHeight = showsPill ? pillLayout.size.height : MessageWidgetBubbleSize.height(anchors: anchors, reported: reported, cached: cached)
-                let showsPlaceholder = !showsPill && anchors.height <= 0 && reported == nil && cached == nil
+                let widgetHeight: CGFloat
+                if showsPill {
+                    widgetHeight = pillLayout.size.height
+                } else if waitsForTap {
+                    widgetHeight = 60.0 + contentSafeArea.bottom
+                } else {
+                    widgetHeight = MessageWidgetBubbleSize.height(anchors: anchors, reported: reported, cached: cached)
+                }
+                let showsPlaceholder = waitsForTap || (!showsPill && anchors.height <= 0 && reported == nil && cached == nil)
 
                 let contentWidth = (showsPill ? pillLayout.size.width : widgetWidth) + bubbleInsets.left + bubbleInsets.right
                 return (contentWidth, { boundingWidth in
@@ -558,7 +608,22 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                             return
                         }
                         self.item = item
-                        self.updatePublicDataPolling()
+                        if !renderable || self.startedWidget.with({ $0 != launchKey }) {
+                            _ = self.startedWidget.swap(nil)
+                        }
+                        let pending = waitsForTap ? launchKey : nil
+                        if self.pendingWidget != pending {
+                            // A touch held through a message edit must not start the replacement widget.
+                            self.launchButton?.removeFromSuperview()
+                            self.launchButton = nil
+                            self.pendingWidget = pending
+                        }
+                        if waitsForTap || !renderable {
+                            self.stopWidget()
+                        } else {
+                            if failedToStart { self.requests.cancelAll() }
+                            self.updatePublicDataPolling()
+                        }
                         self.laidOutEnabled = enabled
                         // The pill's own box (its margins on both sides) within the widget: the box the widget is told, when the
                         // widget fills the bubble; in a wider bubble only the part of the widget the pill is near.
@@ -588,7 +653,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                             self.pillView.update(layout: pillLayout, colors: pillColors, strings: pillStrings, size: widgetFrame.size, wallpaperBackgroundNode: item.controllerInteraction.presentationContext.backgroundNode, animation: animation)
                         }
 
-                        if isMainThreadPass {
+                        if isMainThreadPass || waitsForTap || showsPill {
                             if let live = registry.view(path: ChatMessageWidgetBubbleContentNode.path, source: source) {
                                 for subview in self.clipView.subviews where subview !== live && subview !== self.textSelectionNode?.highlightAreaNode.view {
                                     subview.removeFromSuperview()
@@ -637,8 +702,20 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                                     self.tearDownTextSelection(animated: false)
                                     self.releaseExtractedWidgetView()
                                 }
-                                for subview in self.clipView.subviews {
+                                for subview in self.clipView.subviews where subview !== self.launchButton {
                                     subview.removeFromSuperview()
+                                }
+                                if waitsForTap {
+                                    let button = self.launchButton ?? self.makeLaunchButton()
+                                    self.launchButton = button
+                                    let palette = presentationData.theme.theme.chat.message
+                                    let accent = (incoming ? palette.incoming : palette.outgoing).accentTextColor
+                                    let title = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Запустить виджет" : "Run widget"
+                                    button.setTitle(title, for: .normal)
+                                    button.tintColor = accent
+                                    button.backgroundColor = accent.withAlphaComponent(0.12)
+                                    button.frame = CGRect(x: 8.0, y: 8.0, width: max(0.0, widgetFrame.width - 16.0), height: 44.0)
+                                    if button.superview == nil { self.clipView.addSubview(button) }
                                 }
                             }
                         }
@@ -708,6 +785,7 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
         if value, let widgetView = self.clipView.subviews.first as? MessageWidgetView {
             widgetView.cancelTouches()
         }
+        if value { self.launchButton?.cancelTracking(with: nil) }
         if !value {
             self.endExtraction()
         }
@@ -946,6 +1024,9 @@ public final class ChatMessageWidgetBubbleContentNode: ChatMessageBubbleContentN
                 return ChatMessageBubbleContentTapAction(content: .ignore)
             }
             return ChatMessageBubbleContentTapAction(content: .none)
+        }
+        if let launchButton = self.launchButton, launchButton.frame.contains(self.view.convert(point, to: self.clipView)) {
+            return ChatMessageBubbleContentTapAction(content: .ignore, hasLongTapAction: false)
         }
         // A live widget takes its own touches (MessageWidgetView): every tap and double tap over it is the widget's
         // (widget-sandbox v0.1.2), so the bubble's tap recognizer fails there (`.ignore`) and the double-tap reaction stays

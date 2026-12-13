@@ -782,8 +782,14 @@
     {
       "android_key": "autoRunWidgets",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Message widgets wait for an explicit tap by default. A running bubble keeps its manual start across state updates, and a replacement payload requires another tap. Telegram's kill switch and unsupported media fallback still apply. Inline bot result previews are separate.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageWidgetBubbleContentNode/Sources/ChatMessageWidgetBubbleContentNode.swift",
+        "Tests/WidgetHarness/UITests/WidgetHarnessUITests.swift"
+      ]
     },
     {
       "android_key": "hideKeyboardOnScroll",
