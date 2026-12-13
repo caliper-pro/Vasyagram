@@ -486,7 +486,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         let enabled = arguments.file.isVoice && SGSpeechSettings.postprocessingWithAi
         let currentRequest: () -> Arguments? = { [weak self] in
             guard let current = self?.arguments, current.context === context, target.matches(current.message),
-                  target.resourceId == EngineMediaResource.Id(current.file.resource.id),
+                  target.matches(file: current.file),
                   SGSpeechSettings.recognitionLanguage == language else { return nil }
             return current
         }
@@ -538,15 +538,21 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 return context.engine.messages.storeLocallyTranscribedAudio(target: target, text: canPunctuate(current) ? processed : original)
             }
         }
+        |> then(.single(false))
+        |> take(1)
         |> deliverOnMainQueue).startStrict(next: { [weak self, weak request] stored in
             guard let self, let request, self.transcribeDisposable === request else { return }
             self.transcribeDisposable = nil
             self.localTranscriptionTarget = nil
             request.dispose()
-            guard !stored, let current = self.arguments, target.matches(current.message) else { return }
+            guard !stored else { return }
+            // A replacement transcript may already be visible. A removed or pending
+            // attribute has no text to expand and must leave the button tappable.
+            if let current = self.arguments, !target.matches(current.message), target.containsAudio(in: current.message),
+               transcribedText(message: EngineMessage(current.message)) != nil { return }
             self.audioTranscriptionState = .collapsed
             self.requestUpdateLayout(true)
-            if explicit, SGSpeechSettings.recognitionLanguage == language {
+            if explicit, let current = currentRequest() {
                 let presentationData = context.sharedContext.currentPresentationData.with { $0 }
                 let text = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Не удалось расшифровать голосовое. Проверьте загрузку аудио, язык и доступ к распознаванию речи." : "Could not transcribe this voice message. Check that the audio is downloaded, the language is available and speech recognition is allowed."
                 let tip = UndoOverlayController(presentationData: presentationData, content: .universal(animation: "Transcribe", scale: 0.06, colors: [:], title: nil, text: text, customUndoText: nil, timeout: 5.0), elevatedLayout: false, position: .top, animateInAsReplacement: false, action: { _ in false })
@@ -555,11 +561,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         }))
     }
 
-    private func cancelLocalTranscription() {
+    private func cancelLocalTranscription(collapse: Bool = true) {
         self.localTranscriptionTarget = nil
         self.transcribeDisposable?.dispose()
         self.transcribeDisposable = nil
-        self.audioTranscriptionState = .collapsed
+        if collapse { self.audioTranscriptionState = .collapsed }
     }
 
     private func presentAudioTranscriptionTooltip(finished: Bool) -> Bool {
@@ -630,10 +636,12 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         let forcedAudioTranscriptionText = self.forcedAudioTranscriptionText
         
         return { [weak self] arguments in
-            let cancelTranscription = localTarget.map { target in
-                currentContext !== arguments.context || !target.containsAudio(in: arguments.message) || target.resourceId != EngineMediaResource.Id(arguments.file.resource.id)
+            let transcribedText = forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(arguments.message))
+            let collapseTranscription = localTarget.map { target in
+                currentContext !== arguments.context || !target.matches(file: arguments.file) || !target.containsAudio(in: arguments.message)
+                    || (transcribedText == nil && !target.matches(arguments.message))
             } ?? false
-            let audioTranscriptionState: AudioTranscriptionButtonComponent.TranscriptionState = cancelTranscription ? .collapsed : previousTranscriptionState
+            let audioTranscriptionState: AudioTranscriptionButtonComponent.TranscriptionState = collapseTranscription ? .collapsed : previousTranscriptionState
             return (CGFloat.greatestFiniteMagnitude, { [weak self] constrainedSize in
                 let titleFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 16.0 / 17.0))
                 let descriptionFont = Font.with(size: floor(arguments.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
@@ -851,8 +859,6 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         }
                     }
                 }
-                
-                let transcribedText = forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(arguments.message))
                 
                 switch audioTranscriptionState {
                 case .expanded where transcribedText == nil:
@@ -1146,9 +1152,11 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     
                     return (fittedLayoutSize, { [weak self] synchronousLoads, animation, info in
                         if let strongSelf = self {
-                            if let target = strongSelf.localTranscriptionTarget,
-                               strongSelf.context !== arguments.context || !target.containsAudio(in: arguments.message) || target.resourceId != EngineMediaResource.Id(arguments.file.resource.id) {
-                                strongSelf.cancelLocalTranscription()
+                            if let target = strongSelf.localTranscriptionTarget {
+                                let sameAudio = strongSelf.context === arguments.context && target.matches(file: arguments.file) && target.containsAudio(in: arguments.message)
+                                if !sameAudio || !target.matches(arguments.message) {
+                                    strongSelf.cancelLocalTranscription(collapse: !sameAudio || transcribedText == nil)
+                                }
                             }
                             strongSelf.context = arguments.context
                             strongSelf.presentationData = arguments.presentationData

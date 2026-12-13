@@ -33,8 +33,12 @@ public struct LocalAudioTranscriptionTarget {
               !message.containsSecretMedia, message.minAutoremoveOrClearTimeout != viewOnceTimeout else { return false }
         return message.media.contains { media in
             guard let file = media as? TelegramMediaFile, file.isVoice || file.isInstantVideo else { return false }
-            return file.fileId == self.fileId && EngineMediaResource.Id(file.resource.id) == self.resourceId
+            return self.matches(file: file)
         }
+    }
+
+    public func matches(file: TelegramMediaFile) -> Bool {
+        return file.fileId == self.fileId && EngineMediaResource.Id(file.resource.id) == self.resourceId
     }
 
     public func matches(_ message: Message) -> Bool {

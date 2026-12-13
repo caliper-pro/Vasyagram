@@ -12,6 +12,8 @@ paths = [
     "submodules/TelegramCore/Tests/LocalAudioTranscriptionTargetTests.swift",
     "submodules/Media/ConvertOpusToAAC/Sources/ConvertOpusToAAC.swift",
     "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
+    "submodules/MediaPlayer/Sources/SoftwareVideoSource.swift",
+    "submodules/MediaPlayer/Tests/VoiceConversionTests.swift",
     "Telegram/NotificationService/Sources/NotificationService.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",

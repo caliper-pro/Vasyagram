@@ -896,6 +896,21 @@ import SwiftSignalKit
         unblock.signal()
         await waitForRelease(3)
         self.check(replies.with { $0 } == 0, "Cancelled converter returned a partial file")
+
+        // A pre-existing destination must fail before the first read and remain intact.
+        let sentinel = Data("occupied".utf8)
+        try sentinel.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let attemptedRead = Atomic(value: false)
+        let failed = await (writeAAC(allocateTempFile: {
+            AACOutputFile(path: url.path) { _ = releases.modify { $0 + 1 } }
+        }) {
+            return { _ = attemptedRead.swap(true); return nil }
+        } |> map { $0 == nil }
+          |> timeout(5, queue: .mainQueue(), alternate: .single(false))).get()
+        for _ in 0 ..< 150 where releases.with({ $0 }) < 4 { await self.pause(20) }
+        let contents = try Data(contentsOf: url)
+        self.check(failed && !attemptedRead.with { $0 } && releases.with { $0 } == 4 && contents == sentinel, "Writer failure read input, lost the destination or leaked its lease")
     }
 
     private func testTranscriptProcessing() async {

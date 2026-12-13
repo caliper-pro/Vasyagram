@@ -18,12 +18,18 @@ public final class AACOutputFile {
     }
 }
 
-func writeAAC(allocateTempFile: @escaping () -> AACOutputFile, makeReader: @escaping () -> () -> CMSampleBuffer?) -> Signal<AACOutputFile?, NoError> {
+func writeAAC(allocateTempFile: @escaping () -> AACOutputFile, makeReader: @escaping () -> (() -> CMSampleBuffer?)?) -> Signal<AACOutputFile?, NoError> {
     return Signal { subscriber in
         let job = AACWriter()
         job.queue.async {
             guard !job.cancelled.with({ $0 }) else { return }
-            job.start(output: allocateTempFile(), read: makeReader(), subscriber: subscriber)
+            guard let read = makeReader() else {
+                subscriber.putNext(nil)
+                subscriber.putCompletion()
+                return
+            }
+            guard !job.cancelled.with({ $0 }) else { return }
+            job.start(output: allocateTempFile(), read: read, subscriber: subscriber)
         }
         return ActionDisposable { job.cancel() }
     }
