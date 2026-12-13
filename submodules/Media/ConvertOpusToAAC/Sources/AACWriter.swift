@@ -18,7 +18,7 @@ public final class AACOutputFile {
     }
 }
 
-func writeAAC(allocateTempFile: @escaping () -> AACOutputFile, makeReader: @escaping () -> (() -> CMSampleBuffer?)?) -> Signal<AACOutputFile?, NoError> {
+func writeAAC(onFinishStarted: (() -> Void)? = nil, allocateTempFile: @escaping () -> AACOutputFile, makeReader: @escaping () -> (() -> CMSampleBuffer?)?) -> Signal<AACOutputFile?, NoError> {
     return Signal { subscriber in
         let job = AACWriter()
         job.queue.async {
@@ -29,7 +29,7 @@ func writeAAC(allocateTempFile: @escaping () -> AACOutputFile, makeReader: @esca
                 return
             }
             guard !job.cancelled.with({ $0 }) else { return }
-            job.start(output: allocateTempFile(), read: read, subscriber: subscriber)
+            job.start(output: allocateTempFile(), read: read, onFinishStarted: onFinishStarted, subscriber: subscriber)
         }
         return ActionDisposable { job.cancel() }
     }
@@ -55,7 +55,7 @@ private final class AACWriter {
         self.writer = nil
     }
 
-    func start(output: AACOutputFile, read: @escaping () -> CMSampleBuffer?, subscriber: Subscriber<AACOutputFile?, NoError>) {
+    func start(output: AACOutputFile, read: @escaping () -> CMSampleBuffer?, onFinishStarted: (() -> Void)?, subscriber: Subscriber<AACOutputFile?, NoError>) {
         func complete(_ file: AACOutputFile?) {
             subscriber.putNext(file)
             subscriber.putCompletion()
@@ -64,7 +64,8 @@ private final class AACWriter {
         let settings: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 48000,
                                        AVEncoderBitRateKey: 32000, AVNumberOfChannelsKey: 1]
         let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings)
-        guard let writer = try? AVAssetWriter(outputURL: URL(fileURLWithPath: output.path), fileType: .m4a),
+        guard !FileManager.default.fileExists(atPath: output.path),
+              let writer = try? AVAssetWriter(outputURL: URL(fileURLWithPath: output.path), fileType: .m4a),
               writer.canAdd(input) else { return complete(nil) }
         writer.add(input)
         guard writer.startWriting() else { return complete(nil) }
@@ -94,12 +95,13 @@ private final class AACWriter {
                     self.finishing = true
                     input.markAsFinished()
                     writer.finishWriting {
-                        self.queue.async {
+                        self.queue.justDispatch {
                             self.writer = nil
                             guard !self.cancelled.with({ $0 }) else { return }
                             complete(writer.status == .completed ? output : nil)
                         }
                     }
+                    onFinishStarted?()
                     return
                 }
             }
