@@ -493,14 +493,24 @@
     {
       "android_key": "showFeedTab",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Opt-in News tab built from local channel history. The tab appears or disappears immediately and releases history views when disabled. Server News and For you are unavailable on layer 233.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ApplicationContext.swift",
+        "submodules/TelegramUI/Sources/TelegramRootController.swift"
+      ]
     },
     {
       "android_key": "showFeedUnreadCounter",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "News tab counts loaded posts newer than the local read mark, one per album. The count is limited to the loaded window. Marks are separate per account and category.",
+      "implementation_paths": [
+        "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsScreen.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift"
+      ]
     },
     {
       "android_key": "stickerSize",
@@ -693,8 +703,12 @@
     {
       "android_key": "widePostsInFeed",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Wide rows by default, optional inset column for both the local feed and its search results. Independent of the native compact or expanded display mode.",
+      "implementation_paths": [
+        "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsScreenNode.swift",
+        "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsSearchContentNode.swift"
+      ]
     },
     {
       "android_key": "widePostsInChannels",
@@ -1620,9 +1634,9 @@
     },
     {
       "id": "feed",
-      "status": "pending",
+      "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
-      "note": "Channel feed, exclusions, categories and archive policy."
+      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, named and hidden categories with separate read marks. Search and badge cover loaded posts. Android category emoji and unrestricted history coverage are pending. Device checks are pending."
     },
     {
       "id": "pillstack",

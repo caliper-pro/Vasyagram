@@ -3,6 +3,18 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "local_channel_feed",
+      "state": "not_run",
+      "steps": "Enable Channel feed in Vasyagram Features. Open News, use the menu and the tab long press to edit channels. Exclude a channel, include the archive, add a category containing the excluded channel, then rename, hide, restore or delete it. Test Cancel and Done, a second account, relaunch, and toggling the tab and counter. Search a channel name, text and a caption of a grouped post. Check the settings export.",
+      "expected": "News defaults off and opens a single local page. The archive defaults off. Categories override main exclusions and have separate read positions per account. An album counts once. Mark all read affects only the chosen feed. Search stays in the current window with no News API call. Only the three presentation switches enter the backup. Disabling the tab releases its feed and preserves the other tabs."
+    },
+    {
+      "id": "local_feed_frames",
+      "state": "not_run",
+      "steps": "Record the feed in light and dark modes with simctl, including an empty category, a long category title, albums, search, both post widths and Compact to Expanded and back. Review time-labelled frames with tools/animation_sheet.py.",
+      "expected": "The selected title fits beside the menu. No For you page or old category posts flash during a switch. The search and feed use the same margins. During the native 0.5 s mode spring, row headers, avatars and thumbnails travel together. No detached avatar, clipped post, duplicated thumbnail or gap should persist after the transition."
+    },
+    {
       "id": "settings_entry",
       "state": "not_run",
       "steps": "Open the main settings screen, then tap Vasyagram Features below Vasyagram.",
