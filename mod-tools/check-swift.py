@@ -1,5 +1,7 @@
-"""Parse our changed files with Xcode's Swift frontend, without resolving app dependencies."""
+"""Parse changed app sources and run the standalone feature and packaging tests on macOS."""
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -177,4 +179,24 @@ paths += [
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)
-print(f"All {len(paths)} Swift files parsed. Type checking and an IPA build are separate steps.")
+print(f"All {len(set(paths))} Swift files parsed. Running host tests.", flush=True)
+subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "mod-tools/tests", "-v"], cwd=root, check=True)
+
+settings = root / "Swiftgram/SGSimpleSettings/Sources"
+tests = {
+    "SGInlineResults": [settings / "SGInlineResults.swift", settings / "SGPollResultsPreview.swift"],
+    "SGAppStorage": [settings / "SGAppStorage.swift"],
+    "SGPushEnvironment": [settings / "SGPushEnvironment.swift"],
+    "SGPrivacySettings": [settings / "SGPrivacySettings.swift", settings / "SGVoiceChanger.swift"],
+    "SGVoiceChanger": [settings / "SGVoiceChanger.swift", settings / "SGPrivacySettings.swift"],
+    "ExteraTextFilter": [settings / "SGZalgoFilter.swift"],
+    "ICloudFileAccess": [root / "submodules/ICloudResources/Sources/ICloudFileAccess.swift"],
+}
+with tempfile.TemporaryDirectory(prefix="vasyagram-tests-") as directory:
+    for name, sources in tests.items():
+        print(f"Testing {name}", flush=True)
+        binary = Path(directory) / name
+        test = root / "mod-tools/tests" / f"{name}Tests.swift"
+        subprocess.run(["xcrun", "swiftc", "-warnings-as-errors", *sources, test, "-o", binary], cwd=root, check=True)
+        subprocess.run([binary], cwd=root, check=True)
+print("Host checks passed. Full iOS type checking requires the IPA build.")
