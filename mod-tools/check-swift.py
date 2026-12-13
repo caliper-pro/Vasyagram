@@ -133,6 +133,7 @@ paths += [
 paths += [
     "mod-tools/tests/PortablePluginTests.swift",
     "mod-tools/tests/PluginRuntimeTestApp.swift",
+    "mod-tools/tests/MessageImageExportTests.swift",
     "mod-tools/tests/SimulatorTestSceneDelegate.swift",
 ]
 paths += [

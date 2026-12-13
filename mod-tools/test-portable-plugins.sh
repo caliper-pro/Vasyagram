@@ -73,6 +73,10 @@ for i in $(seq 1 180); do
     cat "$container/Documents/plugin-runtime-result.json"
     cp "$container/Documents/plugin-runtime-result.json" "$report/"
     python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["passed"] else 1)' "$container/Documents/plugin-runtime-result.json"
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+      echo 'Testing PNG export and recording the preview on the same CI simulator'
+      python3 "$root/mod-tools/test-message-images.py" "$device" "$report"
+    fi
     exit 0
   fi
   sleep 1

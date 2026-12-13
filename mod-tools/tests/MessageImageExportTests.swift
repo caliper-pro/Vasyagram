@@ -1,0 +1,128 @@
+import Foundation
+import UIKit
+
+/// Standalone simulator host for the production renderer and preview. All inputs are synthetic.
+@main final class MessageImageExportTests: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
+    var window: UIWindow?
+    private let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    private let options = SGMessageImageOptions(watermark: true, source: true, authors: true, time: true)
+    private var checks = 0
+    private var failures: [String] = []
+
+    private func check(_ condition: Bool, _ description: String) {
+        self.checks += 1
+        if !condition { self.failures.append(description) }
+    }
+
+    private func fixtures() throws -> [SGExportMessage] {
+        let url = self.documents.appendingPathComponent("fixture.png")
+        let data = UIGraphicsImageRenderer(size: CGSize(width: 300, height: 96)).pngData { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 300, height: 96))
+            UIColor.systemYellow.setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 220, y: 12, width: 52, height: 52))
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(x: 0, y: 68, width: 300, height: 28))
+        }
+        try data.write(to: url)
+        return [
+            SGExportMessage(text: "Встретимся у моря?", photo: nil, outgoing: false, channel: nil, author: "Аня", time: "17:04"),
+            SGExportMessage(text: "Да, к закату 🌅", photo: nil, outgoing: true, channel: nil, author: "Миша", time: "17:05"),
+            SGExportMessage(text: "Прогноз на вечер · +21 °C", photo: url, outgoing: false, channel: "Погода", author: nil, time: "17:06")
+        ]
+    }
+
+    private func testPages(_ messages: [SGExportMessage]) throws {
+        func render(_ selection: [SGExportMessage], cancel: Bool = false) throws -> SGMessageImageExport {
+            try SGMessageImageExport.render(messages: selection, options: self.options, dark: false, cancelled: { cancel })
+        }
+        let missing = SGExportMessage(text: "caption", photo: self.documents.appendingPathComponent("missing.png"), outgoing: false, channel: nil, author: nil, time: "17:04")
+        self.check((try? render([])) == nil, "Empty selection")
+        self.check((try? render(Array(repeating: messages[0], count: 101))) == nil, "Selection limit")
+        self.check((try? render(messages + [missing])) == nil, "Missing photo discarded only part of the selection")
+        self.check((try? render(messages, cancel: true)) == nil, "Cancellation")
+        let long = SGExportMessage(text: String(repeating: "Город 👩🏽‍🚀 e\u{301} 窗 🌊\n", count: 220), photo: nil, outgoing: false, channel: nil, author: nil, time: "18:00")
+        var pages: SGMessageImageExport? = try render([long] + Array(repeating: messages[1], count: 99))
+        let files = pages!.pages.map(\.url)
+        self.check(files.count > 2, "Long text and 100 messages must paginate")
+        for (i, file) in files.enumerated() {
+            let image = UIImage(contentsOfFile: file.path)?.cgImage
+            self.check(image?.width == 780 && (1 ... 4096).contains(image?.height ?? 0), "Invalid PNG dimensions on page \(i)")
+            self.check(file.lastPathComponent == String(format: "Vasyagram-%03d.png", i + 1), "Unordered pages")
+        }
+        pages = nil
+        self.check(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }, "Temporary pages survived document release")
+    }
+
+    private func pause(_ milliseconds: UInt64) async {
+        try? await Task.sleep(nanoseconds: milliseconds * 1_000_000)
+    }
+
+    private func testPreview(_ messages: [SGExportMessage], dark: Bool, host: UIViewController) async throws {
+        let theme = dark ? "dark" : "light"
+        let document = try SGMessageImageExport.render(messages: messages, options: self.options, dark: dark)
+        self.check(document.pages.count == 1, "Unexpected page count in \(theme) preview")
+        let png = self.documents.appendingPathComponent("export-\(theme).png")
+        try Data(contentsOf: document.pages[0].url).write(to: png, options: .atomic)
+        var saved = self.options
+        var validations = 0
+        let preview = SGMessageImagePreview(messages: messages, options: self.options, russian: !dark, dark: dark, saveOptions: { saved = $0 }, validate: { completion in
+            validations += 1
+            completion(false)
+        })
+        let navigation = UINavigationController(rootViewController: preview)
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: true)
+        await self.pause(1100)
+        guard let share = preview.navigationItem.rightBarButtonItem, let action = share.action else {
+            self.failures.append("Missing share button")
+            return
+        }
+        let table = preview.tableView!
+        self.check(table.numberOfRows(inSection: 1) == 1 && share.isEnabled, "\(theme) preview not ready")
+        guard let toggle = table.cellForRow(at: IndexPath(row: 1, section: 0))?.accessoryView as? UISwitch else {
+            self.failures.append("Missing author switch")
+            return
+        }
+        toggle.setOn(false, animated: true)
+        toggle.sendActions(for: .valueChanged)
+        self.check(!saved.authors && saved.source && !share.isEnabled, "Author change or pending share state")
+        self.check(preview.tableView(table, numberOfRowsInSection: 1) == 0, "Previous names remain in preview data")
+        await self.pause(750)
+        self.check(share.isEnabled && table.numberOfRows(inSection: 1) == 1, "Replacement page not ready")
+        UIApplication.shared.sendAction(action, to: share.target, from: share, for: nil)
+        await self.pause(650)
+        self.check(validations == 1 && !share.isEnabled && table.numberOfRows(inSection: 1) == 0 && preview.presentedViewController == nil, "Invalidated preview still shareable")
+        host.dismiss(animated: true)
+        await self.pause(850)
+    }
+
+    func connect(to scene: UIWindowScene) {
+        guard self.window == nil else { return }
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        host.view.backgroundColor = .systemGroupedBackground
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        self.window = window
+        Task { @MainActor in
+            do {
+                let messages = try self.fixtures()
+                try self.testPages(messages)
+                try Data().write(to: self.documents.appendingPathComponent("export-ready"))
+                while !FileManager.default.fileExists(atPath: self.documents.appendingPathComponent("export-start").path) {
+                    await self.pause(100)
+                }
+                await self.pause(450)
+                for dark in [false, true] {
+                    try await self.testPreview(messages, dark: dark, host: host)
+                }
+            } catch {
+                self.failures.append(String(describing: error))
+            }
+            let result: [String: Any] = ["passed": self.failures.isEmpty, "failures": self.failures, "checks": self.checks, "scale": scene.screen.scale]
+            let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+            try data.write(to: self.documents.appendingPathComponent("export-result.json"), options: .atomic)
+        }
+    }
+}
