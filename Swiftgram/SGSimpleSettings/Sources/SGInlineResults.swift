@@ -88,7 +88,8 @@ public enum SGInlineResults {
 
     public static let currencyRatesUpdated = Notification.Name("Vasyagram.CurrencyRatesUpdated")
 
-    private static let currencyCodes = Set(Locale.commonISOCurrencyCodes + ["BTC", "ETH", "SOL", "TON", "USDT", "XTR"])
+    // NSLocale exposes this same list on iOS 15. Locale's Swift property requires iOS 16.
+    private static let currencyCodes = Set(NSLocale.commonISOCurrencyCodes + ["BTC", "ETH", "SOL", "TON", "USDT", "XTR"])
     private static let currencyAliases: [(String, String)] = {
         var aliases: [String: String] = [:]
         for code in currencyCodes { aliases[code.lowercased()] = code }

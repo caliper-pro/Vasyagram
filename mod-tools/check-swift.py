@@ -199,6 +199,12 @@ print(f"All {len(set(paths))} Swift files parsed. Running host tests.", flush=Tr
 subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "mod-tools/tests", "-v"], cwd=root, check=True)
 
 settings = root / "Swiftgram/SGSimpleSettings/Sources"
+ios_sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
+ios_typecheck = ["xcrun", "--sdk", "iphoneos", "swiftc", "-typecheck", "-warnings-as-errors",
+                 "-sdk", ios_sdk, "-target", "arm64-apple-ios15.0"]
+print("Checking standalone settings against the app's iOS 15 deployment target", flush=True)
+subprocess.run([*ios_typecheck, *sorted(settings.glob("SG*.swift"))], cwd=root, check=True)
+
 tests = {
     "SGExteraSettings": [settings / source for source in (
         "SGExteraSettings.swift", "SGPrivacySettings.swift", "SGVoiceChanger.swift",
