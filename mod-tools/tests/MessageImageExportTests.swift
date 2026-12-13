@@ -275,6 +275,7 @@ import UIKit
         period.set(nil, start: false)
         self.check(period.timestamps == (0 ..< Int32.max), "Clearing the dates left a hidden range")
         try await self.testAccountFiles(photo: photo, size: Int64(image.count))
+        try await self.testAccountMedia(photo: photo, size: Int64(image.count))
     }
 
     private func testAccountFiles(photo: URL, size: Int64) async throws {
@@ -342,6 +343,76 @@ import UIKit
             _ = try await Export.buildAccount(options: options, source: contactsOnly, russian: false, progress: { _, _ in })
             self.failures.append("Account change during export produced a shareable document")
         } catch Export.Failure.unavailable {}
+    }
+
+    private func testAccountMedia(photo: URL, size: Int64) async throws {
+        typealias Export = SGHistoryExport
+        typealias Category = SGHistoryExportOptions.Category
+        var options = SGHistoryExportOptions()
+        options.exportTypes = Category.assetsMask
+        options.exportFormat = .both
+        options.exportMediaTypes = 0
+        let audio = self.documents.appendingPathComponent("track.wav")
+        // Mono PCM, 8 kHz, four unsigned 8-bit samples.
+        let wav = Data([82,73,70,70,40,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,
+                        1,0,1,0,64,31,0,0,64,31,0,0,1,0,8,0,100,97,116,97,4,0,0,0,128,129,128,127])
+        try wav.write(to: audio)
+        defer { try? FileManager.default.removeItem(at: audio) }
+        var downloads: [String] = []
+        var cursors: [Category: [Int32]] = [:]
+        let picture = Export.Attachment(kind: .photo, size: size, mimeType: "image/jpeg", load: {
+            downloads.append("photo")
+            return photo
+        })
+        let track = Export.Attachment(kind: .file, size: Int64(wav.count), mimeType: "audio/wav", load: {
+            downloads.append("music")
+            return audio
+        })
+        let large = Export.Attachment(kind: .video, size: 8388609, mimeType: "video/mp4", load: { throw Export.Failure.unavailable })
+        let missing = Export.Attachment(kind: .photo, size: size + 1, mimeType: "image/jpeg", load: { photo })
+        var valid = true
+        var source = Export.AccountSource(profile: { throw Export.Failure.unavailable }, contacts: { throw Export.Failure.unavailable }, dialogs: { throw Export.Failure.unavailable }, verify: {
+            guard valid else { throw Export.Failure.unavailable }
+        }, assets: { category, cursor in
+            cursors[category, default: []].append(cursor)
+            let avatar = Export.Asset(id: 5, timestamp: 1, attachment: picture)
+            switch (category, cursor) {
+            case (.profilePictures, 0): return ([avatar], 100)
+            case (.profilePictures, 100): return ([avatar, .init(id: 9, timestamp: 2, attachment: missing)], nil)
+            case (.stories, 0): return ([], 60)
+            case (.stories, 60): return ([.init(id: 8, timestamp: 3, attachment: large)], 8)
+            case (.stories, 8): return ([.init(id: 5, timestamp: 4, attachment: picture, text: "<script>story</script>", expires: 60, pinned: true)], nil)
+            case (.profileMusic, 0): return ([], 32)
+            case (.profileMusic, 32): return ([.init(id: 5, timestamp: 5, attachment: track, text: "A & B — ../song")], nil)
+            default: throw Export.Failure.unavailable
+            }
+        })
+        let media = try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
+        self.check(cursors == [.profilePictures: [0, 100], .stories: [0, 60, 8], .profileMusic: [0, 32]], "Empty or filtered media page ended pagination")
+        self.check(downloads == ["photo", "photo"] && media.files == 2 && media.skippedFiles == 2, "Profile media filtering or deduplication failed")
+        self.check(media.accountCounts?.assets == 5 && media.count == 0 && media.accountCounts?.chats == nil, "Media-only account counts")
+        guard let zip = media.output else { throw Export.Failure.storage }
+        try FileManager.default.copyItem(at: zip, to: self.documents.appendingPathComponent("account-media.zip"))
+        valid = false
+        do {
+            try await media.verify?()
+            self.failures.append("Changed story was accepted before saving")
+        } catch Export.Failure.unavailable {}
+        valid = true
+        options.exportTypes = Category.profileMusic.rawValue
+        options.exportMediaTypes = SGHistoryExportOptions.Media.file.rawValue
+        let music = try await Export.buildAccount(options: options, source: source, russian: true, progress: { _, _ in })
+        self.check(downloads == ["photo", "photo", "music"] && music.files == 1 && music.accountCounts?.assets == 1, "Files switch did not download just the selected track")
+        guard let musicZip = music.output else { throw Export.Failure.storage }
+        try FileManager.default.copyItem(at: musicZip, to: self.documents.appendingPathComponent("account-music.zip"))
+        for category in [Category.profileMusic, .profilePictures, .stories] {
+            options.exportTypes = category.rawValue
+            source.assets = { _, cursor in ([], cursor == 0 ? 10 : (category == .stories ? 11 : 9)) }
+            do {
+                _ = try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
+                self.failures.append("Reversed account media cursor was accepted")
+            } catch Export.Failure.unavailable {}
+        }
     }
 
     private func testHistoryScreen(host: UIViewController, dark: Bool) async {
@@ -417,7 +488,7 @@ import UIKit
             }, contacts: { [] }, dialogs: { [] }, verify: {
                 verified += 1
                 if verified > 1 { throw SGHistoryExport.Failure.unavailable }
-            })
+            }, assets: { _, _ in ([], nil) })
         })
         let navigation = UINavigationController(rootViewController: screen)
         navigation.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -434,7 +505,7 @@ import UIKit
             screen.tableView(table, didSelectRowAt: IndexPath(row: row, section: section))
             table.layoutIfNeeded()
         }
-        self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
+        self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 1) == 5 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
         let author = IndexPath(row: 6, section: 2)
         table.scrollToRow(at: author, at: .middle, animated: true)
         await self.pause(650)
@@ -455,6 +526,22 @@ import UIKit
         select(1, 0)
         self.check(!button.isEnabled, "Empty selection enabled Start")
         await self.pause(450)
+        select(1, 2)
+        select(1, 3)
+        self.check(button.isEnabled && table.numberOfSections == 5 && table.numberOfRows(inSection: 4) == 1, "Photos and stories should only have a size limit")
+        await self.pause(450)
+        select(1, 4)
+        self.check(table.numberOfRows(inSection: 4) == 2, "Profile music should add only Files")
+        await self.pause(500)
+        let files = IndexPath(row: 1, section: 4)
+        table.scrollToRow(at: files, at: .bottom, animated: true)
+        await self.pause(650)
+        self.check(table.cellForRow(at: files)?.textLabel?.text == (dark ? "Files" : "Файлы"), "Wrong music attachment choice")
+        select(4, 1)
+        self.check(SGHistoryExportOptions.current.includes(.file) && SGHistoryExportOptions.current.includes(.photo), "Music switch changed photo selection")
+        await self.pause(450)
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: true)
+        await self.pause(650)
         select(1, 0)
         let original = table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y
         tap()
@@ -464,7 +551,7 @@ import UIKit
         self.check(verified == 0 && button.title == (dark ? "Start" : "Начать"), "Stopped account export became shareable")
         tap()
         await self.pause(950)
-        self.check(verified == 1 && button.title == (dark ? "Save" : "Сохранить"), "Profile-only export did not complete")
+        self.check(verified == 1 && button.title == (dark ? "Save" : "Сохранить"), "Profile and media export did not complete")
         self.check(abs(table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y - original) < 1, "Profile row moved on completion")
         if dark {
             granted = false

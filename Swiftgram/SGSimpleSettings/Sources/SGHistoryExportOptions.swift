@@ -11,14 +11,15 @@ public struct SGHistoryExportOptions: Codable, Equatable {
     }
 
     public enum Category: Int, CaseIterable {
-        case profile = 0x001, contacts = 0x004
+        case profile = 0x001, contacts = 0x004, profilePictures = 0x002, stories = 0x800, profileMusic = 0x1000
         case personalChats = 0x020, botChats = 0x040, privateGroups = 0x080, publicGroups = 0x100
         case privateChannels = 0x200, publicChannels = 0x400
 
         public static let directMask = personalChats.rawValue | botChats.rawValue
         public static let groupsChannelsMask = privateGroups.rawValue | publicGroups.rawValue | privateChannels.rawValue | publicChannels.rawValue
         public static let chatsMask = directMask | groupsChannelsMask
-        public static let supportedMask = profile.rawValue | contacts.rawValue | chatsMask
+        public static let assetsMask = profilePictures.rawValue | stories.rawValue | profileMusic.rawValue
+        public static let supportedMask = profile.rawValue | contacts.rawValue | assetsMask | chatsMask
         public var isChat: Bool { self.rawValue & Self.chatsMask != 0 }
     }
 
@@ -56,6 +57,12 @@ public struct SGHistoryExportOptions: Codable, Equatable {
     }
 
     public var hasChats: Bool { self.exportTypes & Category.chatsMask != 0 }
+    public var hasAccountAttachments: Bool { self.exportTypes & (Category.chatsMask | Category.assetsMask) != 0 }
+    /// Profile photos and stories use just the size limit. Music also honours the Files switch.
+    public var accountMediaChoices: [Media] {
+        if self.hasChats { return Media.allCases }
+        return self.includes(.profileMusic) ? [.file] : []
+    }
     public var hasGroupsOrChannels: Bool { self.exportTypes & Category.groupsChannelsMask != 0 }
     public var onlyMyMessages: Bool {
         get { self.exportFullChats & Category.groupsChannelsMask == 0 }

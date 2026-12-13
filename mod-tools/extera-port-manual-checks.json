@@ -9,6 +9,12 @@
       "expected": "The sheet enters and leaves as one in about half a second. Controls stay aligned during progress. Only my messages appears for groups and channels. Attachments appear for any chat selection. Each eligible chat occurs once. Private and bot dialogs retain both authors. Own-only filters old and new group messages by account ID before downloading media. The HTML and JSON indexes link to the correct directories."
     },
     {
+      "id": "account_export_media",
+      "state": "not_run",
+      "steps": "Export profile photos, archived stories and profile music individually and together. Use multiple pages, photo and video stories, reposts, protected and spoiler stories, and an attachment larger than the limit. Toggle Files and repeat with no chats. Delete or protect an included story after the archive is prepared, then tap Save.",
+      "expected": "The sheet moves as one in both themes and the account rows stay still during progress. Photos and stories show the size limit only. Music adds Files. The indexes contain each eligible item once, relative links and skip reasons. Files controls audio downloads without suppressing the track list. Reposts, protected and spoiler stories stay out. A changed story prevents saving the prepared archive."
+    },
+    {
       "id": "account_export_access",
       "state": "not_run",
       "steps": "Stop an account export during a download. Change account or revoke chat access during export and again before Save. Change the categories after completion. Restore an older schema 3 settings backup then one with custom export categories.",

@@ -77,7 +77,7 @@ final class SGHistoryExport {
     private(set) var files = 0
     private(set) var skippedFiles = 0
     private(set) var output: URL?
-    private(set) var accountCounts: (contacts: Int?, chats: Int?)?
+    private(set) var accountCounts: (contacts: Int?, chats: Int?, assets: Int?)?
     private(set) var verify: (@MainActor () async throws -> Void)?
 
     private init(folderName: String) { self.folderName = folderName }
@@ -125,7 +125,7 @@ final class SGHistoryExport {
                     let id = migrated ? Int32.min + message.id : message.id
                     var file: String?
                     if let attachment = message.attachment, options.includes(attachment.kind) {
-                        file = try await self.copy(attachment, to: folder, id: id, limit: options.exportSizeLimit)
+                        file = try await self.copy(attachment, to: folder, directory: "media", id: Int64(id), limit: options.exportSizeLimit)
                         if file == nil { self.skippedFiles += 1 }
                     }
                     guard !message.text.isEmpty || file != nil else { continue }
@@ -157,17 +157,18 @@ final class SGHistoryExport {
 
     private func pageURL(_ index: Int) -> URL { self.root.appendingPathComponent("page-\(index)") }
 
-    private func copy(_ attachment: Attachment, to folder: URL, id: Int32, limit: Int) async throws -> String? {
+    private func copy(_ attachment: Attachment, to folder: URL, directory: String, id: Int64, limit: Int) async throws -> String? {
         // Never use a sender-provided filename or extension as a path or an HTML attribute.
         let extensions = ["image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
                           "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov", "audio/mpeg": "mp3",
-                          "audio/ogg": "ogg", "audio/mp4": "m4a", "application/x-tgsticker": "tgs", "application/pdf": "pdf",
+                          "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/flac": "flac", "audio/wav": "wav",
+                          "application/x-tgsticker": "tgs", "application/pdf": "pdf",
                           "text/plain": "txt", "application/zip": "zip"]
         guard let size = attachment.size, size > 0, size <= Int64(limit), let source = try await attachment.load() else { return nil }
         try Task.checkCancellation()
         let values = try? source.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
         guard values?.isRegularFile == true, values?.isSymbolicLink == false, values?.fileSize == Int(size) else { return nil }
-        let name = "media/\(id)." + (extensions[attachment.mimeType.lowercased()] ?? "bin")
+        let name = "\(directory)/\(id)." + (extensions[attachment.mimeType.lowercased()] ?? "bin")
         let target = folder.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
         try FileManager.default.copyItem(at: source, to: target)
@@ -270,14 +271,36 @@ extension SGHistoryExport {
         let prepare: @MainActor (_ onlyMine: Bool) async throws -> (load: Load, migrated: Load?)?
     }
 
+    struct Asset {
+        let id: Int64
+        let timestamp: Int32
+        let attachment: Attachment
+        var text: String? = nil
+        var expires: Int32? = nil
+        var pinned: Bool? = nil
+    }
+
+    typealias AssetLoad = @MainActor (Options.Category, Int32) async throws -> (items: [Asset], next: Int32?)
+
     struct AccountSource {
         let profile: @MainActor () async throws -> Person
         let contacts: @MainActor () async throws -> [Person]
         let dialogs: @MainActor () async throws -> [Dialog]
         let verify: @MainActor () async throws -> Void
+        var assets: AssetLoad = { _, _ in throw Failure.unavailable }
     }
 
     private struct Index: Encodable {
+        struct AssetEntry: Encodable {
+            let id: Int64
+            let date: String
+            let text: String?
+            let expires: String?
+            let pinned: Bool?
+            let file: String?
+            let skipReason: String?
+        }
+
         struct Chat: Encodable {
             let name: String
             let category: Int
@@ -288,7 +311,56 @@ extension SGHistoryExport {
 
         var personalInformation: Person?
         var contacts: [Person]?
+        var profilePictures: [AssetEntry]?
+        var stories: [AssetEntry]?
+        var profileMusic: [AssetEntry]?
         var chats: [Chat]?
+    }
+
+    private func writeAssets(_ category: Options.Category, options: Options, load: AssetLoad, progress: Progress) async throws -> [Index.AssetEntry]? {
+        guard options.includes(category) else { return nil }
+        let directory: String
+        switch category {
+        case .profilePictures: directory = "profile_pictures"
+        case .stories: directory = "stories"
+        case .profileMusic: directory = "profile_music"
+        default: throw Failure.unavailable
+        }
+        let formatter = ISO8601DateFormatter()
+        func date(_ timestamp: Int32) -> String { formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp))) }
+        var entries: [Index.AssetEntry] = []
+        var seen = Set<Int64>()
+        var cursor: Int32 = 0
+        while true {
+            try Task.checkCancellation()
+            let page = try await load(category, cursor)
+            if let next = page.next {
+                // Story IDs descend. The other APIs use an increasing offset into the raw list.
+                guard next > 0, category == .stories ? (cursor == 0 || next < cursor) : next > cursor else { throw Failure.unavailable }
+            }
+            for item in page.items {
+                try Task.checkCancellation()
+                guard seen.insert(item.id).inserted else { continue }
+                var file: String?
+                var reason: String?
+                if category == .profileMusic && !options.includes(.file) {
+                    reason = "not_selected"
+                } else {
+                    file = try await self.copy(item.attachment, to: self.folder, directory: directory, id: item.id, limit: options.exportSizeLimit)
+                    if file != nil {
+                        self.files += 1
+                    } else {
+                        self.skippedFiles += 1
+                        reason = (item.attachment.size ?? 0) > Int64(options.exportSizeLimit) ? "size_limit" : "unavailable"
+                    }
+                }
+                entries.append(.init(id: item.id, date: date(item.timestamp), text: item.text, expires: item.expires.map(date), pinned: item.pinned, file: file, skipReason: reason))
+                if file != nil || entries.count % 100 == 0 { await progress(self.count, self.files) }
+            }
+            guard let next = page.next else { break }
+            cursor = next
+        }
+        return entries
     }
 
     static func buildAccount(options: Options, source: AccountSource, russian: Bool, progress: Progress) async throws -> SGHistoryExport {
@@ -300,6 +372,9 @@ extension SGHistoryExport {
         if options.includes(.profile) { index.personalInformation = try await source.profile() }
         try Task.checkCancellation()
         if options.includes(.contacts) { index.contacts = try await source.contacts() }
+        index.profilePictures = try await result.writeAssets(.profilePictures, options: options, load: source.assets, progress: progress)
+        index.stories = try await result.writeAssets(.stories, options: options, load: source.assets, progress: progress)
+        index.profileMusic = try await result.writeAssets(.profileMusic, options: options, load: source.assets, progress: progress)
         try Task.checkCancellation()
         if options.hasChats {
             var seen = Set<Int64>()
@@ -317,8 +392,9 @@ extension SGHistoryExport {
             }
             index.chats = chats
         }
-        guard index.personalInformation != nil || index.contacts != nil || result.count > 0 else { throw Failure.empty }
-        result.accountCounts = (index.contacts?.count, index.chats?.count)
+        let assets = [index.profilePictures, index.stories, index.profileMusic].compactMap { $0?.count }
+        guard index.personalInformation != nil || index.contacts != nil || !assets.isEmpty || result.count > 0 else { throw Failure.empty }
+        result.accountCounts = (index.contacts?.count, index.chats?.count, assets.isEmpty ? nil : assets.reduce(0, +))
         result.verify = source.verify
         try Task.checkCancellation()
         try result.writeIndex(index, format: options.exportFormat, russian: russian)
@@ -352,6 +428,29 @@ extension SGHistoryExport {
         if let contacts = index.contacts {
             html += "<h1>\(russian ? "Контакты" : "Contacts") (\(contacts.count))</h1>"
             for contact in contacts { html += person(contact) }
+        }
+        for (title, entries) in [(russian ? "Фото профиля" : "Profile photos", index.profilePictures),
+                                 (russian ? "Мои истории" : "My stories", index.stories),
+                                 (russian ? "Музыка профиля" : "Profile music", index.profileMusic)] {
+            guard let entries else { continue }
+            html += "<h1>\(title) (\(entries.count))</h1>"
+            for entry in entries {
+                try Task.checkCancellation()
+                html += "<p><time>\(entry.date)</time>"
+                if entry.pinned == true { html += russian ? " · Закреплено" : " · Pinned" }
+                if let expires = entry.expires { html += (russian ? " · Доступно до " : " · Expires ") + expires }
+                if let text = entry.text, !text.isEmpty { html += "<br><bdi>\(escaped(text))</bdi>" }
+                if let file = entry.file {
+                    html += "<br><a download href=\"\(file)\">\(file)</a>"
+                } else if entry.skipReason == "size_limit" {
+                    html += russian ? "<br>Превышен лимит размера" : "<br>File exceeds size limit"
+                } else if entry.skipReason == "not_selected" {
+                    html += russian ? "<br>Сохранение файлов выключено" : "<br>File downloads disabled"
+                } else {
+                    html += russian ? "<br>Файл недоступен" : "<br>File unavailable"
+                }
+                html += "</p>\n"
+            }
         }
         if let chats = index.chats {
             html += "<h1>\(russian ? "Чаты" : "Chats") (\(chats.count))</h1>"

@@ -1,3 +1,4 @@
+import MtProtoKit
 import Postbox
 import SwiftSignalKit
 internal import TelegramApi
@@ -74,5 +75,86 @@ public extension TelegramEngine.Messages {
             return data.users.compactMap { user in peers.get(user.peerId).map(EnginePeer.init) }
         }
         |> `catch` { _ -> Signal<[EnginePeer]?, NoError> in .single(nil) }
+    }
+
+    /// Advance by the server's raw count, including deleted and unrenderable records.
+    func accountExportPhotos(offset: Int32) -> Signal<(items: [(image: TelegramMediaImage, date: Int32)], next: Int32?)?, NoError> {
+        typealias Page = (items: [(image: TelegramMediaImage, date: Int32)], next: Int32?)
+        guard offset >= 0 else { return .single(nil) }
+        return self.account.network.request(Api.functions.photos.getUserPhotos(userId: .inputUserSelf, offset: offset, maxId: 0, limit: 100))
+        |> map { result -> Page? in
+            let photos: [Api.Photo]
+            let next: Int32?
+            switch result {
+            case let .photos(data):
+                photos = data.photos
+                next = nil
+            case let .photosSlice(data):
+                photos = data.photos
+                let end = Int32(clamping: Int64(offset) + Int64(photos.count))
+                guard end > offset || end >= data.count else { return nil }
+                next = end < data.count ? end : nil
+            }
+            let items = photos.compactMap { photo -> (TelegramMediaImage, Int32)? in
+                guard case let .photo(data) = photo, let image = telegramMediaImageFromApiPhoto(photo) else { return nil }
+                return (image, data.date)
+            }
+            return (items, next)
+        }
+        |> `catch` { _ -> Signal<Page?, NoError> in .single(nil) }
+    }
+
+    /// Read the signed-in user's saved music in playlist order without mutating the cached list.
+    func accountExportMusic(offset: Int32) -> Signal<(items: [(file: TelegramMediaFile, date: Int32)], next: Int32?)?, NoError> {
+        typealias Page = (items: [(file: TelegramMediaFile, date: Int32)], next: Int32?)
+        guard offset >= 0 else { return .single(nil) }
+        return self.account.network.request(Api.functions.users.getSavedMusic(id: .inputUserSelf, offset: offset, limit: 32, hash: 0))
+        |> map { result -> Page? in
+            guard case let .savedMusic(data) = result else { return nil }
+            let documents = data.documents
+            let end = Int32(clamping: Int64(offset) + Int64(documents.count))
+            guard end > offset || end >= data.count else { return nil }
+            let items = documents.compactMap { document -> (TelegramMediaFile, Int32)? in
+                guard case let .document(data) = document, let file = telegramMediaFileFromApiDocument(document, altDocuments: nil), file.isMusic else { return nil }
+                return (file, data.date)
+            }
+            return (items, end < data.count ? end : nil)
+        }
+        |> `catch` { _ -> Signal<Page?, NoError> in .single(nil) }
+    }
+
+    typealias AccountExportStory = (id: Int32, date: Int32, expires: Int32, pinned: Bool, caption: String, media: EngineMedia)
+
+    /// The same eligibility checks apply to the initial archive walk and the pre-save recheck.
+    func accountExportStories(before: Int32, checking ids: [Int32]? = nil) -> Signal<(items: [AccountExportStory], next: Int32?)?, NoError> {
+        typealias Page = (items: [AccountExportStory], next: Int32?)
+        let account = self.account
+        let request: Signal<Api.stories.Stories, MTRpcError>
+        if let ids {
+            guard before == 0, (1 ... 50).contains(ids.count) else { return .single(nil) }
+            request = account.network.request(Api.functions.stories.getStoriesByID(peer: .inputPeerSelf, id: ids))
+        } else {
+            guard before >= 0 else { return .single(nil) }
+            request = account.network.request(Api.functions.stories.getStoriesArchive(peer: .inputPeerSelf, offsetId: before, limit: 50))
+        }
+        return request
+        |> map { result -> Page? in
+            guard case let .stories(data) = result else { return nil }
+            let stories = data.stories
+            let next = ids == nil && stories.count >= 50 ? stories.last?.id : nil
+            if let next, next <= 0 || (before > 0 && next >= before) { return nil }
+            let items = stories.compactMap { story -> AccountExportStory? in
+                guard case let .storyItem(item) = story, item.id > 0,
+                      item.flags & (1 << 16) != 0, item.flags & ((1 << 9) | (1 << 10)) == 0,
+                      item.fwdFrom == nil, item.fromId.map({ $0.peerId == account.peerId }) ?? true,
+                      !messageTextEntitiesFromApiEntities(item.entities ?? []).contains(where: { $0.type == .Spoiler }) else { return nil }
+                let parsed = textMediaAndExpirationTimerFromApiMedia(item.media, account.peerId)
+                guard parsed.expirationTimer == nil, parsed.hasSpoiler != true, let media = parsed.media,
+                      media is TelegramMediaImage || (media as? TelegramMediaFile)?.isVideo == true else { return nil }
+                return (item.id, item.date, item.expireDate, item.flags & (1 << 5) != 0, item.caption ?? "", EngineMedia(media))
+            }
+            return (items, next)
+        }
+        |> `catch` { _ -> Signal<Page?, NoError> in .single(nil) }
     }
 }

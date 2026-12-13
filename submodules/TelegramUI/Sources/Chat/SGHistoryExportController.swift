@@ -60,9 +60,10 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         return false
     }
     private var sections: [Section] {
-        if self.isAccount { return [.status, .account, .chats, .format] + (self.options.hasChats ? [.media] : []) }
+        if self.isAccount { return [.status, .account, .chats, .format] + (self.options.hasAccountAttachments ? [.media] : []) }
         return [.status, .period, .format, .media]
     }
+    private var mediaChoices: [Options.Media] { self.isAccount ? self.options.accountMediaChoices : Options.Media.allCases }
     private let categories = Options.Category.allCases.filter { !$0.isChat }
     private let chatCategories = Options.Category.allCases.filter { $0.isChat }
     private var options = Options.current
@@ -183,7 +184,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             do {
                 let progress: SGHistoryExport.Progress = { [weak self] count, files in
                     guard let self, !Task.isCancelled else { return }
-                    self.status = self.text("Сообщений \(count) · Файлов \(files)", "Messages \(count) · Files \(files)")
+                    self.status = self.isAccount && count == 0 ? self.text("Файлов \(files)", "Files \(files)") : self.text("Сообщений \(count) · Файлов \(files)", "Messages \(count) · Files \(files)")
                     (self.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? SGExportStatusCell)?.statusLabel.text = self.status
                 }
                 let document: SGHistoryExport
@@ -200,7 +201,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             } catch {
                 guard let self, !Task.isCancelled else { return }
                 if case SGHistoryExport.Failure.empty = error {
-                    self.status = self.text("Нет доступных сообщений для экспорта.", "No eligible messages to export.")
+                    self.status = self.isAccount ? self.text("Нет доступных данных для экспорта.", "No eligible data to export.") : self.text("Нет доступных сообщений для экспорта.", "No eligible messages to export.")
                 } else {
                     self.status = self.text("Не удалось подготовить экспорт. Проверьте доступ к данным, соединение и место на устройстве.", "Couldn’t prepare the export. Check access, connection and available storage.")
                 }
@@ -216,10 +217,14 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         if let counts = document.accountCounts {
             if self.options.includes(.profile) { parts.append(self.text("Профиль", "Profile")) }
             if let contacts = counts.contacts { parts.append(self.text("Контактов \(contacts)", "Contacts \(contacts)")) }
+            if let assets = counts.assets { parts.append(self.text("Медиа \(assets)", "Media items \(assets)")) }
             if let chats = counts.chats { parts.append(self.text("Чатов \(chats)", "Chats \(chats)")) }
         }
         if document.count > 0 {
-            parts.append(self.text("Сообщений \(document.count) · Файлов \(document.files)", "Messages \(document.count) · Files \(document.files)"))
+            parts.append(self.text("Сообщений \(document.count)", "Messages \(document.count)"))
+        }
+        if document.count > 0 || document.accountCounts?.assets != nil {
+            parts.append(self.text("Файлов \(document.files)", "Files \(document.files)"))
         }
         if document.skippedFiles > 0 {
             parts.append(self.text("Пропущено файлов \(document.skippedFiles)", "Files skipped \(document.skippedFiles)"))
@@ -240,7 +245,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         case .account: return self.categories.count
         case .chats: return self.chatCategories.count + (self.options.hasGroupsOrChannels ? 1 : 0)
         case .format: return Options.Format.allCases.count
-        case .media: return Options.Media.allCases.count + 1
+        case .media: return self.mediaChoices.count + 1
         }
     }
 
@@ -256,10 +261,23 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        if self.sections[section] == .account {
+            var notes: [String] = []
+            if self.options.includes(.profilePictures) || self.options.includes(.stories) {
+                notes.append(self.text("Для фото профиля и своих историй действует только лимит размера файла.", "Only the file size limit applies to profile photos and your own stories."))
+            }
+            if self.options.includes(.profileMusic) {
+                notes.append(self.text("Чтобы скачать музыку вместе со списком треков, включите «Файлы» во вложениях.", "To download music with the track list, enable Files under Attachments."))
+            }
+            return notes.isEmpty ? nil : notes.joined(separator: " ")
+        }
         if self.sections[section] == .chats && self.options.hasGroupsOrChannels {
             return self.text("«Только мои сообщения» действует на группы и каналы. Личные чаты и диалоги с ботами выгружаются целиком.", "Only my messages applies to groups and channels. Private and bot chats include both sides.")
         }
         guard self.sections[section] == .media else { return nil }
+        if self.isAccount {
+            return self.text("Лимит действует на каждый файл. Слишком большие и недоступные файлы отмечаются в оглавлении аккаунта или пропускаются в чатах.", "The limit applies to each file. Oversized or unavailable files are marked in the account index or skipped in chats.")
+        }
         return self.text("Выбранные вложения загрузятся из Telegram. Лимит действует на каждый файл. Вложения и два формата сохраняются в ZIP.", "Selected attachments download from Telegram. The limit applies to each file. Attachments or both formats produce a ZIP.")
     }
 
@@ -286,6 +304,9 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
                 switch category {
                 case .profile: cell.textLabel?.text = self.text("Профиль", "Profile")
                 case .contacts: cell.textLabel?.text = self.text("Контакты Telegram", "Telegram contacts")
+                case .profilePictures: cell.textLabel?.text = self.text("Фото профиля", "Profile photos")
+                case .stories: cell.textLabel?.text = self.text("Мои истории", "My stories")
+                case .profileMusic: cell.textLabel?.text = self.text("Музыка профиля", "Profile music")
                 case .personalChats: cell.textLabel?.text = self.text("Личные чаты", "Private chats")
                 case .botChats: cell.textLabel?.text = self.text("Чаты с ботами", "Bot chats")
                 case .privateGroups: cell.textLabel?.text = self.text("Частные группы", "Private groups")
@@ -349,7 +370,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
                 button.sizeToFit()
                 cell.accessoryView = button
             } else {
-                let kind = Options.Media.allCases[indexPath.row - 1]
+                let kind = self.mediaChoices[indexPath.row - 1]
                 switch kind {
                 case .photo: cell.textLabel?.text = self.text("Фото", "Photos")
                 case .video: cell.textLabel?.text = self.text("Видео", "Videos")
@@ -375,7 +396,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         case .format:
             self.options.exportFormat = Options.Format.allCases[indexPath.row]
         case .media where indexPath.row > 0:
-            self.options.exportMediaTypes ^= Options.Media.allCases[indexPath.row - 1].rawValue
+            self.options.exportMediaTypes ^= self.mediaChoices[indexPath.row - 1].rawValue
         default: return
         }
         self.changed()

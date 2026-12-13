@@ -68,7 +68,8 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)
     simctl('install', app)
     documents = pathlib.Path(simctl('get_app_container', bundle, 'data')) / 'Documents'
-    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip', 'account.zip']
+    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip',
+                 'account.zip', 'account-media.zip', 'account-music.zip']
     for name in [*artifacts, 'export-start', 'export-ready']:
         (documents / name).unlink(missing_ok=True)
     try:
@@ -147,6 +148,35 @@ with tempfile.TemporaryDirectory() as work:
             assert len([name for name in archive.namelist() if name.endswith('.jpg')]) == 4
             assert not any('..' in name or 'page-' in name or 'chat_3' in name for name in archive.namelist())
         print('Account ZIP verified: selected data, separate chats, own author and migrated attachments')
+        with zipfile.ZipFile(documents / 'account-media.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('index.html') for path in archive.namelist() if path.endswith('index.html')]
+            result = json.loads(archive.read(folder + 'result.json'))
+            html = archive.read(folder + 'index.html').decode()
+            assert set(result) == {'profile_pictures', 'stories', 'profile_music'}
+            pictures, stories, music = result['profile_pictures'], result['stories'], result['profile_music']
+            assert [p['id'] for p in pictures] == [5, 9] and pictures[1]['skip_reason'] == 'unavailable'
+            assert [s['id'] for s in stories] == [8, 5] and stories[0]['skip_reason'] == 'size_limit'
+            assert stories[1]['pinned'] and stories[1]['expires'] == '1970-01-01T00:01:00Z'
+            assert len(music) == 1 and music[0]['skip_reason'] == 'not_selected'
+            assert all('file' not in item for item in [pictures[1], stories[0], music[0]])
+            assert '<script>' not in html and '&lt;script&gt;story&lt;/script&gt;' in html and 'A &amp; B — ../song' in html
+            paths = [pictures[0]['file'], stories[1]['file']]
+            assert paths == ['profile_pictures/5.jpg', 'stories/5.jpg']
+            for path in paths:
+                assert f'href="{path}"' in html and archive.read(folder + path).startswith(b'\xff\xd8')
+            assert {p for p in archive.namelist() if not p.endswith('/')} == {folder + p for p in [*paths, 'index.html', 'result.json']}
+        with zipfile.ZipFile(documents / 'account-music.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('index.html') for path in archive.namelist() if path.endswith('index.html')]
+            result = json.loads(archive.read(folder + 'result.json'))
+            assert set(result) == {'profile_music'}
+            track, = result['profile_music']
+            assert track['text'] == 'A & B — ../song' and track['file'] == 'profile_music/5.wav' and 'skip_reason' not in track
+            assert f'href="{track["file"]}"' in archive.read(folder + 'index.html').decode()
+            assert archive.read(folder + track['file']).startswith(b'RIFF\x28\x00\x00\x00WAVE')
+            assert not any('..' in name for name in archive.namelist())
+        print('Account media ZIPs verified: story expiry, size limits, track list, downloads and links')
     finally:
         for name in artifacts:
             if (documents / name).is_file():

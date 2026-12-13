@@ -34,11 +34,28 @@ import UIKit
         let migration: EngineMessage.Id?
     }
 
+    private struct StorySnapshot: Equatable {
+        let mediaId: EngineMedia.Id
+        let caption: String
+        let expires: Int32
+        let pinned: Bool
+
+        init?(_ story: TelegramEngine.Messages.AccountExportStory) {
+            guard let mediaId = story.media.id else { return nil }
+            self.mediaId = mediaId
+            self.caption = story.caption
+            self.expires = story.expires
+            self.pinned = story.pinned
+        }
+    }
+
     private let context: AccountContext
     private let presentation: PresentationData
     private let valid: () -> Bool
     private let settings: ContentSettings
     private var scopes: [EnginePeer.Id: Scope] = [:]
+    private var stories: [Int32: StorySnapshot] = [:]
+    private var accountReference: PeerReference?
 
     init(context: AccountContext, presentation: PresentationData, valid: @escaping () -> Bool) {
         self.context = context
@@ -50,7 +67,9 @@ import UIKit
     func source() -> SGHistoryExport.AccountSource {
         return .init(profile: { try await self.profile() }, contacts: { try await self.contacts() }, dialogs: {
             try await self.dialogs()
-        }, verify: { try await self.verify() })
+        }, verify: { try await self.verify() }, assets: { category, cursor in
+            try await self.assets(category, cursor: cursor)
+        })
     }
 
     private func checkAccount() throws {
@@ -75,6 +94,70 @@ import UIKit
         guard let response = try await sgExportValue(self.context.engine.messages.accountExportContacts()), let peers = response else { throw Failure.unavailable }
         try self.checkAccount()
         return peers.compactMap { self.person($0) }
+    }
+
+    private func assets(_ category: Category, cursor: Int32) async throws -> (items: [SGHistoryExport.Asset], next: Int32?) {
+        try self.checkAccount()
+        let id = self.context.account.peerId
+        if self.accountReference == nil {
+            guard let response = try await sgExportValue(self.context.engine.data.get(PeerData.Peer(id: id))),
+                  let peer = response, peer.id == id, !peer.isDeleted else { throw Failure.unavailable }
+            self.accountReference = PeerReference(peer)
+        }
+        guard let peer = self.accountReference else { throw Failure.unavailable }
+        try self.checkAccount()
+        let messages = self.context.engine.messages
+        switch category {
+        case .profilePictures:
+            guard let response = try await sgExportValue(messages.accountExportPhotos(offset: cursor)), let page = response else { throw Failure.unavailable }
+            try self.checkAccount()
+            let items = page.items.compactMap { item -> SGHistoryExport.Asset? in
+                let reference = AnyMediaReference.avatarList(peer: peer, media: item.image)
+                guard let attachment = self.attachment(reference, type: .avatar) else { return nil }
+                return .init(id: item.image.imageId.id, timestamp: item.date, attachment: attachment)
+            }
+            return (items, page.next)
+        case .stories:
+            guard let response = try await sgExportValue(messages.accountExportStories(before: cursor)), let page = response else { throw Failure.unavailable }
+            try self.checkAccount()
+            var items: [SGHistoryExport.Asset] = []
+            for story in page.items {
+                let reference = AnyMediaReference.story(peer: peer, id: story.id, media: story.media._asMedia())
+                guard let snapshot = StorySnapshot(story), let attachment = self.attachment(reference, type: .story) else { continue }
+                if let previous = self.stories[story.id], previous != snapshot { throw Failure.unavailable }
+                self.stories[story.id] = snapshot
+                items.append(.init(id: Int64(story.id), timestamp: story.date, attachment: attachment, text: story.caption, expires: story.expires, pinned: story.pinned))
+            }
+            return (items, page.next)
+        case .profileMusic:
+            guard let response = try await sgExportValue(messages.accountExportMusic(offset: cursor)), let page = response else { throw Failure.unavailable }
+            try self.checkAccount()
+            let items = page.items.compactMap { item -> SGHistoryExport.Asset? in
+                let reference = AnyMediaReference.savedMusic(peer: peer, media: item.file)
+                guard let attachment = self.attachment(reference, type: .audio) else { return nil }
+                var title = item.file.fileName
+                for attribute in item.file.attributes {
+                    if case let .Audio(false, _, track, performer, _) = attribute {
+                        let labels = [performer, track].compactMap { $0 }.filter { !$0.isEmpty }
+                        if !labels.isEmpty { title = labels.joined(separator: " — ") }
+                        break
+                    }
+                }
+                return .init(id: item.file.fileId.id, timestamp: item.date, attachment: attachment, text: title)
+            }
+            return (items, page.next)
+        default: throw Failure.unavailable
+        }
+    }
+
+    private func attachment(_ reference: AnyMediaReference, type: MediaResourceUserContentType) -> SGHistoryExport.Attachment? {
+        let id = self.context.account.peerId
+        if let image = reference.media as? TelegramMediaImage, let resource = largestImageRepresentation(image.representations)?.resource {
+            return SGHistoryExport.attachment(kind: .photo, type: type, mime: "image/jpeg", size: resource.size, reference: reference.resourceReference(resource), peerId: id, context: self.context, validate: { try self.checkAccount() })
+        } else if let file = reference.media as? TelegramMediaFile {
+            return SGHistoryExport.attachment(kind: file.isMusic ? .file : .video, type: type, mime: file.mimeType, size: file.size ?? file.resource.size, reference: reference.resourceReference(file.resource), peerId: id, context: self.context, validate: { try self.checkAccount() })
+        }
+        return nil
     }
 
     private func category(_ peer: EnginePeer) -> Category? {
@@ -178,6 +261,17 @@ import UIKit
     /// Re-read live peer and protection state after packaging and again before opening Files.
     private func verify() async throws {
         try self.checkAccount()
+        let storyIds = Array(self.stories.keys)
+        for start in stride(from: 0, to: storyIds.count, by: 50) {
+            let chunk = Array(storyIds[start ..< min(start + 50, storyIds.count)])
+            let request = self.context.engine.messages.accountExportStories(before: 0, checking: chunk)
+            guard let response = try await sgExportValue(request), let page = response,
+                  Set(page.items.map(\.id)) == Set(chunk) else { throw Failure.unavailable }
+            for story in page.items {
+                guard let snapshot = StorySnapshot(story), snapshot == self.stories[story.id] else { throw Failure.unavailable }
+            }
+            try self.checkAccount()
+        }
         let ids = Array(self.scopes.keys)
         for start in stride(from: 0, to: ids.count, by: 64) {
             let chunk = ids[start ..< min(start + 64, ids.count)]

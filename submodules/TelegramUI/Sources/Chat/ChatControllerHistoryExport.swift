@@ -110,10 +110,22 @@ extension SGHistoryExport {
         return true
     }
 
+    static func attachment(kind: Options.Media, type: MediaResourceUserContentType, mime: String, size: Int64?, reference: MediaResourceReference, peerId: EnginePeer.Id, context: AccountContext, validate: @escaping @MainActor () throws -> Void) -> Attachment {
+        let resources = context.engine.resources
+        let id = EngineMediaResource.Id(reference.resource.id)
+        return Attachment(kind: kind, size: size, mimeType: mime, load: {
+            try validate()
+            if let path = resources.completedResourcePath(id: id) { return URL(fileURLWithPath: path) }
+            let fetch = resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: type, reportResultStatus: true)
+            let source = try await sgExportValue(fetch)
+            try validate()
+            guard source != nil, let path = resources.completedResourcePath(id: id) else { return nil }
+            return URL(fileURLWithPath: path)
+        })
+    }
+
     static func entry(_ message: EngineRawMessage, chatId: EnginePeer.Id, migratedThrough: EngineMessage.Id?, context: AccountContext, presentationData: PresentationData, valid: @escaping () -> Bool) -> SGHistoryExport.Message? {
         guard self.allowsContent(message, chatId: chatId, migratedThrough: migratedThrough, settings: context.currentContentSettings.with { $0 }) else { return nil }
-        let peerId = message.id.peerId
-        let resources = context.engine.resources
         var attachment: SGHistoryExport.Attachment?
         for media in message.media {
             if media is TelegramMediaWebpage { continue }
@@ -143,15 +155,8 @@ extension SGHistoryExport {
             } else {
                 return nil
             }
-            let id = EngineMediaResource.Id(reference.resource.id)
-            attachment = SGHistoryExport.Attachment(kind: kind, size: size, mimeType: mime, load: {
+            attachment = self.attachment(kind: kind, type: type, mime: mime, size: size, reference: reference, peerId: message.id.peerId, context: context, validate: {
                 guard valid() else { throw SGHistoryExport.Failure.unavailable }
-                if let path = resources.completedResourcePath(id: id) { return URL(fileURLWithPath: path) }
-                let fetch = resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: type, reportResultStatus: true)
-                let source = try await sgExportValue(fetch)
-                guard valid() else { throw SGHistoryExport.Failure.unavailable }
-                guard source != nil, let path = resources.completedResourcePath(id: id) else { return nil }
-                return URL(fileURLWithPath: path)
             })
         }
         let author = message.effectiveAuthor.map { EnginePeer($0).displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) }

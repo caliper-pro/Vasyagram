@@ -1521,7 +1521,7 @@
       "android_key": "exportTypes",
       "android_type": "IntegerPref",
       "status": "partial_iOS",
-      "ios_detail": "Account export includes profile fields, Telegram contacts and six chat categories, including pinned and archived dialogs. Profile photos, stories, music, sessions and other account data are pending.",
+      "ios_detail": "Account export includes profile fields, Telegram contacts, profile pictures, own archived stories, saved music and six categories of cloud chats including pins and archived dialogs. Stories are checked again before saving. Profile music includes track metadata and optional downloads under Files. Sessions and other account data are pending.",
       "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift", "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
     },
     {
@@ -1711,7 +1711,7 @@
       "id": "export",
       "status": "partial",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
-      "note": "Selection → Share supports local PNGs. Holding a chat or forum topic avatar opens history export with inclusive local date ranges, media downloads, HTML, JSON and ZIP. Supergroups include their linked basic group's available history with distinct negative IDs. Account export supports profile fields, Telegram contacts and selected categories of cloud chats. Protected, temporary, hidden and unsupported messages are skipped. Additional account categories and on-device checks remain pending."
+      "note": "Selection → Share supports local PNGs. Holding a chat or forum topic avatar opens history export with inclusive local date ranges, media downloads, HTML, JSON and ZIP. Supergroups include their linked basic group's available history with distinct negative IDs. Account export supports profile fields, Telegram contacts, profile photos, own archived stories, saved music and selected categories of cloud chats. Protected, temporary, hidden and unsupported messages are skipped. Additional account categories and on-device checks remain pending."
     },
     {
       "id": "plugins",
