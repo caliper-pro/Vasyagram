@@ -859,10 +859,19 @@ import SwiftSignalKit
             self.failures.append("Fixture has no audio track")
             return
         }
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16])
-        reader.add(output)
-        self.check(reader.startReading(), "Fixture audio could not be decoded")
+        func makeReader() throws -> (AVAssetReader, AVAssetReaderTrackOutput) {
+            let reader = try AVAssetReader(asset: asset)
+            // AVFoundation requires all four PCM format keys when specifying bit depth.
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false
+            ])
+            guard reader.canAdd(output) else { throw CocoaError(.fileReadUnsupportedScheme) }
+            reader.add(output)
+            guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadCorruptFile) }
+            return (reader, output)
+        }
+        let (reader, output) = try makeReader()
         var file = await (writeAAC(allocateTempFile: allocate) { { output.copyNextSampleBuffer() } }
             |> timeout(10, queue: .mainQueue(), alternate: .single(nil))).get()
         self.check(reader.status == .completed && file?.path == url.path, "No finalized audio file")
@@ -897,6 +906,24 @@ import SwiftSignalKit
         await waitForRelease(3)
         self.check(replies.with { $0 } == 0, "Cancelled converter returned a partial file")
 
+        // Hold the writer queue after finishWriting starts and before its callback can publish.
+        let (secondReader, secondOutput) = try makeReader()
+        let draining = Atomic(value: false)
+        let resume = DispatchSemaphore(value: 0)
+        let finishing = writeAAC(onFinishStarted: {
+            _ = draining.swap(true)
+            _ = resume.wait(timeout: .now() + 10)
+        }, allocateTempFile: allocate) {
+            return { secondOutput.copyNextSampleBuffer() }
+        }.start(next: { _ in _ = replies.modify { $0 + 1 } })
+        for _ in 0 ..< 250 where !draining.with({ $0 }) { await self.pause(20) }
+        self.check(draining.with { $0 } && secondReader.status == .completed, "Writer did not enter finalization")
+        finishing.dispose()
+        self.check(releases.with { $0 } == 3 && FileManager.default.fileExists(atPath: url.path), "M4A released before finish callback")
+        resume.signal()
+        await waitForRelease(4)
+        self.check(replies.with { $0 } == 0, "Cancelled finish delivered a late M4A")
+
         // A pre-existing destination must fail before the first read and remain intact.
         let sentinel = Data("occupied".utf8)
         try sentinel.write(to: url)
@@ -908,9 +935,9 @@ import SwiftSignalKit
             return { _ = attemptedRead.swap(true); return nil }
         } |> map { $0 == nil }
           |> timeout(5, queue: .mainQueue(), alternate: .single(false))).get()
-        for _ in 0 ..< 150 where releases.with({ $0 }) < 4 { await self.pause(20) }
+        for _ in 0 ..< 150 where releases.with({ $0 }) < 5 { await self.pause(20) }
         let contents = try Data(contentsOf: url)
-        self.check(failed && !attemptedRead.with { $0 } && releases.with { $0 } == 4 && contents == sentinel, "Writer failure read input, lost the destination or leaked its lease")
+        self.check(failed && !attemptedRead.with { $0 } && releases.with { $0 } == 5 && contents == sentinel, "Writer failure read input, lost the destination or leaked its lease")
     }
 
     private func testTranscriptProcessing() async {

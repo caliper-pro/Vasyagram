@@ -93,6 +93,8 @@ with tempfile.TemporaryDirectory() as work:
     try:
         simctl('launch', bundle)
         wait_for(documents / 'export-ready', 90)
+        if not (documents / 'export-ready').exists():
+            raise RuntimeError((documents / 'export-result.json').read_text())
         log = report / 'export-video.log'
         with log.open('w') as output:
             recorder = subprocess.Popen(['xcrun', 'simctl', 'io', simulator_udid, 'recordVideo', '--codec=h264', '--force',
@@ -222,4 +224,8 @@ with tempfile.TemporaryDirectory() as work:
         for name in artifacts:
             if (documents / name).is_file():
                 shutil.copyfile(documents / name, report / name)
-        simctl('terminate', bundle)
+        # A crash during startup already terminated the app. Preserve the original error.
+        try:
+            simctl('terminate', bundle)
+        except subprocess.SubprocessError as error:
+            print(f'Simulator cleanup: {error}', file=sys.stderr)
