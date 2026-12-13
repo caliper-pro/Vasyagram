@@ -1,0 +1,240 @@
+{
+  "schema_version": 1,
+  "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
+  "checks": [
+    {
+      "id": "settings_entry",
+      "state": "not_run",
+      "steps": "Open the main settings screen, then tap Vasyagram Features below Vasyagram.",
+      "expected": "Vasyagram Features (localized in Russian) appears below Vasyagram and opens the adapted preferences. The preferences show a link to the exteraGram source."
+    },
+    {
+      "id": "inline_results",
+      "state": "not_run",
+      "steps": "Enable inline results and exercise arithmetic, percentages, degree/radian functions, digit grouping, unit conversion, time-zone conversion and currency conversion in a draft. Tap each suggestion, move the caret or edit the expression while rates load, and try generic currency conversion offline. Check account-provided Stars and TON rates, including GRAM normalization. Export/import target currency and calculation preferences.",
+      "expected": "A tappable suggestion appears only for a valid expression ending in '='; tapping inserts the result into the current draft without sending it. Stale suggestions do not overwrite changed input. Generic currency expressions use cached/fetched Coinbase rates; Stars and TON use account-specific Telegram rates. No draft text is sent to a provider. Disabled feature switches suppress their expression types. Verify language, locale, 12/24-hour clock, unknown currency/unit/zone, and missing network behavior."
+    },
+    {
+      "id": "poll_results_preview",
+      "state": "not_run",
+      "steps": "Enable Preview poll results before voting. In public and anonymous polls, open the preview, disable the setting, re-enable, return to voting, select multiple answers and submit. Repeat with hideResultsUntilClose, closed polls, creator-owned polls, restricted voters, zero votes and missing option counts.",
+      "expected": "Eligible open polls can preview available results without voting and return to the vote view. Polls with Telegram hideResultsUntilClose never reveal results early, and stale previews clear after voting, closing or changing polls. Public polls retain the native voter list after voting. Normal vote submission, creator behavior and closed-poll results remain intact."
+    },
+    {
+      "id": "copy_captioned_photo",
+      "state": "not_run",
+      "steps": "Download a photo with a caption. Enable Copy photo, open its context menu and choose Copy photo. Paste into the composer or another image-capable app. Then repeat using the original Copy action.",
+      "expected": "Copy photo pastes an image; original Copy pastes the caption. Disabling the preference removes only the extra action."
+    },
+    {
+      "id": "copy_evicted_photo",
+      "state": "not_run",
+      "steps": "Open the menu for a cached photo, remove its cached resource before tapping Copy photo, then tap the action.",
+      "expected": "A cache-unavailable message is shown and the previous clipboard content is preserved."
+    },
+    {
+      "id": "sender_history",
+      "state": "not_run",
+      "steps": "Enable sender history. Open a group message context menu and choose Message history.",
+      "expected": "Native search opens with the chosen author filter in the same group; scheduled messages and a thread header do not offer the action."
+    },
+    {
+      "id": "repeat_prepare",
+      "state": "not_run",
+      "steps": "Enable Repeat. Use it on a normal cloud message, a captioned photo and an album in a writable chat with an existing draft.",
+      "expected": "No automatic send. The native forward composer is prepared for the current destination with sender hidden and caption retained. Existing typed draft text is preserved. Pressing Send uses normal rights, paid-message and slow-mode checks."
+    },
+    {
+      "id": "repeat_direct_long_press",
+      "state": "not_implemented",
+      "expected": "Original Android long-press direct-repeat behavior still needs a separate implementation that preserves the draft and native send restrictions."
+    },
+    {
+      "id": "message_cache_clear",
+      "state": "not_run",
+      "steps": "Clear cached media from a normal cloud photo/file context menu. Repeat while a media resource is being kept by playback or a download.",
+      "expected": "Unused cached resources disappear and can be downloaded again; the message remains. Kept resources and their storage totals remain intact. Only actually removed IDs get cache-status notifications."
+    },
+    {
+      "id": "voice_background_pause",
+      "state": "not_run",
+      "steps": "Test voice and instant-video playback with each background-pause switch on/off separately; background and foreground the app, then test music and playlist auto-advance.",
+      "expected": "Only the selected message type pauses when backgrounded, including a new playlist item started in the background. Music is unaffected. Foregrounding does not automatically resume a paused message."
+    },
+    {
+      "id": "kept_resource_notifications",
+      "state": "test_written_not_run",
+      "test_source": "submodules/Postbox/Tests/MediaBoxStalePartialFilesTests.swift",
+      "test_symbol": "testExplicitCacheRemovalDoesNotNotifySkippedKeptResources",
+      "expected": "A skipped kept resource retains its files and receives no false remote notification; an unkept requested resource is removed."
+    },
+    {
+      "id": "camera_last_position",
+      "state": "not_run",
+      "steps": "In Legacy and Neo, enable remembering the video-message camera, flip front/rear, close capture, relaunch the app and open capture again. Disable remembering and repeat flipping.",
+      "expected": "When enabled, next capture starts with the actual last-used position. When disabled, flipping does not rewrite the configured startup position."
+    },
+    {
+      "id": "camera_stabilization",
+      "state": "not_run",
+      "steps": "In each engine, switch stabilization off/on and reopen capture. Test front/rear camera and a device/format without stabilization support.",
+      "expected": "Requested mode changes to off/standard only when supported; unsupported formats stay off and capture remains available. Neo does not prioritize stabilized formats when disabled."
+    },
+    {
+      "id": "camera_ultra_wide",
+      "state": "not_run",
+      "steps": "Enable ultra-wide startup for round videos; test rear/front, single/dual capture, a device without an ultra-wide lens and one with an unsupported front/ultra-wide pair. Repeat in Legacy and Neo.",
+      "expected": "Compatible rear capture uses ultra-wide; front is unaffected. Missing/incompatible lenses fall back to native rear selection; Neo also checks capture-format compatibility. Preview and recording must remain functional."
+    },
+    {
+      "id": "profile_default_tab",
+      "state": "not_run",
+      "steps": "Choose each default tab, then open profiles with and without common groups/media. Test slow-loading tabs, manual swipe/tap before loading completes and explicit media/gifts/story deep links.",
+      "expected": "Configured tab opens when available, including a late-arriving tab. Missing tabs fall back to native order. A user-selected tab or explicit initial route is not replaced."
+    },
+    {
+      "id": "reaction_visibility_by_chat_type",
+      "state": "not_run",
+      "steps": "Enable only private-chat filtering and reopen private, basic group, supergroup and broadcast chats with reacted text, albums, documents, polls, stickers and round videos. Repeat with group-only and channel-only filtering, then disable all three. Check both incoming/outgoing messages and inline/date/footer layouts.",
+      "expected": "Only the selected chat type loses reaction chips and associated empty footer spacing. Message effects and date/status remain. Other types stay unchanged. Disabling restores reactions without a server mutation."
+    },
+    {
+      "id": "reaction_visibility_saved_tags_and_backup",
+      "state": "not_run",
+      "steps": "Enable all three filters. Reopen Saved Messages with tagged messages, export preferences, change the flags, then import. Compare another Telegram client on the same account.",
+      "expected": "Saved Messages tags remain visible and interactive; all three Boolean preferences round-trip independently. Server reaction state is unchanged. Existing global Swiftgram hideReactions preference keeps its previous behavior."
+    },
+    {
+      "id": "ordinary_video_background_pause_resume",
+      "state": "not_run",
+      "steps": "Enable Pause videos in background. Play cached native video, streaming HLS, system/platform video and supported web embeds in gallery/overlay; background and reopen the app. Repeat while buffering; separately background with a manually paused video and with a native PiP video.",
+      "expected": "Playing/buffering videos pause on background entry, including PiP, and the same retained video resumes on becoming active. Already paused videos stay paused. Late buffering completion cannot restart background playback. No extra pause on Control Center or other inactive-only transitions."
+    },
+    {
+      "id": "ordinary_video_background_isolation",
+      "state": "not_run",
+      "steps": "Disable Pause videos in background and repeat. Independently toggle round-message/voice background settings, play music and GIFs. Close/switch videos while backgrounded before returning. Export/import preferences and restart app.",
+      "expected": "Disabled setting leaves native lifecycle/PiP behavior intact, without promising OS background playback. Voice/music, round-message preferences and GIFs are unaffected. Removed/replaced holders are never restarted; the Boolean preference persists and round-trips through backup."
+    },
+    {
+      "id": "double_tap_actions",
+      "state": "not_run",
+      "steps": "Set distinct incoming/outgoing actions in exteraGram. Exercise reaction, reply, copy, forward, edit, Saved Messages, repeat, delete and translate on text, captioned/captionless photos, rich messages, static/animated stickers and round videos.",
+      "expected": "Translate works with automatic translation menu disabled; native secret-chat restriction remains. Selected action uses native UI. Edit is own-message only; Repeat prepares the composer and preserves existing draft without sending. Delete opens native confirmation. Copy preserves current translation/summary, formatting, expanded transcription and cached image semantics."
+    },
+    {
+      "id": "double_tap_disabled_legacy",
+      "state": "not_run",
+      "steps": "Select Disabled for one direction and Swiftgram setting for the other. Double tap, long press and secondary tap; repeat after changing the old Swiftgram outgoing preference.",
+      "expected": "Disabled never falls back to reaction. Swiftgram uses previous behavior. Long/secondary tap opens normal context menu regardless of double-tap choice."
+    },
+    {
+      "id": "double_tap_album",
+      "state": "not_run",
+      "steps": "Use an album whose items have different captions. Double tap each item with Reply/Copy/Forward/Delete selected.",
+      "expected": "The item under the gesture is selected, rather than always the first album message. Only that item is passed to the native action."
+    },
+    {
+      "id": "double_tap_availability",
+      "state": "not_run",
+      "steps": "Try protected, expired, service, ephemeral, scheduled, failed and deleted messages; frozen account and read-only chats. Change/delete a message while an action signal is pending, then close the chat.",
+      "expected": "Unavailable operations do not run. Protected forwarding/copy stays unavailable. Native frozen/rights guards apply. Stale or cancelled pending requests do not dispatch; no reaction fallback for unavailable custom actions."
+    },
+    {
+      "id": "double_tap_backup",
+      "state": "not_run",
+      "steps": "Export settings, change both actions, import the backup, then import malformed/unsupported integer choices.",
+      "expected": "Incoming/outgoing actions restore correctly with canonical IDs. Invalid choices are rejected; no Android menu-index interpretation occurs."
+    },
+    {
+      "id": "disable_unarchive_swipe",
+      "state": "not_run",
+      "steps": "Enable Disable swipe to unarchive, reopen Archive and swipe chat rows in both directions, including a full swipe. Try an already revealed Unarchive action after enabling. Use the explicit native context-menu action, then disable the preference and reopen Archive. Export/import the setting.",
+      "expected": "Unarchive is absent from swipe trays and stale swipe actions cannot move chats. Pin/read/delete and explicit context-menu archive management retain native behavior. Disabling restores native Unarchive swipe. Root Archive action, Saved Messages, topics and communities keep their original actions. Preference survives backup."
+    },
+    {
+      "id": "hide_archive_folder",
+      "state": "not_run",
+      "steps": "Enable Hide archive folder, reopen main chat list and scroll/pull with archived chats and hidden stories. Enter editing and use folders. Disable and reopen; export/import the setting.",
+      "expected": "Only Archive entry is omitted, without blank row or pinned-index shift. Archived chats/data are retained. Disabling restores native entry. Hide takes precedence over archive-on-pull."
+    },
+    {
+      "id": "archive_on_pull",
+      "state": "not_run",
+      "steps": "Keep Archive visible and natively hidden above the list. Enable Open archive on pull, then pull through the native threshold. Repeat disabled, in editing, inside Archive, in a forum with hidden General, in peer selection, and while navigating away within 150ms. Repeat with stories enabled/disabled.",
+      "expected": "One native Archive navigation after the reveal delay. Disabled preserves native reveal-only behavior. No navigation from hidden forum topics, editing, peer pickers or a detached list. Story gestures retain native thresholds. Record labelled simulator frames before claiming visual completion."
+    },
+    {
+      "id": "always_hd_photos",
+      "state": "not_run",
+      "steps": "Enable Photos: HD by default. Open library picker, camera and pasteboard image picker. Verify HD indication and send an ordinary photo and album; turn HD off for one send, then reopen a fresh picker. Disable the setting and test remembered SD/HD and Swiftgram sendLargePhotos. Exercise Live Photo, animation, self-destruct, spoiler and paid media.",
+      "expected": "New eligible photo selections start in HD while enabled. Manual SD affects current session only; a new selection resets to HD. Disabled falls back to native/Swiftgram quality preference. Photo dimensions and actual server HD representations must be checked on device; native exclusions and edits are retained. Video quality is not claimed as changed."
+    },
+    {
+      "id": "unlimited_recent_stickers",
+      "state": "not_run",
+      "steps": "Enable recent stickers without the 20-item limit, reopen keyboard and send 25+ distinct stickers in regular and secret chats. Check most-recent-first order after restart and cloud refresh; remove a recent sticker and clear recents. Disable and reopen, then send another sticker. Check favorites, premium stickers, recent GIFs and emoji separately.",
+      "expected": "Enabled removes local twenty-item display/storage cutoff. Native cloud limits still apply. Removed/cleared entries do not return through a separate archive. Disabled displays at most 20 and next insertion restores native trimming; previously trimmed items are not fabricated. Other media collections remain native."
+    },
+    {
+      "id": "swipe_to_pip",
+      "state": "not_run",
+      "steps": "Enable Swipe up for picture in picture in exteraGram, play an eligible ordinary video and swipe upward beyond the native dismiss threshold. Disable and repeat. Check explicit PiP button, unsupported media, app-config kill switch, and the existing Swiftgram preference in both directions. Export/import setting.",
+      "expected": "Enabled starts native PiP only for eligible video on supported iOS; disabled retains normal dismissal. Explicit button remains independent. Both settings screens reflect the same stored preference, with no duplicate competing flag. Verify gesture frames on simulator/device before claiming visual completion."
+    },
+    {
+      "id": "gallery_volume_unmute",
+      "state": "not_run",
+      "steps": "Enable Volume buttons unmute gallery video, open a muted ordinary Native/HLS video and press each physical volume key. Repeat at system volume minimum/maximum, on paused/silent/GIF/round/LivePhoto media, adjacent pager items, while a menu/modal is over the gallery, during a call or music, in background/PiP, after dismissal and with the flag disabled. Toggle setting while gallery is retained and export/import it.",
+      "expected": "Only active central visible eligible muted playback gains sound, at current timestamp without a seek/restart. Listener stops claiming keys after sound is enabled, on inactivity, call, other playback, menus or item/dismissal changes. Native chat/story handling remains unchanged. Hardware/device check is required; source syntax is not a physical-button test."
+    },
+    {
+      "id": "forward_count_footer",
+      "state": "not_run",
+      "steps": "Enable Forward count beside message time and reopen a channel with posts having positive/zero/unavailable forward counts. Check text, captioned media, albums, files, polls, stickers, edited labels, views/replies, long author signatures, RTL and narrow layouts. Toggle exact numeric counts and the setting. Open forward composer preview.",
+      "expected": "Only available positive cloud counts appear, alongside native metadata using native footer measurement. Exact-count preference applies. No count is fabricated for missing data; no count in forward options preview. Disabled restores original timestamp. Check labelled simulator frames for clipping/truncation and all footer variants."
+    },
+    {
+      "id": "message_author_online_dot",
+      "state": "not_run",
+      "steps": "Enable author online dot in a group and have another account change explicit online/offline presence. Wait for present-until expiry without another update. Scroll headers off/on screen, background/resume, toggle setting, change themes and bubble mode, select messages, animate avatar hide/removal and open video avatars. Test bots, support/service/self, anonymous authors, ads, previews and last-seen privacy.",
+      "expected": "Dot appears only on eligible visible author avatars with explicit server online presence and disappears on expiry/disable. Hidden last-seen/lastActivity never fabricates online. Off-hierarchy headers release presence subscription and timer. Dot follows native avatar transforms and remains above video. Verify labelled frames for placement, clipping, theme border and transitions; no runtime claim from source checks."
+    },
+    {
+      "id": "neo_video_note_60fps",
+      "state": "not_run",
+      "steps": "Enable video messages up to60FPS, reopen Neo round-video recording and record front/back with switches, supported single/MultiCam, ultra-wide preference, each processing mode and decoration on/off. Repeat disabled, on formats/camera pairs without60FPS, under MultiCam budget pressure, immediate record-after-open, stop-during-setup and cancellation. Change flag while camera is open/recording and test idle setFps errors/rollback. Inspect actual exported video frame timestamps, duration/audio sync and schema2 capture logs.",
+      "expected": "Disabled uses30. Enabled selects60 only if both switchable device profiles support it and capture budget allows; otherwise30 fallback is explicit in frame-duration/targetFps logs. Recording snapshot agrees with configured capture, encoder hint/bitrate and timelineMissingFramesAtTargetFps; no invented/duplicated frames. Rate does not change mid-recording from preference edits. Failed idle reconfiguration restores previous formats/rate or surfaces initialization failure. Actual60FPS and switching/audio behavior require device recordings, not source parsing."
+    },
+    {
+      "id": "sticker_time_modes",
+      "state": "not_run",
+      "steps": "Select Default/Side/Hidden/Swiftgram modes, reopen chats and test incoming/outgoing static, animated and video stickers; large emoji, bubbleless mode, long names, replies/via-bot headers, share buttons, inline/separate reactions, reply badges, views, effects and sending/read states. Resize/rotate, use RTL and large fonts, open context previews and reuse nodes after mode changes. Toggle legacy Boolean in Swiftgram/explicit modes and export/import enum choice.",
+      "expected": "Side places native status beside sticker only when whole status/share row fits without overlapping native headers; otherwise both retain native frames. Emoji/bubbleless Side uses native placement. Hidden suppresses timestamp/delivery presentation and bubbleless time while preserving reaction/reply operations and actual message data. Explicit modes take precedence; Swiftgram retains legacy Boolean. Verify six geometry test cases when builds are allowed; record labelled frames for each visual/transition path before claiming visual completion."
+    },
+    {
+      "id": "clear_webpage_media_cache",
+      "state": "not_run",
+      "steps": "Cache the main photo/video/document of a loaded webpage preview. Open its message menu and clear cache; reopen/download it. Repeat with video alternative qualities/thumbnails, shared resources, active downloads/playback, paid wrappers, unavailable media and secret/timed messages.",
+      "expected": "Eligible main webpage media and unused alternative/thumbnail resources are evicted through native storage clearing. Actual removed IDs alone affect totals/status. Kept playback/download resources remain. Message/link text is retained; no paid/secret media clear action. Instant Page embedded photo/document resources are also collected; verify their local eviction on device."
+    },
+    {
+      "id": "clear_local_voice_transcription",
+      "state": "not_run",
+      "steps": "Expand a completed server or local voice transcription and choose Clear transcription. Verify audio/text/message metadata and UI collapse. Open menu, replace/rate/retranscribe the attribute before choosing clear; also try deleted message, pending transcription and collapsed transcription.",
+      "expected": "Only the exact completed local attribute from menu snapshot is removed; stale snapshot is skipped with feedback. Audio and message metadata stay intact, native transcribe button can be used again. No server deletion or API request is made. Pending cancellation is not implemented; future server sync can restore cached text."
+    },
+    {
+      "id": "clear_instant_page_cached_assets",
+      "state": "not_run",
+      "steps": "Open an Instant Page article and cache several embedded photos/videos/documents, leaving the main preview uncached if possible. Reopen the link message context menu, clear cache, and reopen article assets. Test partial downloads, files shared with another message, retained playback/downloads, repeated page media IDs and documents with alternative representations/video thumbnails. Disable showClearButton and repeat.",
+      "expected": "Clear cache appears when any supported article resource has local complete/partial bytes, even with no downloaded preview. The same collected resource set is used for availability and removal. Only actually evicted resources change totals/status; active retained data remains. Message, article blocks, captions and other metadata remain. Availability performs no media download/network request and does not block UI on filesystem reads. Device/storage checks still pending."
+    },
+    {
+      "id": "video_message_camera_ask",
+      "state": "not_run",
+      "steps": "Select each camera mode in exteraGram settings, including Ask. In a chat hold the video-note button, release, then choose Front/Rear. Cancel via button, outside tap and navigation; change settings or recording permissions while the chooser is open. Repeat with an active call, low disk space, a media draft, restricted posting, scheduling, paid messages, both capture implementations and remember-camera enabled. Export/import a settings backup.",
+      "expected": "Ask starts no capture before selection. Selected camera starts a locked native recording with Stop/Send/Cancel; original first-hold release sends nothing. Permissions, call/disk/peer restrictions and stale request guards apply again. Cancel/obsolete chooser starts nothing. Front/Rear wins over remembered position; Swiftgram fallback retains the original rear/remember behavior. Existing preview/schedule/paid-send workflows remain native. Camera choice survives backup. Record simulator/device evidence; source checks alone are insufficient."
+    }
+  ]
+}

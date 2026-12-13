@@ -40,7 +40,7 @@ public struct ChatComposerTextMessages {
 /// at the message length limit, and each piece's entities generated. `businessLinkSetup` is the business
 /// link editor's variant, which generates no links of its own.
 public func chatComposerTextMessages(effectiveInputText: NSAttributedString, businessLinkSetup: Bool = false) -> ChatComposerTextMessages {
-    let inputText = convertMarkdownToAttributes(effectiveInputText)
+    let inputText = convertUserMarkdownToAttributes(effectiveInputText)
     var pieces: [(text: NSAttributedString, entities: [MessageTextEntity])] = []
     for text in breakChatInputText(trimChatInputText(inputText)) {
         if text.length == 0 {

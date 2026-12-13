@@ -208,6 +208,13 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                         updatedLayout.intrinsicInsets.bottom = tabBarHeight
                     }
                     
+                    // MARK: Swiftgram
+                    // Keep the glass tab bar's inset when reselecting the current tab so bottom folders don't drop onto it.
+                    if strongSelf.controllers[index] === strongSelf.currentController, !strongSelf.tabBarControllerNode.tabBarHidden, let sgBottomInset = strongSelf.tabBarControllerNode.containerLayoutUpdated(validLayout, toolbar: strongSelf.currentController?.toolbar, transition: .immediate) {
+                        updatedLayout.intrinsicInsets.bottom = sgBottomInset
+                    }
+                    //
+
                     strongSelf.controllers[index].containerLayoutUpdated(updatedLayout, transition: .immediate)
                 }
                 let startTime = CFAbsoluteTimeGetCurrent()
@@ -374,6 +381,15 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
     
+    // Along the bottom unless its layout places it at a side. A bar hidden for a moment (search, selection) still counts,
+    // so that what lines up with it does not move meanwhile.
+    override open var showsBottomTabBar: Bool {
+        guard let layout = self.validLayout else {
+            return false
+        }
+        return self.tabBarControllerNode.sidePlacement(for: layout) == nil
+    }
+    
     override open func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         
@@ -517,3 +533,12 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         }
     }
 }
+
+
+// MARK: Swiftgram
+extension TabBarControllerImpl {
+    public var sgIsTabBarHidden: Bool {
+        return self.tabBarControllerNode.tabBarHidden
+    }
+}
+//

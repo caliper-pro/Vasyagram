@@ -230,7 +230,10 @@
         _captionAbovePipe = [[SPipe alloc] init];
         _highQualityPhotoPipe = [[SPipe alloc] init];
         // MARK: Swiftgram
-        _highQualityPhoto = [[NSUserDefaults standardUserDefaults] boolForKey:@"sendLargePhotos"];
+        // Mirrors SGExteraSettings.alwaysSendInHDDefaultsKey. A new editing
+        // session starts in HD; the native quality control can still override it.
+        NSNumber *alwaysSendInHD = [[NSUserDefaults standardUserDefaults] objectForKey:@"sg.extera.alwaysSendInHD"];
+        _highQualityPhoto = alwaysSendInHD == nil || alwaysSendInHD.boolValue || [[NSUserDefaults standardUserDefaults] boolForKey:@"sendLargePhotos"];
         _livePhotoModePipe = [[SPipe alloc] init];
         _forceLivePhotoPipe = [[SPipe alloc] init];
     }

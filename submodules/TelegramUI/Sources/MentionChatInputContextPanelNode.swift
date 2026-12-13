@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import TelegramCore
@@ -160,13 +161,14 @@ final class MentionChatInputContextPanelNode: ChatInputContextPanelNode {
                             }
                             
                             if let range = mentionQueryRange {
+                                let suffix = (SGExteraSettings.addCommaAfterMention ? ", " : " ") + (mentionNext ? "@" : "")
                                 if let addressName = peer.addressName, !addressName.isEmpty {
-                                    return (textInputState.replacingFlatRange(range, with: addressName + (mentionNext ? " @" : " ")), inputMode) // MARK: Swiftgram
+                                    return (textInputState.replacingFlatRange(range, with: addressName + suffix), inputMode) // MARK: Swiftgram
                                 } else if !peer.compactDisplayTitle.isEmpty {
                                     let replacementText = NSMutableAttributedString()
                                     replacementText.append(NSAttributedString(string: peer.compactDisplayTitle, attributes: [ChatTextInputAttributes.textMention: ChatTextInputTextMentionAttribute(peerId: peer.id)]))
                                     // MARK: Swiftgram
-                                    replacementText.append(NSAttributedString(string: mentionNext ? " @" : " "))
+                                    replacementText.append(NSAttributedString(string: suffix))
 
                                     // The widened range eats the leading "@" as well as the query.
                                     let updatedRange = NSRange(location: range.location - 1, length: range.length + 1)

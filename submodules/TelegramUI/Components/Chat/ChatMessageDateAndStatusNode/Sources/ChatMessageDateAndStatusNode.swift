@@ -13,6 +13,7 @@ import ReactionImageComponent
 import AnimationCache
 import MultiAnimationRenderer
 import TelegramStringFormatting
+import StaticGlassBackground
 
 private func maybeAddRotationAnimation(_ layer: CALayer, duration: Double) {
     if let _ = layer.animation(forKey: "clockFrameAnimation") {
@@ -251,6 +252,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
         var edited: Bool
         var impressionCount: Int?
         var dateText: String
+        var hideTimestamp: Bool
         var type: ChatMessageDateAndStatusType
         var layoutInput: LayoutInput
         var constrainedSize: CGSize
@@ -295,14 +297,25 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             hasAutoremove: Bool,
             canViewReactionList: Bool,
             animationCache: AnimationCache,
-            animationRenderer: MultiAnimationRenderer
+            animationRenderer: MultiAnimationRenderer,
+            hideTimestamp: Bool = false
         ) {
             self.context = context
             self.presentationData = presentationData
-            self.edited = edited
-            self.impressionCount = impressionCount == 0 ? nil : impressionCount
-            self.dateText = dateText
-            self.type = type
+            self.hideTimestamp = hideTimestamp
+            self.edited = hideTimestamp ? false : edited
+            self.impressionCount = hideTimestamp || impressionCount == 0 ? nil : impressionCount
+            self.dateText = hideTimestamp ? "" : dateText
+            if hideTimestamp {
+                switch type {
+                case .BubbleOutgoing: self.type = .BubbleIncoming
+                case .ImageOutgoing: self.type = .ImageIncoming
+                case .FreeOutgoing: self.type = .FreeIncoming
+                default: self.type = type
+                }
+            } else {
+                self.type = type
+            }
             self.layoutInput = layoutInput
             self.availableReactions = availableReactions
             self.savedMessageTags = savedMessageTags
@@ -326,6 +339,8 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
     
     private var backgroundNode: ASImageNode?
     private var blurredBackgroundNode: NavigationBackgroundNode?
+    // Bubble mode off: the time's plate drawn from glass images (`staticGlassPlate` in the layout).
+    private var staticGlassView: StaticGlassBackgroundView?
     private var checkSentNode: ASImageNode?
     private var checkReadNode: ASImageNode?
     private var clockFrameNode: ASImageNode?
@@ -604,11 +619,16 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                 }
             }
             
+            if arguments.hideTimestamp && arguments.reactions.isEmpty && arguments.replyCount == 0 && arguments.starsCount == nil && arguments.tonAmount == nil && arguments.messageEffect == nil && !arguments.isPinned {
+                backgroundImage = nil
+                blurredBackgroundColor = nil
+            }
             var updatedDateText = arguments.dateText
-            if arguments.edited {
+            if arguments.edited && !SGExteraSettings.hideEditedLabel {
                 if let useEditedTimestamp = arguments.context.getAppConfigValue("message_primary_edited_date") as? Bool, useEditedTimestamp {
                 } else {
-                    updatedDateText = "\(arguments.presentationData.strings.Conversation_MessageEditedLabel) \(updatedDateText)"
+                    let editedLabel = SGExteraSettings.replaceEditedWithIcon ? "✎" : arguments.presentationData.strings.Conversation_MessageEditedLabel
+                    updatedDateText = "\(editedLabel) \(updatedDateText)"
                 }
             }
             if let impressionCount = arguments.impressionCount {
@@ -1127,7 +1147,18 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                             }
                         }
                         
-                        if backgroundImage != nil {
+                        // Bubble mode off: the time's plate is glass drawn from images: over media the dark media glass (the
+                        // time and checks over a picture are white), under stickers and round videos the page's glass.
+                        var staticGlassPlate: (tint: StaticGlassTint, isDark: Bool)?
+                        if !arguments.presentationData.chatBubbleCorners.bubbleMode {
+                            if backgroundImage != nil {
+                                staticGlassPlate = (.media, true)
+                            } else if blurredBackgroundColor != nil {
+                                staticGlassPlate = (.panel, arguments.presentationData.theme.theme.overallDarkAppearance)
+                            }
+                        }
+                        
+                        if backgroundImage != nil && staticGlassPlate == nil {
                             if let currentBackgroundNode = currentBackgroundNode {
                                 if currentBackgroundNode.supernode == nil {
                                     strongSelf.backgroundNode = currentBackgroundNode
@@ -1147,7 +1178,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                             }
                         }
 
-                        if let blurredBackgroundColor = blurredBackgroundColor {
+                        if let blurredBackgroundColor = blurredBackgroundColor, staticGlassPlate == nil {
                             if let blurredBackgroundNode = strongSelf.blurredBackgroundNode {
                                 blurredBackgroundNode.updateColor(color: blurredBackgroundColor.0, enableBlur: blurredBackgroundColor.1, transition: .immediate)
                                 animation.animator.updateFrame(layer: blurredBackgroundNode.layer, frame: CGRect(origin: CGPoint(), size: layoutSize), completion: nil)
@@ -1162,6 +1193,28 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                         } else if let blurredBackgroundNode = strongSelf.blurredBackgroundNode {
                             strongSelf.blurredBackgroundNode = nil
                             blurredBackgroundNode.removeFromSupernode()
+                        }
+                        
+                        if let staticGlassPlate {
+                            let glassView: StaticGlassBackgroundView
+                            var glassAnimation = animation
+                            if let current = strongSelf.staticGlassView {
+                                glassView = current
+                            } else {
+                                glassAnimation = .None
+                                glassView = StaticGlassBackgroundView()
+                                glassView.isUserInteractionEnabled = false
+                                strongSelf.staticGlassView = glassView
+                                strongSelf.view.insertSubview(glassView, at: 0)
+                            }
+                            let plateFrame = CGRect(origin: CGPoint(), size: layoutSize)
+                            glassAnimation.animator.updateFrame(layer: glassView.layer, frame: plateFrame, completion: nil)
+                            glassView.update(size: layoutSize, cornerRadius: layoutSize.height * 0.5, isDark: staticGlassPlate.isDark, tint: staticGlassPlate.tint, updateFrame: { view, frame in
+                                glassAnimation.animator.updateFrame(layer: view.layer, frame: frame, completion: nil)
+                            })
+                        } else if let glassView = strongSelf.staticGlassView {
+                            strongSelf.staticGlassView = nil
+                            glassView.removeFromSuperview()
                         }
                         
                         let _ = dateApply()

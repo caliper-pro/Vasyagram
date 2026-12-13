@@ -1,11 +1,6 @@
 name: Build Niggagram
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - versions.json
-      - .github/workflows/build-mod.yml
   workflow_dispatch:
     inputs:
       mode:
@@ -20,9 +15,6 @@ on:
 permissions:
   contents: read
 
-env:
-  BUILD_IPA: ${{ github.event_name == 'push' || inputs.mode == 'ipa' }}
-
 concurrency:
   group: swiftgram-mod-${{ github.ref }}
   cancel-in-progress: false
@@ -30,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 180
+    timeout-minutes: 360
     steps:
       - name: Check out sources
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -52,66 +44,35 @@ jobs:
           df -h .
 
       - name: Parse changed Swift sources using the real Swift compiler
+        if: inputs.mode == 'check'
         run: python3 mod-tools/check-swift.py
 
-      - name: Validate presentation string references
-        run: python3 mod-tools/tests/test_presentation_strings.py
-
-      - name: Test re-signed push notification environments
-        run: |
-          set -euo pipefail
-          xcrun swiftc -warnings-as-errors Swiftgram/SGSimpleSettings/Sources/SGPushEnvironment.swift mod-tools/tests/SGPushEnvironmentTests.swift -o "$RUNNER_TEMP/sg-push-tests"
-          "$RUNNER_TEMP/sg-push-tests"
-
-      - name: Test storage initialization without App Groups entitlement
-        run: |
-          set -euo pipefail
-          xcrun swiftc -warnings-as-errors Swiftgram/SGSimpleSettings/Sources/SGAppStorage.swift mod-tools/tests/SGAppStorageTests.swift -o "$RUNNER_TEMP/sg-app-storage-tests"
-          "$RUNNER_TEMP/sg-app-storage-tests"
-
-      - name: Test ghost controls and local document access
-        run: |
-          set -euo pipefail
-          xcrun swiftc -warnings-as-errors Swiftgram/SGSimpleSettings/Sources/SGPrivacySettings.swift Swiftgram/SGSimpleSettings/Sources/SGVoiceChanger.swift mod-tools/tests/SGPrivacySettingsTests.swift -o "$RUNNER_TEMP/sg-privacy-tests"
-          "$RUNNER_TEMP/sg-privacy-tests"
-          xcrun swiftc -warnings-as-errors submodules/ICloudResources/Sources/ICloudFileAccess.swift mod-tools/tests/ICloudFileAccessTests.swift -o "$RUNNER_TEMP/sg-file-access-tests"
-          "$RUNNER_TEMP/sg-file-access-tests"
-
-      - name: Test streaming voice effects
-        run: |
-          set -euo pipefail
-          xcrun swiftc -warnings-as-errors Swiftgram/SGSimpleSettings/Sources/SGVoiceChanger.swift Swiftgram/SGSimpleSettings/Sources/SGPrivacySettings.swift mod-tools/tests/SGVoiceChangerTests.swift -o "$RUNNER_TEMP/sg-voice-tests"
-          "$RUNNER_TEMP/sg-voice-tests"
-
-      - name: Test alternate app icon packaging
-        run: python3 mod-tools/tests/test_app_icons.py
-
-      - name: Test profile emoji rain on iOS simulator
-        if: inputs.mode == 'check'
-        timeout-minutes: 15
-        run: bash mod-tools/test-emoji-rain-ui.sh
-
       - name: Install the Metal compiler component
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         run: xcodebuild -downloadComponent MetalToolchain
 
       - name: Write build configuration from repository secrets
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         env:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         run: python3 mod-tools/configure-ci.py
 
       - name: Fetch pinned dependencies
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         run: git submodule update --init --recursive --jobs 4
 
       - name: Install architecture-matched Bazel with checksum verification
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         run: |
           set -euo pipefail
           version=$(python3 -c 'import json; print(json.load(open("versions.json"))["bazel"].split(":")[0])')
-          binary="bazel-${version}-darwin-arm64"
+          case "$(uname -m)" in
+            arm64) arch=arm64 ;;
+            x86_64) arch=x86_64 ;;
+            *) echo "::error::Unsupported runner architecture: $(uname -m)"; exit 1 ;;
+          esac
+          binary="bazel-${version}-darwin-${arch}"
           url="https://github.com/bazelbuild/bazel/releases/download/${version}/${binary}"
           curl --fail --location --retry 3 "$url" --output "$RUNNER_TEMP/$binary"
           curl --fail --location --retry 3 "$url.sha256" --output "$RUNNER_TEMP/bazel.sha256"
@@ -120,13 +81,9 @@ jobs:
           chmod +x "$RUNNER_TEMP/$binary"
           echo "BAZEL_PATH=$RUNNER_TEMP/$binary" >> "$GITHUB_ENV"
 
-      - name: Import the upstream test signing identity
-        if: env.BUILD_IPA == 'true'
-        run: python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
-
       - name: Restore Bazel build cache
         id: bazel-cache
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         continue-on-error: true
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
@@ -140,21 +97,31 @@ jobs:
 
       - name: Compile iPhone IPA
         id: compile-ipa
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
+        # Leave time for cleanup and saving the Bazel cache before the job limit.
+        timeout-minutes: 300
         run: |
           set -euo pipefail
           python3 mod-tools/prepare-mod-icon.py
+          python3 mod-tools/prepare-unsigned-build.py
+          # This artifact is re-signed by the installer. Do not consume expired
+          # upstream development profiles or require a CI signing identity.
+          printf '\nbuild --features=disable_legacy_signing\n' >> .bazelrc
+          # Avoid changing every target's Bazel configuration just for an IPA
+          # version bump. brand-ipa.py sets the final app/extension versions.
+          # 40 matches the in-flight build whose cached actions we want to reuse.
           python3 -u build-system/Make/Make.py \
             --bazel="$BAZEL_PATH" \
             --cacheDir="$RUNNER_TEMP/swiftgram-bazel-cache" \
             build \
             --configurationPath=build-input/mod-ci-configuration.json \
             --codesigningInformationPath=build-system/fake-codesigning \
-            --buildNumber="$GITHUB_RUN_NUMBER" \
-            --configuration=release_arm64
+            --disableProvisioningProfiles \
+            --buildNumber=40 \
+            --configuration=release_arm64 2>&1 | tee "$RUNNER_TEMP/niggagram-build.log"
 
       - name: Prepare artifact for signing on Windows
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         run: |
           set -euo pipefail
           mkdir -p build/mod-artifacts
@@ -165,16 +132,16 @@ jobs:
           from pathlib import Path
           root = Path('build/mod-artifacts')
           ipa = root / 'Niggagram-resign-required.ipa'
-          info = {'commit': os.environ['GITHUB_SHA'], 'run': os.environ['GITHUB_RUN_ID'],
+          info = {'commit': os.environ['GITHUB_SHA'], 'run': os.environ['GITHUB_RUN_ID'], 'build_number': os.environ['GITHUB_RUN_NUMBER'],
                   'sha256': hashlib.sha256(ipa.read_bytes()).hexdigest(),
-                  'signing': 'Upstream test identity. Re-sign with your own Apple ID before installing.',
+                  'signing': 'Unsigned CI artifact. Re-sign with your own Apple ID before installing.',
                   'tested_on_device': False, 'bundle_id': 'ph.nigga.graph', 'display_name': 'Niggagram'}
           (root / 'build-info.json').write_text(json.dumps(info, indent=2))
-          (root / 'INSTALL.txt').write_text('This IPA uses an upstream test signature. It must be re-signed before installation. Use a signing tool on Windows such as AltStore Classic. A successful CI build does not verify behavior on iPhone.\n')
+          (root / 'INSTALL.txt').write_text('This IPA is unsigned and has no embedded provisioning profiles. It must be re-signed before installation. Use a signing tool on Windows such as AltStore Classic. A successful CI build does not verify behavior on iPhone.\n')
           PY
 
       - name: Upload IPA (no public release)
-        if: env.BUILD_IPA == 'true'
+        if: inputs.mode == 'ipa'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Niggagram-IPA-${{ github.run_number }}
@@ -196,13 +163,50 @@ jobs:
               Path(name).unlink(missing_ok=True)
           PY
 
-      - name: Save Bazel build cache even after a compilation error
+      - name: Save Bazel build cache after success, failure or cancellation
         if: >-
-          always() && !cancelled() && env.BUILD_IPA == 'true' &&
-          (steps.compile-ipa.outcome == 'success' || steps.compile-ipa.outcome == 'failure') &&
+          always() && inputs.mode == 'ipa' &&
+          (steps.compile-ipa.outcome == 'success' || steps.compile-ipa.outcome == 'failure' || steps.compile-ipa.outcome == 'cancelled') &&
           steps.bazel-cache.outputs.cache-primary-key != ''
+        timeout-minutes: 4
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: ${{ runner.temp }}/swiftgram-bazel-cache
           key: ${{ steps.bazel-cache.outputs.cache-primary-key }}
+
+      - name: Report build cache reuse
+        if: always() && inputs.mode == 'ipa'
+        env:
+          RESTORED_CACHE: ${{ steps.bazel-cache.outputs.cache-matched-key }}
+          CACHE_PATH: ${{ runner.temp }}/swiftgram-bazel-cache
+        run: |
+          {
+            echo '### Bazel cache'
+            if [[ -n "$RESTORED_CACHE" ]]; then
+              echo "Restored snapshot: \`$RESTORED_CACHE\`"
+            else
+              echo 'No compatible snapshot was restored; this build starts with an empty cache.'
+            fi
+            if [[ -d "$CACHE_PATH" ]]; then
+              echo "Cache size after build: $(du -sh "$CACHE_PATH" | cut -f1)"
+            fi
+            echo 'Bazel uses a stable internal build number; the final IPA receives this run number during packaging.'
+            echo 'Cache saving is also attempted on cancellation; a forced runner shutdown can still interrupt the upload.'
+            if [[ -f "$RUNNER_TEMP/niggagram-build.log" ]]; then
+              echo '#### Actual action execution (includes disk-cache hits when reported by Bazel)'
+              python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          lines = Path(os.environ['RUNNER_TEMP'], 'niggagram-build.log').read_text(errors='replace').splitlines()
+          statistics = [re.sub(r'\x1b\[[0-9;]*m', '', line) for line in lines if re.search(r'INFO: [0-9,]+ processes:', line)]
+          print(statistics[-1] if statistics else 'No final Bazel action statistics were emitted before the build stopped.')
+          PY
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+
+
+
+

@@ -4,7 +4,7 @@ import Foundation
 struct SGPrivacySettingsTests {
     static func main() {
         let defaults = UserDefaults.standard
-        let keys = ["selectedAppIconName", "swiftpseudoPro", "ghostEnabled", "hideOnline", "hideOnlineAfterSend", "deletedMessagesLimit", "unlimitedDeletedMessages", "pastavibeEmojiStatusFileId", "hideTyping", "hideReadReceipts", "hideRecording", "hideUploads", "hideStoryViews", "hideInteractions", "keepDeletedMessages", "backgroundDeletedMessages", "videoNotes60FPS"].map { "sg.mod." + $0 }
+        let keys = ["selectedAppIconName", "swiftpseudoPro", "ghostEnabled", "hideOnline", "hideOnlineAfterSend", "deletedMessagesLimit", "unlimitedDeletedMessages", "unlimitedDeletedMessagesArchive", "pastavibeEmojiStatusFileId", "hideTyping", "hideReadReceipts", "hideRecording", "hideUploads", "hideStoryViews", "hideInteractions", "keepDeletedMessages", "copyProtectedMessages", "backgroundDeletedMessages", "videoNotes60FPS"].map { "sg.mod." + $0 }
         let old = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, old) {
@@ -13,13 +13,18 @@ struct SGPrivacySettingsTests {
         }
         for key in keys { defaults.removeObject(forKey: key) }
         precondition(SGPrivacySettings.currentAppIconName(reportedName: "SGSky") == "SGSky")
-        SGPrivacySettings.selectedAppIconName = "NGCustom2"
-        precondition(SGPrivacySettings.currentAppIconName(reportedName: nil) == "NGCustom2", "Keep the successful selection if UIKit still reports the old name")
-        precondition(defaults.string(forKey: "sg.mod.selectedAppIconName") == "NGCustom2")
+        let previousIconName = "NG" + "Custom2"
+        defaults.set(previousIconName, forKey: "sg.mod.selectedAppIconName")
+        precondition(SGPrivacySettings.currentAppIconName(reportedName: nil) == "VasyagramIcon2", "Migrate a saved alternate icon across the rebrand")
+        precondition(defaults.string(forKey: "sg.mod.selectedAppIconName") == "VasyagramIcon2")
+        precondition(SGPrivacySettings.currentAppIconName(reportedName: previousIconName) == "VasyagramIcon2", "Normalize the old icon name returned by UIKit")
+        SGPrivacySettings.selectedAppIconName = "VasyagramIcon2"
+        precondition(SGPrivacySettings.currentAppIconName(reportedName: nil) == "VasyagramIcon2", "Keep the successful selection if UIKit still reports the old name")
+        precondition(defaults.string(forKey: "sg.mod.selectedAppIconName") == "VasyagramIcon2")
         SGPrivacySettings.selectedAppIconName = nil
-        precondition(SGPrivacySettings.currentAppIconName(reportedName: "NGCustom2") == nil, "An explicit default selection must override a stale alternate name")
+        precondition(SGPrivacySettings.currentAppIconName(reportedName: "VasyagramIcon2") == nil, "An explicit default selection must override a stale alternate name")
         SGPrivacySettings.selectedAppIconName = "SGPro"
-        precondition(SGPrivacySettings.currentAppIconName(reportedName: "NGCustom2") == "SGPro", "Stock and mod pickers share selection state")
+        precondition(SGPrivacySettings.currentAppIconName(reportedName: "VasyagramIcon2") == "SGPro", "Stock and mod pickers share selection state")
         precondition(!SGPrivacySettings.swiftpseudoPro)
         precondition(!SGPrivacySettings.allowsLocalPro(status: 1))
         precondition(SGPrivacySettings.allowsLocalPro(status: 2))
@@ -39,22 +44,26 @@ struct SGPrivacySettingsTests {
         precondition(defaults.object(forKey: "sg.mod.pastavibeEmojiStatusFileId") == nil)
         precondition(!SGPrivacySettings.ghostMode)
         precondition(SGPrivacySettings.deletedMessagesLimit == 200)
-        precondition(!SGPrivacySettings.unlimitedDeletedMessages)
+        precondition(!SGPrivacySettings.unlimitedDeletedMessagesArchive)
         for count in [0, 199, 200] {
-            precondition(SGPrivacySettings.deletedMessagesOverflow(count: count) == 0)
+            precondition(SGPrivacySettings.deletedArchiveOverflow(count: count) == 0)
         }
-        precondition(SGPrivacySettings.deletedMessagesOverflow(count: 201) == 1)
-        SGPrivacySettings.unlimitedDeletedMessages = true
-        precondition(defaults.bool(forKey: "sg.mod.unlimitedDeletedMessages"))
+        precondition(SGPrivacySettings.deletedArchiveOverflow(count: 201) == 1)
+        defaults.set(true, forKey: "sg.mod.unlimitedDeletedMessages")
+        precondition(SGPrivacySettings.deletedArchiveOverflow(count: 100000) == 0, "Preserve unlimited storage across the master upgrade")
+        SGPrivacySettings.unlimitedDeletedMessagesArchive = false
+        precondition(!SGPrivacySettings.unlimitedDeletedMessagesArchive, "An explicit change overrides the previous setting")
+        SGPrivacySettings.unlimitedDeletedMessagesArchive = true
+        precondition(defaults.bool(forKey: "sg.mod.unlimitedDeletedMessagesArchive"))
         for count in [0, 201, 10001, 100000, Int.max] {
-            precondition(SGPrivacySettings.deletedMessagesOverflow(count: count) == 0)
+            precondition(SGPrivacySettings.deletedArchiveOverflow(count: count) == 0)
         }
         SGPrivacySettings.deletedMessagesLimit = 123
-        precondition(SGPrivacySettings.deletedMessagesOverflow(count: 100000) == 0, "Saving a finite limit must not evict unlimited history")
-        SGPrivacySettings.unlimitedDeletedMessages = false
+        precondition(SGPrivacySettings.deletedArchiveOverflow(count: 100000) == 0, "Saving a finite limit must not evict unlimited history")
+        SGPrivacySettings.unlimitedDeletedMessagesArchive = false
         precondition(SGPrivacySettings.deletedMessagesLimit == 123, "Keep the saved finite limit when unlimited mode is disabled")
-        precondition(SGPrivacySettings.deletedMessagesOverflow(count: 100000) == 99877)
-        precondition(!defaults.bool(forKey: "sg.mod.unlimitedDeletedMessages"))
+        precondition(SGPrivacySettings.deletedArchiveOverflow(count: 100000) == 99877)
+        precondition(!defaults.bool(forKey: "sg.mod.unlimitedDeletedMessagesArchive"))
         SGPrivacySettings.deletedMessagesLimit = 3500
         precondition(SGPrivacySettings.deletedMessagesLimit == 3500)
         precondition(defaults.integer(forKey: "sg.mod.deletedMessagesLimit") == 3500)
@@ -94,6 +103,6 @@ struct SGPrivacySettingsTests {
         precondition(SGPrivacySettings.ghostMode, "Existing ghost mode must migrate")
         SGPrivacySettings.ghostMode = false
         precondition(!SGPrivacySettings.hideOnline)
-        print("PASS: unlimited archive persistence and eviction policy; independent ghost controls, migration, story views, call exclusion, FPS/background preferences")
+        print("PASS: unlimited archive persistence and eviction policy; rebranded icon migration; independent ghost controls, story views, call exclusion, FPS/background preferences")
     }
 }

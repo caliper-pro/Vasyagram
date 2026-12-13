@@ -1,0 +1,1646 @@
+{
+  "extera_commit": "b4d852f48f2734a0bee1a74a0939be621612262a",
+  "swiftgram_commit": "b460f1d8948e725331b34981cc2a563aeeae97fd",
+  "features": [
+    {
+      "android_key": "translationProvider",
+      "android_type": "IntegerPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram translation backend"
+    },
+    {
+      "android_key": "disableNumberRounding",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "compactNumericCountString returns exact counts; reopen views to refresh"
+    },
+    {
+      "android_key": "formatTimeWithSeconds",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "secondsInMessages"
+    },
+    {
+      "android_key": "relativeLastSeen",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Relative minutes/hours for known last-seen timestamps within 24 hours, including across midnight and expanded profiles; timers refresh at the next interval boundary.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramStringFormatting/Sources/PresenceStrings.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inAppVibration",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Display HapticFeedback and ContinuousHaptic wrappers; direct UIKit feedback elsewhere is outside this toggle"
+    },
+    {
+      "android_key": "disableNotificationDelay",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "filterZalgo",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Original 2/4 combining-mark sequence limits and direction-control filter in stringWithAppliedEntities; substitutes U+2060 per UTF-16 code unit, preserving entity offsets. Does not modify stored messages or outgoing input.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGZalgoFilter.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TextFormat/Sources/StringWithAppliedEntities.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "downloadSpeedBoost",
+      "android_type": "IntegerPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Existing Swiftgram downloadSpeedBoost includes updateNetworkSettingsInteractively(useExperimentalDownload); configure in Swiftgram settings"
+    },
+    {
+      "android_key": "uploadSpeedBoost",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram uploadSpeedBoost, also exposed in extera media settings"
+    },
+    {
+      "android_key": "hidePhoneNumber",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "hidePhoneInSettings"
+    },
+    {
+      "android_key": "showIdAndDc",
+      "android_type": "IntegerPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "showProfileId + showDC"
+    },
+    {
+      "android_key": "defaultProfileTab",
+      "android_type": "EnumPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Default/Media/Groups-in-common choice matching original enum. Applies to available tabs and late-loading default tabs; explicit routes and user selection take precedence; unavailable tabs fall back normally.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoPaneContainerNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideArchiveFolder",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Presentation filter omits only the Archive group-reference entry from native chat lists. Archived dialogs, account archive settings and other groups are not mutated. Default false matches ExteraConfig. Reopen the list after changing; when hidden, archive-on-pull cannot open the omitted entry. Source checked only; simulator frames/device interaction pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "archiveOnPull",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "At the native hidden-item pull threshold, reveal the hidden Archive then invoke native groupSelected(.archive) after 150ms, matching pinned DialogsActivity. Only main root chat-list mode, a real hidden Archive, visible node and nonediting state can navigate; hidden topics and picker modes do not. Weak delayed callback rechecks flags and visibility. Default false; hiding Archive takes precedence. Existing story pull thresholds remain native. Source checked only; simulator frames/device interaction pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNode.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListNodeEntries.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "disableUnarchiveSwipe",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Default true matches pinned ExteraConfig. Removes Unarchive from native iOS chat-row swipe actions, and rejects already revealed stale Unarchive actions at dispatch. Other swipe actions remain available because iOS uses a multi-action tray rather than Android single-action swipe. Context-menu and explicit archive management are retained. Reopen archive/list after changing to refresh visible swipe trays. Source checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListItem.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "doNotUseProxy",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "customSavePath",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "iconPack",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "editingIconPackId",
+      "android_type": "NullableStringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "avatarCorners",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "singleCornerRadius",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "dividerStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "forceSnow",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram nyStyle=snow, exposed in extera appearance settings"
+    },
+    {
+      "android_key": "hideActionBarStatus",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatTitleView hides status/activity row and recenters title when the preference is enabled; reopen chat"
+    },
+    {
+      "android_key": "centerTitle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideStories",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "SGSimpleSettings.hideStories, exposed in extera hub"
+    },
+    {
+      "android_key": "hideFloatingButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideDialogsSearchBar",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "senderMiniAvatars",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageItemImpl avatar header switch; reopen chat to refresh"
+    },
+    {
+      "android_key": "titleText",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabIcons",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabCounterMode",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideAllChats",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "squareFab",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "sectionRadius",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newLoadingStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newSliderStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newSwitchStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newChatHeaderStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newNavigationBarStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newFabStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newProfileActionsStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "newPlayerStyle",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerCoverColors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMiniCoverColors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsOnline",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsProviders",
+      "android_type": "StringSetPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsProgress",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "lyricsSubtitle",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMotionCovers",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerSpotifyCanvas",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerYandexCanvas",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerRhythmBackground",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerParticles",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerSpeedPitch",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "playerMode",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "tabletMode",
+      "android_type": "IntegerPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "tabletLeftFraction",
+      "android_type": "FloatPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "useSystemFonts",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "gooeyAvatarAnimation",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "customThemes",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "predictiveBackIntensity",
+      "android_type": "FloatPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "transitionAnimation",
+      "android_type": "EnumPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "glassOutlineStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "glassMessageMenu",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "headerBlurStyle",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "eventType",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "navigationDrawer",
+      "android_type": "BooleanPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "immersiveDrawerAnimation",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideNavigationBarLabels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "showTabNames (inverse)"
+    },
+    {
+      "android_key": "showFeedTab",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showFeedUnreadCounter",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "stickerSize",
+      "android_type": "FloatPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Existing Swiftgram stickerSize preference controls ChatMessageItemImpl sizeCoefficient"
+    },
+    {
+      "android_key": "stickerTimeMode",
+      "android_type": "EnumPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Canonical Default0/Side1/Hidden2 choices plus Swiftgram-legacy -1 preserve previous Boolean preference. Both static and animated/video-sticker nodes use shared side placement with actual native status width, reserved share button, overlapping reply/via-bot obstacles and native-position fallback when space is insufficient; large emoji and native bubbleless-header placement remain native in Side mode. Hidden removes date/edited/impression/delivery presentation without hiding reaction/reply affordances; also removes bubbleless header time. Explicit modes override legacy Boolean; Swiftgram mode retains its behavior. Native apply resets stale isHidden state on node reuse. Pure geometry regression tests added but NOT RUN. Source/syntax only; no simulator frames or runtime parity proof.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Tests/StickerTimeLayoutTests.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/ChatMessageDateAndStatusNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageItemImpl.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      },
+      "android_evidence": {
+        "source": "TMessagesProj/src/main/java/com/exteragram/messenger/utils/chats/StickerTime.java",
+        "symbol": "isHidden / getTimeOffsetX / getSideButtonX / isBeside",
+        "commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+      }
+    },
+    {
+      "android_key": "replyColors",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode falls back to theme accent instead of custom author colors"
+    },
+    {
+      "android_key": "replyEmoji",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode hides background emoji patterns and collectible gift emoji"
+    },
+    {
+      "android_key": "replyBackground",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageReplyInfoNode uses a clear reply fill; bar/text remain visible"
+    },
+    {
+      "android_key": "stickerShape",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "unlimitedRecentStickers",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Matches Android MediaDataController.getRecentStickers 20/all display choice. Native EntityKeyboard shows all available recent stickers when enabled; four native local insertion paths stop trimming at 20. Default false preserves twenty-item policy. Native cloud synchronization remains authoritative, including remove/clear and server history limits; this is not an infinite cross-device archive. Reopen keyboard after changes. Source/syntax checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift",
+        "submodules/TelegramCore/Sources/State/SynchronizeRecentlyUsedMediaOperations.swift",
+        "submodules/TelegramCore/Sources/State/Sync/StateReplay+Finalize.swift",
+        "submodules/TelegramUI/Components/EntityKeyboard/Sources/EmojiPagerContentSignals.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideReactionsInPrivateChats",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideReactionsInChannels",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideReactionsInGroups",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Independent per-chat-type presentation filter across message bubbles, inline date reactions, media, stickers and video messages; Saved Messages tags and stored/server reactions are preserved. Reopen chat after changing. Native Swiftgram global preference remains independent.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageReactionVisibility.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "doubleTapAction",
+      "android_type": "SanitizedIntegerPref",
+      "status": "partial_iOS",
+      "ios_detail": "Independent incoming/outgoing canonical action IDs, validated settings/backup, Disabled consumes the gesture and Swiftgram fallback preserves previous preferences. Bubble/album, static/animated sticker and standalone round-video routes call native reaction/reply/edit, rich Copy/Translate menu closures, available-action-gated forwarding/Saved Messages/deletion. Repeat prepares native composer without sending; direct repeat and nonforwardable reconstruction remain incomplete. Copy retains native menu eligibility; explicit Translate opens the native translation route for nonempty text independently of automatic language/menu preferences, while retaining the native secret-chat restriction; service, expired and ephemeral replacement messages are excluded. Source checked only; gesture routing and device behavior remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "doubleTapActionOutOwner",
+      "android_type": "SanitizedIntegerPref",
+      "status": "partial_iOS",
+      "ios_detail": "Independent incoming/outgoing canonical action IDs, validated settings/backup, Disabled consumes the gesture and Swiftgram fallback preserves previous preferences. Bubble/album, static/animated sticker and standalone round-video routes call native reaction/reply/edit, rich Copy/Translate menu closures, available-action-gated forwarding/Saved Messages/deletion. Repeat prepares native composer without sending; direct repeat and nonforwardable reconstruction remain incomplete. Copy retains native menu eligibility; explicit Translate opens the native translation route for nonempty text independently of automatic language/menu preferences, while retaining the native secret-chat restriction; service, expired and ephemeral replacement messages are excluded. Source checked only; gesture routing and device behavior remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerExteraDoubleTap.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "swipeActions",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeActionsLoop",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeActionsReversed",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "bottomButton",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "widePostsInFeed",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "widePostsInChannels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "wideChannelPosts"
+    },
+    {
+      "android_key": "telegramAiEditor",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "telegramAiSummaries",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "telegramAiInstantViewSummaries",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "quickAdminShortcuts",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "quickTransitionForChannels",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableScrollToNextChannel (inverse)"
+    },
+    {
+      "android_key": "quickTransitionForTopics",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableScrollToNextTopic (inverse)"
+    },
+    {
+      "android_key": "disableGreetingSticker",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatEmptyNode selects regular empty-chat UI instead of random greeting; custom business intros remain"
+    },
+    {
+      "android_key": "autoRunWidgets",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "hideKeyboardOnScroll",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Chat history beganDragging dismisses input on both history backends"
+    },
+    {
+      "android_key": "addCommaAfterMention",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Chat mention insertion and MessageInputPanel autocomplete; punctuation stays outside mention entity"
+    },
+    {
+      "android_key": "inlineResults",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Tappable composer suggestion for local expressions, currency conversion, units and time zones; composer text is not sent to the rate provider. Currency uses cached Coinbase rates with server-provided Stars/TON rates. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceInputContextPanels.swift",
+        "submodules/AccountContext/Sources/AccountContext.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineMathResult",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Local arithmetic, percentages, functions, angle modes and digit grouping; tappable results insert into the current draft. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineCurrencyRates",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Uses cached USD-based Coinbase rates and server-provided Stars/TON rates; converted values are inserted only on tap and composer text is never sent. Stale/missing generic rates are refreshed with throttling. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceInputContextPanels.swift",
+        "submodules/AccountContext/Sources/AccountContext.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineUnitConversion",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Converts compatible length, mass, speed, temperature and duration units using Foundation measurement dimensions. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineTimeZones",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Converts explicit local times between Foundation time zones and resolves current time in a requested zone; unknown zones are rejected. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineTargetCurrency",
+      "android_type": "StringPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Localized automatic currency target plus selectable fiat, crypto and Telegram currency codes; included in settings backup schema 3. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineAngleUnit",
+      "android_type": "EnumPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Selectable degrees/radians mode for trigonometric expressions; included in settings backup schema 3. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineMeasureSystem",
+      "android_type": "EnumPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Automatic locale, metric and imperial target-unit choices; included in settings backup schema 3. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "inlineDigitGrouping",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Locale-aware digit grouping toggle for calculation and conversion output; included in settings backup schema 3. Swift 6.4 host functional tests pass; iOS app compilation and UI runtime remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGInlineResults.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "disableMarkdown",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Skip typed Markdown conversion on text send/edit, media/story captions, forwarding comments and business links; preserve explicit rich-text attributes"
+    },
+    {
+      "android_key": "hideSendAsPeer",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableSendAsButton"
+    },
+    {
+      "android_key": "removeMessageTail",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Incoming and outgoing chat bubble background use extracted rounded shape without tail"
+    },
+    {
+      "android_key": "replaceEditedWithIcon",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "ChatMessageDateAndStatusNode replaces edited label with a pencil glyph; hideEditedLabel takes precedence"
+    },
+    {
+      "android_key": "showOnlineStatus",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false online dot on native message-author avatar header. Subscribes to native engine Peer.Presence only while header is in hierarchy and flag is enabled; shows only explicit present/until, without inferring online from hidden last-seen/lastActivity. PeerPresenceStatusManager expires the dot; foreground and settings changes reevaluate it. Bot/support/service/self/ad/preview/custom-letter avatars excluded; stale peer callbacks guarded. Native avatar transforms, video layering, theme and selection movement retained. No extra presence requests or privacy override. Source/syntax checked only; visual and device tests pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageDateHeader.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/BUILD",
+        "submodules/PeerPresenceStatusManager/Sources/PeerPresenceStatusManager.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "showForwardsCount",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false setting adds a text-style forward arrow and compact count to shared native timestamp/status formatter used by 22 chat rendering call sites, including media, stickers and album footer. Reads only positive server ForwardCountMessageAttribute values on cloud messages; no extra API requests or fabricated counts. Forward-options previews excluded, ads/native early-return states preserved. Uses native measured text width/color and existing exact-count preference. Reopen chat after changing. Source checked, visual/device behavior unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideShareButton",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "SGExteraSettings.hideShareButton gates side share button in chat bubbles"
+    },
+    {
+      "android_key": "showResultsBeforeVoting",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Adds local result previews before voting, retains native public vote details after voting, and blocks previews whenever Telegram hides results until close. Poll policy passed Swift 6.4 host functional checks; iOS app compilation and UI behavior remain unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGPollResultsPreview.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessagePollBubbleContentNode/Sources/ChatMessagePollBubbleContentNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "host_compiled": true,
+        "host_functional_tests": true,
+        "ios_compiled": false,
+        "ios_runtime_tested": false
+      }
+    },
+    {
+      "android_key": "showCopyPhotoButton",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Separate Copy photo action for cached images, including images with captions; also available for supported anchored ephemeral-message UI. Preserves ordinary Copy text behavior.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "showSaveMessageButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowSaveToCloud"
+    },
+    {
+      "android_key": "showRepeatMessageButton",
+      "android_type": "BooleanPref",
+      "status": "partial_iOS",
+      "ios_detail": "Normal Repeat prepares current-chat forwarding with hidden sender and retained captions; native composer sends after user presses Send. Direct long-press send and non-forwardable reconstruction remain pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "showClearButton",
+      "android_type": "BooleanPref",
+      "status": "partial_iOS",
+      "ios_detail": "Native per-message cache clearing covers loaded webpage main image/document and Instant Page embedded photos/documents, including alternative document representations and video thumbnails. A narrow engine hasCachedMessageMedia query checks complete/partial local files off the UI thread using exactly the same resource set as clearStorage; menu eligibility no longer depends on main-preview download status. Cloud eligibility, secret/timed exclusions, kept-resource handling and actual-removal accounting remain. Expanded completed voice transcription has a distinct local-clear action guarded by full expected-attribute equality; audio/message/other metadata stay intact and expanded UI collapses. No new network request or server deletion. Pending transcription cancellation remains incomplete, and later server updates can repopulate local transcription cache. Source/syntax only, not runtime tested.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Resources/CollectCacheUsageStats.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift",
+        "submodules/Postbox/Sources/MediaBox.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      },
+      "android_evidence": {
+        "source": "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
+        "symbol": "OPTION_CLEAR_FROM_CACHE (line36445 at pinned source)",
+        "commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+      }
+    },
+    {
+      "android_key": "showHistoryButton",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Message history opens native search filtered by the selected author in groups; excludes scheduled messages and thread headers.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "showReportButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowReport"
+    },
+    {
+      "android_key": "showGenerateButton",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "showDetailsButton",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "contextShowJson"
+    },
+    {
+      "android_key": "groupMessageMenu",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "recognitionLanguage",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "postprocessingWithAi",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "cameraType",
+      "android_type": "EnumPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "extendedFramesPerSecond",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Extera hub/backup aliases existing SGPrivacySettings.videoNotes60FPS. Legacy path retained; Neo now snapshots desired 30/60 per camera, selects formats supporting one common rate across switchable devices, and falls back to 30 for unsupported formats or MultiCam budget after profile downgrades. Recording setup is serialized after capture configuration and snapshots actual configured rate for encoder expected FPS, scaled bitrate, frame-gap statistics and schema2 diagnostics. Mid-recording setFps is rejected; idle reconfiguration rolls back on failure. Existing format/aspect policies remain; hardware may negotiate 30. Source/syntax only, no compilation or capture/output verification.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGModSettingsController.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGPrivacySettings.swift",
+        "submodules/Camera/CameraNeo/Sources/NeoCameraImpl.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift",
+        "submodules/Camera/CameraNeo/Sources/VideoRecorder.swift",
+        "submodules/Camera/CameraLegacy/Sources/LegacyCamera.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraOutput.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "cameraStabilization",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Controls supported AVCapture video stabilization in both Legacy and Neo engines; Neo format selection also respects the preference. Existing iOS enabled default is preserved; reopen camera to apply.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraOutput.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift",
+        "submodules/Camera/CameraNeo/Sources/NeoCameraImpl.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "cameraMirrorMode",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "videoMessagesCamera",
+      "android_type": "EnumPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Explicit Front/Rear/Ask selection plus Swiftgram fallback preserving the existing preference. Ask presents a native action sheet before recording; selection repeats native restrictions, microphone/camera authorization, disk and ongoing-call checks, then starts a locked native video note with an immutable per-screen camera override. Cancel starts no camera/recording. Remember-last-camera and the legacy rear toggle remain available in Swiftgram mode. Source implementation only; gesture, permission and hardware behavior unverified.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerMediaRecording.swift",
+        "submodules/TelegramUI/Sources/ChatController.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      },
+      "android_evidence": "Pinned ExteraConfig.kt VideoMessagesCamera FRONT(0)/REAR(1)/ASK(2); ChatActivityEnterView.java onAudioLongClick/openCamera shows the chooser and locks recording after selection."
+    },
+    {
+      "android_key": "rememberLastUsedCamera",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Persists actual front/rear position from VideoMessageCameraScreen into existing startTelescopeWithRearCam; shared between both camera engines, retained across launches.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "startWithWideAngleCamera",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Selects physical rear ultra-wide lens for round videos in Legacy and Neo when available; validates front/rear MultiCam pairing, with compatible-format check in Neo and native-lens fallback.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Camera/Sources/CameraDeviceCompatibility.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraDevice.swift",
+        "submodules/Camera/CameraLegacy/Sources/LegacyCamera.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "zoomSlider",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "staticZoom",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "alwaysSendInHD",
+      "android_type": "BooleanPref",
+      "status": "partial_iOS",
+      "ios_detail": "Photo HD default true is connected to legacy TGMediaEditingContext initialization and modern MediaPicker/ChatMediaSend initialization, including pasted photos. Native quality toggle still overrides the current session, while a new session resets to HD when enabled. Disabling preserves native remembered quality and existing Swiftgram sendLargePhotos behavior. Native allowsHd exclusions for Live Photos/animations remain. Video default quality is unchanged and Android all-media parity is not claimed. Swift syntax checked; Objective-C initializer manually reviewed; added defaults-precedence regression assertions are NOT RUN. No compilation/device verification.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/LegacyComponents/Sources/TGMediaEditingContext.m",
+        "submodules/MediaPickerUI/Sources/MediaPickerScreen.swift",
+        "submodules/MediaPickerUI/Sources/MediaPickerChatMediaSend.swift",
+        "submodules/TelegramUI/Components/ChatMediaSend/Sources/ChatMediaSendPlan.swift",
+        "submodules/TelegramUI/Components/ChatMediaSend/Tests/ChatMediaSendMessagesTests.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "hideCameraTile",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "disableGalleryCamera"
+    },
+    {
+      "android_key": "doubleTapSeekDuration",
+      "android_type": "IntegerPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Video gallery double-tap seeks 5/10/15/30 seconds; default 15 preserves iOS behavior"
+    },
+    {
+      "android_key": "preferOriginalQuality",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "swipeToPip",
+      "android_type": "BooleanPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Extera hub and backup now expose existing Swiftgram videoPIPSwipeDirection up/none. Swipe-up delegates native UniversalVideoGalleryItem.maybePerformActionForSwipeDismiss to native PiP on iOS15+, retaining player eligibility, app configuration kill switch and explicit PiP button. Existing user preference/default is preserved rather than overwritten by Android false. Android uses its own eligible-player/window permission path; the iOS analogue is a native upward-dismiss gesture. Source checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SimpleSettings.swift",
+        "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+        "submodules/GalleryUI/Sources/GalleryControllerNode.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "unmuteWithVolumeButtons",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Default-false gallery preference uses existing native VolumeButtonsListener for either physical key and playOnceWithSound(seek:.none), only for central visible muted playing/buffering Native/HLS ordinary video that owns its content. Suppressed for paused/silent/GIF/round/LivePhoto content, app inactivity, calls, other playback and gallery menus. Visibility is periodically rechecked like native chat; action revalidates state. Listener and settings observer are released with the node. Native pre-existing chat/story volume unmute remains unchanged. No compilation/device/hardware verification.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+        "submodules/GalleryUI/BUILD",
+        "submodules/Utils/VolumeButtons/Sources/VolumeButtons.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "pauseOnMinimizeVideo",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Universal video manager pauses playing/buffering ordinary videos on actual background entry, including native PiP, and resumes only retained holders paused by this setting on return to active. Delayed background autoplay is also paused. Round messages and GIFs are excluded; their native/separate controls remain intact. Defaults to true as in Android PhotoViewer. Source and syntax checked only.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUniversalVideoContent/Sources/UniversalVideoContentManager.swift"
+      ],
+      "source_evidence": [
+        "TMessagesProj/src/main/java/com/exteragram/messenger/ExteraConfig.kt:pauseOnMinimizeVideo",
+        "TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java:onPause/onResume"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "pauseOnMinimizeVoice",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "SharedMediaPlayer pauses voice playback when app is backgrounded and prevents background auto-advance from restarting it; independent of video messages and music.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "pauseOnMinimizeRound",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "SharedMediaPlayer pauses instant-video messages when app is backgrounded; independent of voice messages and music.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/SharedMediaPlayer.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "messageExportWatermark",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportSource",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportAuthors",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "messageExportTime",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "useGoogleCrashlytics",
+      "android_type": "BooleanPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "useGoogleAnalytics",
+      "android_type": "BooleanPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    },
+    {
+      "android_key": "enableAdBlock",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportTypes",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFullChats",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportMediaTypes",
+      "android_type": "IntegerPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportSizeLimit",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFormat",
+      "android_type": "EnumPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "exportFolder",
+      "android_type": "StringPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "updateScheduleTimestamp",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "sdkUpdateScheduleTimestamp",
+      "android_type": "LongPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "targetLang",
+      "android_type": "StringPref",
+      "status": "native_iOS_analogue",
+      "ios_detail": "Swiftgram translation settings"
+    },
+    {
+      "android_key": "flashWarmth",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "flashIntensity",
+      "android_type": "FloatPref",
+      "status": "not_ported",
+      "ios_detail": "Not claimed as implemented by this change"
+    },
+    {
+      "android_key": "pluginsDevMode",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+    },
+    {
+      "android_key": "pluginsSafeMode",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Pauses automatic outgoing rules and manual text tools without losing enabled IDs; an open workbench cancels its worker when pause is enabled.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "pluginsCompactView",
+      "android_type": "BooleanPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Compact single-line 44pt plugin rows; persistent preference exposed in extera plugin settings.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "pluginsPySdkAutoUpdate",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+    },
+    {
+      "android_key": "pluginsPySdkBetaVersions",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+    },
+    {
+      "android_key": "pluginsDisableArtOpts",
+      "android_type": "BooleanPref",
+      "status": "excluded",
+      "ios_detail": "Android ART ProfileSaver optimisation switch has no corresponding runtime on iOS.",
+      "exclusion_reason": "Original PluginsController.applyArtOpts invokes XposedBridge.disableProfileSaver. iOS has neither Android ART nor its ProfileSaver; this must not be relabelled as a WebKit/JavaScript optimisation switch.",
+      "android_evidence": {
+        "source": "TMessagesProj/src/full/java/com/exteragram/messenger/plugins/PluginsController.kt",
+        "symbol": "applyArtOpts / XposedBridge.disableProfileSaver",
+        "commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+      }
+    },
+    {
+      "android_key": "pluginsUnknownSources",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+    },
+    {
+      "android_key": "pluginsStaticAnalysis",
+      "android_type": "BooleanPref",
+      "status": "not_ported",
+      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+    },
+    {
+      "android_key": "pinnedPlugins",
+      "android_type": "StringSetPref",
+      "status": "adapted_iOS",
+      "ios_detail": "Persisted pin/unpin actions; pinned plugins sort first without being enabled; removing a plugin clears its pin.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGPortablePlugin.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
+    },
+    {
+      "android_key": "useSystemIconShape",
+      "android_type": "BooleanPref",
+      "status": "needs_platform_review",
+      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+    }
+  ],
+  "schema_version": 2,
+  "coverage_note": "174 delegated ExteraConfig preferences only; AI, feed, pill stack, export and full plugins have additional source/configuration outside this list. Pending items must not be called impossible without technical evidence.",
+  "additional_subsystems": [
+    {
+      "id": "ai",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/ai/AiConfig.kt",
+      "note": "Service endpoints/models, roles, history, text processing, summaries, on-device adapter."
+    },
+    {
+      "id": "feed",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
+      "note": "Channel feed, exclusions, categories and archive policy."
+    },
+    {
+      "id": "pillstack",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/pillstack/core/PillStackConfig.kt",
+      "note": "Pill/widget providers, actions and configuration."
+    },
+    {
+      "id": "export",
+      "status": "pending",
+      "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
+      "note": "Chat/media export and format options."
+    },
+    {
+      "id": "plugins",
+      "status": "partial",
+      "source": "TMessagesProj/src/full/java/com/exteragram/messenger/plugins/PluginsController.kt",
+      "note": "iOS JSON/JavaScript text SDK implemented; individual plugin-management settings and Android runtime hooks not yet ported."
+    }
+  ]
+}

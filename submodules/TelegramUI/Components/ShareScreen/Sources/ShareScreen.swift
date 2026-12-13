@@ -72,6 +72,9 @@ public final class ShareScreenHostController: ViewController {
         self.navigation.isOpaqueWhenInOverlay = false
         super.init(navigationBarPresentationData: nil)
         self.statusBar.statusBarStyle = .Ignore
+        // VoiceOver: while the sheet is up only the sheet is read (the screen under it is hidden), as for alerts.
+        // Nothing else reads this flag: it is not opacity and does not change what is drawn.
+        self.blocksBackgroundWhenInOverlay = true
         self.navigationPresentation = .default
         screen.navigationPresentation = .default
         self.navigation.setViewControllers([screen], animated: false)
@@ -173,6 +176,7 @@ private final class ShareScreenHeaderComponent: Component {
 
         func update(component: ShareScreenHeaderComponent, availableSize: CGSize, transition: ComponentTransition) -> CGSize {
             self.isUserInteractionEnabled = !component.isHidden
+            self.accessibilityElementsHidden = component.isHidden
             transition.setAlpha(view: self, alpha: component.isHidden ? 0.0 : 1.0)
             transition.setBlur(layer: self.layer, radius: component.isHidden ? 8.0 : 0.0)
             // Keep the sheet's title slot independent of the subtitle's measured width.
@@ -200,6 +204,8 @@ private final class ShareScreenHeaderComponent: Component {
                     }
                 }
                 view.frame = CGRect(x: floorToScreenPixels((size.width - titleSize.width) * 0.5), y: 0.0, width: titleSize.width, height: titleSize.height)
+                // The sheet's title ("Share with", or the opened forum/community) is its heading.
+                view.accessibilityTraits = [.staticText, .header]
             }
             let subtitleFont = Font.regular(12.0)
             var subtitleItems: [AnimatedTextComponent.Item] = []
@@ -272,7 +278,10 @@ private final class ShareScreenHeaderComponent: Component {
 public final class ShareScreen: ViewControllerComponentContainer {
     public typealias Subject = ShareScreenSubject
 
-    public var enqueued: (([EnginePeer.Id], [Int64]) -> Void)?
+    public var sent: (([EnginePeer.Id]) -> Void)?
+    public var enqueued: (([EnginePeer.Id], [Int64]) -> Void)? {
+        didSet { self.sender.enqueued = self.enqueued }
+    }
     public var actionCompleted: (() -> Void)?
     public var linkCopied: ((Int32?) -> Void)?
     public var dismissed: (() -> Void)?
@@ -295,6 +304,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
         didSet { self.refreshComponent() }
     }
     public var canSendInHighQuality = false
+    public var sgRequestHighQualityPhotos: (() -> Void)? // MARK: Swiftgram
     fileprivate let externalConfiguration: ShareScreenExternalConfiguration?
     fileprivate var loadingNode: ASDisplayNode?
     fileprivate var captureCaption: (() -> NSAttributedString)?
@@ -472,16 +482,17 @@ public final class ShareScreen: ViewControllerComponentContainer {
             let environment: ShareControllerEnvironment = self.externalConfiguration?.environment ?? ShareControllerAppEnvironment(sharedContext: self.context.sharedContext)
             environment.donateSendMessageIntent(account: ShareControllerAppAccountContext(context: self.context), peerIds: ids)
         }
-        self.sender.enqueued = { [weak self] ids, correlations in
+        self.sender.sent = { [weak self] ids in
             guard let self else { return }
             let haptic = HapticFeedback()
             let hapticDelay = ids.count == 1 && ids.first == self.context.account.peerId ? 0.88 : 0.44
             Queue.mainQueue().after(hapticDelay) {
                 haptic.success()
             }
-            self.enqueued?(ids, correlations)
+            self.sent?(ids)
             self.close()
         }
+        self.sender.enqueued = self.enqueued
         self.sender.externalStatusUpdated = { [weak self] status in self?.updateExternalStatus(status) }
         self.sender.mediaStartTimestamp = self.effectiveStartTimestamp
     }
@@ -492,7 +503,6 @@ public final class ShareScreen: ViewControllerComponentContainer {
 
     fileprivate func presentAccountMenu(source: GlassContextExtractableContainer) {
         guard !self.sender.isSending, let configuration = self.externalConfiguration else { return }
-        source.morphsIntoContextMenu = true
         let data = self.context.sharedContext.currentPresentationData.with { $0 }
         let items: [ContextMenuItem] = configuration.accounts.map { account in
             .custom(AccountPeerContextItem(context: account.context, account: account.context.account, peer: account.peer, action: { [weak self] _, dismiss in
@@ -524,12 +534,13 @@ public final class ShareScreen: ViewControllerComponentContainer {
         let showNames = self.showSenderNames
         let items: Signal<ContextController.Items, NoError> = showNames.get()
         |> map { [weak self] showNamesValue -> ContextController.Items in
-            func sendItem(_ title: String, icon: String, silently: Bool) -> ContextMenuItem {
+            func sendItem(_ title: String, icon: String, silently: Bool, sgHighQuality: Bool = false /* MARK: Swiftgram */) -> ContextMenuItem {
                 return .action(ContextMenuActionItem(text: title, icon: { theme in
                     generateTintedImage(image: UIImage(bundleImageName: icon), color: theme.contextMenu.primaryColor)
                 }, action: { _, dismiss in
                     dismiss(.default)
                     guard let self else { return }
+                    if sgHighQuality { self.sgRequestHighQualityPhotos?() } // MARK: Swiftgram
                     self.sender.hidesSenderNames = showsSenderNameOptions && !showNamesValue
                     self.sender.send(peers: self.model.selection.peers, topics: self.model.selection.topics, caption: self.captureCaption?() ?? self.caption, silently: silently)
                 }))
@@ -548,7 +559,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
                 items.append(.separator)
             }
             if isExternal && canSendInHighQuality {
-                items.append(sendItem(data.strings.Attachment_SendInHd, icon: "Chat/Context Menu/QualityHd", silently: true))
+                items.append(sendItem(data.strings.Attachment_SendInHd, icon: "Chat/Context Menu/QualityHd", silently: false, sgHighQuality: true)) // MARK: Swiftgram
             }
             items.append(sendItem(data.strings.Conversation_SendMessage_SendSilently, icon: "Chat/Input/Menu/SilentIcon", silently: true))
             items.append(sendItem(data.strings.Conversation_ForwardOptions_SendMessage, icon: "Chat/Context Menu/Resend", silently: false))
@@ -1028,7 +1039,9 @@ private final class ShareScreenComponent: Component {
                 slidesOutBottomItem: isEmbedded,
                 animatesAppearance: self.animatesSheetAppearance,
                 scrollsContentWhenCentered: true,
-                centeredSize: environment.metrics.widthClass == .regular ? CGSize(width: min(414.0, availableSize.width - 20.0), height: min(670.0, availableSize.height - 88.0)) : nil,
+                // A centered card where floating panels are shown; iPhone Duo's regular-width unfolded landscape keeps
+                // the phone sheet, in the band beside the strip.
+                centeredSize: environment.presentsFloatingPanels ? CGSize(width: min(414.0, availableSize.width - 20.0), height: min(670.0, availableSize.height - 88.0)) : nil,
                 defaultHeight: sheetDefaultHeight, externalState: self.externalState, animateOut: component.animateOut
             )), environment: {
                 environment

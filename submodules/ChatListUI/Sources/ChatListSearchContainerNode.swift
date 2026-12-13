@@ -1,6 +1,5 @@
 import SGSimpleSettings // MARK: Swiftgram
 import Foundation
-import LottieSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -1530,7 +1529,7 @@ public final class ChatListSearchContainerNode: SearchDisplayControllerContentNo
                                 
                 var result: [EnqueueMessage] = []
                 if messageText.string.count > 0 {
-                    let inputText = convertMarkdownToAttributes(messageText)
+                    let inputText = convertUserMarkdownToAttributes(messageText)
                     for text in breakChatInputText(trimChatInputText(inputText)) {
                         if text.length != 0 {
                             var attributes: [EngineMessage.Attribute] = []
@@ -1844,7 +1843,7 @@ final class ActionSheetAnimationAndTextItemNode: ActionSheetItemNode {
         self.theme = theme
         self.defaultFont = Font.regular(floor(theme.baseFontSize * 13.0 / 17.0))
         
-        self.animationNode = DefaultAnimatedStickerNodeImpl(lottieSettings: .noAccountFallback)
+        self.animationNode = DefaultAnimatedStickerNodeImpl()
         self.animationNode.setup(source: AnimatedStickerNodeLocalFileSource(name: "ClearDownloadList"), width: 256, height: 256, playbackMode: .loop, mode: .direct(cachePathPrefix: nil))
         self.animationNode.visibility = true
         

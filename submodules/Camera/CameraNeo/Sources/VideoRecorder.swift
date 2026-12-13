@@ -42,6 +42,7 @@ final class VideoRecordingStatistics {
     private let id = UUID().uuidString
     private let mode: NeoCameraImpl.RoundVideoMode
     private let usesMultiCam: Bool
+    private let frameRate: Double
     private let log: ((String) -> Void)?
     private let thermalStart = String(describing: ProcessInfo.processInfo.thermalState)
     private var finalFields: [String: Any]?
@@ -68,9 +69,10 @@ final class VideoRecordingStatistics {
     var gpu = Timing()
     var renderCallbackWall = Timing()
 
-    init(mode: NeoCameraImpl.RoundVideoMode, usesMultiCam: Bool, log: ((String) -> Void)?) {
+    init(mode: NeoCameraImpl.RoundVideoMode, usesMultiCam: Bool, frameRate: Double, log: ((String) -> Void)?) {
         self.mode = mode
         self.usesMultiCam = usesMultiCam
+        self.frameRate = frameRate
         self.log = log
     }
 
@@ -105,14 +107,14 @@ final class VideoRecordingStatistics {
             return
         }
         fields["id"] = self.id
-        fields["schemaVersion"] = 1
+        fields["schemaVersion"] = 2
         fields["mode"] = self.mode.rawValue
         fields["multiCam"] = self.usesMultiCam
         fields["device"] = String(describing: DeviceModel.current)
         fields["iOS"] = UIDevice.current.systemVersion
         fields["thermalStart"] = self.thermalStart
         fields["output"] = "\(RoundVideoFrameProcessor.outputWidth)x\(RoundVideoFrameProcessor.outputHeight)"
-        fields["targetFps"] = roundVideoCaptureFrameRate
+        fields["targetFps"] = self.frameRate
         fields["inputFormats"] = self.inputFormats.map { "\($0.position == Camera.Position.front.rawValue ? "front" : "back"):\($0.width)x\($0.height)" }.sorted()
         fields["receivedActiveFrames"] = self.activeFramesReceived
         fields["writtenFrames"] = self.framesWritten
@@ -127,8 +129,11 @@ final class VideoRecordingStatistics {
         fields["lanczosFrames"] = self.lanczosFrames
         fields["decoratedFrames"] = self.decoratedFrames
         fields["firstFrameMs"] = self.firstFrameMs.map { $0 as Any } ?? NSNull()
-        // Gaps are inferred from written timestamps at 30 FPS, not another drop counter.
-        fields["timelineMissingFramesAt30Fps"] = self.timelineMissingFrames
+        // Gaps use written timestamps and this recording's configured frame rate.
+        fields["timelineMissingFramesAtTargetFps"] = self.timelineMissingFrames
+        if self.frameRate == roundVideoCaptureFrameRate {
+            fields["timelineMissingFramesAt30Fps"] = self.timelineMissingFrames
+        }
         fields["maxWrittenFrameGapMs"] = self.maximumFrameGap * 1000.0
         // CPU-side wall time for preparing/encoding the Metal command buffer,
         // not process CPU utilization or H.264 encoder time.
@@ -213,6 +218,7 @@ final class VideoRecorder {
     private let mediaQueue: DispatchQueue
     private let processor: RoundVideoFrameProcessor
     private let statistics: VideoRecordingStatistics
+    private let frameRate: Double
     private let url: URL
     private let hasAudio: Bool
     private let durationUpdated: (Double) -> Void
@@ -260,6 +266,7 @@ final class VideoRecorder {
         initialPosition: Camera.Position,
         mode: NeoCameraImpl.RoundVideoMode,
         usesMultiCam: Bool,
+        frameRate: Double = roundVideoCaptureFrameRate,
         log: ((String) -> Void)?,
         durationUpdated: @escaping (Double) -> Void,
         transitionImageUpdated: @escaping (UIImage?) -> Void,
@@ -268,7 +275,8 @@ final class VideoRecorder {
     ) {
         self.mediaQueue = mediaQueue
         self.processor = processor
-        self.statistics = VideoRecordingStatistics(mode: mode, usesMultiCam: usesMultiCam, log: log)
+        self.frameRate = frameRate
+        self.statistics = VideoRecordingStatistics(mode: mode, usesMultiCam: usesMultiCam, frameRate: frameRate, log: log)
         self.url = url
         self.hasAudio = hasAudio
         self.activePosition = initialPosition
@@ -622,7 +630,8 @@ final class VideoRecorder {
         assetWriter.shouldOptimizeForNetworkUse = false
 
         let compressionProperties: [String: Any] = [
-            AVVideoAverageBitRateKey: 1_200_000,
+            AVVideoAverageBitRateKey: Int(1_200_000.0 * max(1.0, self.frameRate / roundVideoCaptureFrameRate)),
+            AVVideoExpectedSourceFrameRateKey: self.frameRate,
             AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
             AVVideoH264EntropyModeKey: AVVideoH264EntropyModeCABAC
         ]
@@ -793,7 +802,7 @@ final class VideoRecorder {
             let gap = (frame.presentationTime - lastVideoTime).seconds
             if gap.isFinite, gap > 0.0 {
                 self.statistics.maximumFrameGap = max(self.statistics.maximumFrameGap, gap)
-                self.statistics.timelineMissingFrames += max(0, Int((gap * roundVideoCaptureFrameRate).rounded()) - 1)
+                self.statistics.timelineMissingFrames += max(0, Int((gap * self.frameRate).rounded()) - 1)
             }
         }
         if self.recordingStartTime == nil {

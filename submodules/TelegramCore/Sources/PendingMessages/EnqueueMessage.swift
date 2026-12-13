@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import Postbox
 internal import TelegramApi
 import SwiftSignalKit
@@ -63,9 +64,15 @@ public struct EngineMessageReplyQuote: Codable, Equatable {
     public var richText: [RichText]?
     
     public init(text: String, offset: Int?, entities: [MessageTextEntity], media: Media?, richText: [RichText]? = nil) {
-        self.text = text
+        if text.isEmpty, let richText {
+            let flat = richReplyQuoteTextAndEntities(richText)
+            self.text = flat.text
+            self.entities = entities.isEmpty ? flat.entities : entities
+        } else {
+            self.text = text
+            self.entities = entities
+        }
         self.offset = offset
-        self.entities = entities
         self.media = media
         self.richText = richText
     }
@@ -84,9 +91,19 @@ public struct EngineMessageReplyQuote: Codable, Equatable {
         }
         
         if let richTextData = try container.decodeIfPresent(Data.self, forKey: .richText) {
-            self.richText = PostboxDecoder(buffer: MemoryBuffer(data: richTextData)).decodeObjectArrayWithDecoderForKey("f") as [RichText]
+            let richText = PostboxDecoder(buffer: MemoryBuffer(data: richTextData)).decodeObjectArrayWithDecoderForKey("f") as [RichText]
+            // Beta builds of 2026-10-16..18 stored the fragments under "r", which reads here as an empty array. An empty
+            // quote_rich would be sent in place of the quote's text, so such a quote is a flat one.
+            self.richText = richText.isEmpty ? nil : richText
         } else {
             self.richText = nil
+        }
+        if self.text.isEmpty, let richText = self.richText {
+            let flat = richReplyQuoteTextAndEntities(richText)
+            self.text = flat.text
+            if self.entities.isEmpty {
+                self.entities = flat.entities
+            }
         }
     }
     
@@ -249,6 +266,21 @@ private extension EnqueueMessage {
     }
 }
 
+/// A forward's local echo of `media` (widget-sandbox v0.2, design §4 call 10): a widget as the copy the server will make
+/// (`TelegramMediaWidget.forwardedCopy`), anything else as it is.
+func forwardedMediaForLocalEcho(_ media: Media) -> Media {
+    if let widget = media as? TelegramMediaWidget {
+        return widget.forwardedCopy()
+    }
+    return media
+}
+
+/// Whether a forward keeps its sender's header even under "hide sender names" (widget-sandbox v0.2, tgw-format.md: a
+/// widget is never forwarded without its author; the server keeps the header): a message with a widget.
+func forwardKeepsSenderHeader(media: [Media]) -> Bool {
+    return media.contains(where: { $0 is TelegramMediaWidget })
+}
+
 func augmentMediaWithReference(_ mediaReference: AnyMediaReference) -> Media {
     if let file = mediaReference.media as? TelegramMediaFile {
         if file.partialReference != nil {
@@ -280,6 +312,8 @@ private func convertForwardedMediaForSecretChat(_ media: Media) -> Media {
 private func filterMessageAttributesForOutgoingMessage(_ attributes: [MessageAttribute]) -> [MessageAttribute] {
     return attributes.filter { attribute in
         switch attribute {
+        case _ as SGProtectedMessageCopyAttribute:
+            return true
         case _ as TextEntitiesMessageAttribute:
             return true
         case _ as RichTextMessageAttribute:
@@ -728,6 +762,16 @@ private func opportunisticallyTransformOutgoingMedia(network: Network, postbox: 
 }
 
 public func enqueueMessages(account: Account, peerId: PeerId, messages: [EnqueueMessage]) -> Signal<[MessageId?], NoError> {
+    let messages: [EnqueueMessage] = messages.map { message in
+        guard peerId.namespace != Namespaces.Peer.SecretChat,
+              case let .message(text, attributes, inlineStickers, media, threadId, replyId, storyId, groupingKey, correlationId, bubbleUp) = message,
+              media == nil, inlineStickers.isEmpty,
+              !attributes.contains(where: { $0 is TextEntitiesMessageAttribute }) else { return message }
+        let transformed = SGPluginStore.shared.outgoingPlainText(text)
+        guard transformed != text else { return message }
+        return .message(text: transformed, attributes: attributes, inlineStickers: inlineStickers, mediaReference: media, threadId: threadId, replyToMessageId: replyId, replyToStoryId: storyId, localGroupingKey: groupingKey, correlationId: correlationId, bubbleUpEmojiOrStickersets: bubbleUp)
+    }
+
     let signal: Signal<[(Bool, EnqueueMessage)], NoError>
     if let transformOutgoingMessageMedia = account.transformOutgoingMessageMedia {
         signal = opportunisticallyTransformOutgoingMedia(network: account.network, postbox: account.postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messages: messages, userInteractive: true)
@@ -931,7 +975,37 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
                         updatedMessages.append((true, .forward(source: replyToMessageId.messageId, threadId: threadId, grouping: .none, attributes: attributes, correlationId: nil)))
                     }
                 }
-            case let .forward(sourceId, threadId, grouping, forwardAttributes, _):
+            case let .forward(sourceId, threadId, grouping, requestedAttributes, correlationId):
+                if let sourceMessage = transaction.getMessage(sourceId), sgCanCopyProtectedMessage(sourceMessage) {
+                    let cachedUser = transaction.getPeerCachedData(peerId: sourceId.peerId) as? CachedUserData
+                    let protectedPeer = transaction.getPeer(sourceId.peerId)?.isCopyProtectionEnabled == true
+                        || cachedUser?.flags.contains(.copyProtectionEnabled) == true
+                        || cachedUser?.flags.contains(.myCopyProtectionEnabled) == true
+                    if sourceMessage.isCopyProtected() || protectedPeer {
+                        // Server forwarding is rejected for protected messages. Enqueue a new
+                        // message and force a real upload rather than reusing its server media ID.
+                        var copyAttributes = sourceMessage.attributes.filter {
+                            $0 is TextEntitiesMessageAttribute || $0 is MediaSpoilerMessageAttribute || $0 is InvertMediaMessageAttribute
+                        }
+                        copyAttributes.append(contentsOf: filterMessageAttributesForOutgoingMessage(requestedAttributes).filter {
+                            !($0 is ForwardOptionsMessageAttribute)
+                        })
+                        copyAttributes.append(SGProtectedMessageCopyAttribute())
+                        let hideCaption = requestedAttributes.contains { ($0 as? ForwardOptionsMessageAttribute)?.hideCaptions == true }
+                        let media = sourceMessage.media.first { $0 is TelegramMediaImage || $0 is TelegramMediaFile }
+                        let text = hideCaption && media != nil ? "" : sourceMessage.text
+                        if hideCaption && media != nil { copyAttributes.removeAll { $0 is TextEntitiesMessageAttribute } }
+                        let reference: AnyMediaReference? = media.map { .message(message: MessageReference(sourceMessage), media: $0) }
+                        let groupingKey: Int64?
+                        switch grouping {
+                        case .none: groupingKey = nil
+                        case .auto: groupingKey = sourceMessage.groupingKey.map { $0 &+ peerId.toInt64() }
+                        }
+                        updatedMessages.append((true, .message(text: text, attributes: copyAttributes, inlineStickers: [:], mediaReference: reference, threadId: threadId, replyToMessageId: threadId.flatMap { EngineMessageReplySubject(messageId: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32(clamping: $0)), quote: nil, innerSubject: nil) }, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: correlationId, bubbleUpEmojiOrStickersets: [])))
+                        continue outer
+                    }
+                }
+                let forwardAttributes = requestedAttributes
                 if let sourceMessage = forwardedMessageToBeReuploaded(transaction: transaction, id: sourceId) {
                     var mediaReference: AnyMediaReference?
                     if sourceMessage.id.peerId.namespace == Namespaces.Peer.SecretChat {
@@ -1321,6 +1395,9 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
                             }
                         }
                         
+                        if sourceMessage.media.contains(where: { $0 is TelegramMediaWidget }) {
+                            hideSendersNames = false
+                        }
                         var hidesCaption = false
                         if hideCaptions {
                             for media in sourceMessage.media {
@@ -1385,7 +1462,7 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
                                 }
                             }
                             
-                            if hideSendersNames {
+                            if hideSendersNames && !forwardKeepsSenderHeader(media: sourceMessage.media) {
                                 
                             } else if sourceMessage.id.namespace == Namespaces.Message.EphemeralLocal {
                                 forwardInfo = StoreMessageForwardInfo(authorId: ephemeralParams?.authorId ?? author.id, sourceId: nil, sourceMessageId: nil, date: sourceMessage.timestamp, authorSignature: nil, psaType: nil, flags: [])
@@ -1484,7 +1561,7 @@ func enqueueMessages(transaction: Transaction, account: Account, peerId: PeerId,
                         let localGroupingKey = forwardGroupingKey(grouping: grouping, sourceGroupingKey: sourceMessage.groupingKey, generatedKeys: &localGroupingKeyBySourceKey)
                         
                         var augmentedMediaList = sourceMessage.media.map { media -> Media in
-                            return augmentMediaWithReference(.message(message: MessageReference(sourceMessage), media: media))
+                            return forwardedMediaForLocalEcho(augmentMediaWithReference(.message(message: MessageReference(sourceMessage), media: media)))
                         }
                         
                         if peerId.namespace == Namespaces.Peer.SecretChat {

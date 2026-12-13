@@ -129,6 +129,7 @@ import GlobalControlPanelsContext
 import ComponentFlow
 import ComponentDisplayAdapters
 import UIKitRuntimeUtils
+import ChatHistoryListViewBackend
 
 extension ChatControllerImpl {
     func reloadChatLocation(chatLocation: ChatLocation, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, historyNode: ChatHistoryListNodeImpl, apply: @escaping ((ContainedViewLayoutTransition?) -> Void) -> Void) {
@@ -2009,6 +2010,23 @@ extension ChatControllerImpl {
                 // MARK: Swiftgram
                 if let mode = mode {
                     switch (mode) {
+                        case "repeatInCurrentChat":
+                            guard canSendMessagesToChat(strongSelf.presentationInterfaceState), !strongSelf.presentationInterfaceState.copyProtectionEnabled,
+                                  let peerId = strongSelf.chatLocation.peerId,
+                                  messages.allSatisfy({ $0.id.peerId == peerId && $0.id.namespace == Namespaces.Message.Cloud && !$0.isCopyProtected() && !$0.containsSecretMedia }) else { return }
+                            if case .scheduledMessages = strongSelf.presentationInterfaceState.subject { return }
+                            let _ = strongSelf.presentVoiceMessageDiscardAlert(action: { [weak self] in
+                                guard let self else { return }
+                                self.updateChatPresentationInterfaceState(animated: true, interactive: true, {
+                                    $0.updatedInterfaceState({
+                                        $0.withUpdatedForwardMessageIds(forwardMessageIds)
+                                            .withUpdatedForwardOptionsState(ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
+                                            .withoutSelectionState()
+                                    }).updatedSearch(nil)
+                                })
+                                self.updateItemNodesSearchTextHighlightStates()
+                                self.searchResultsController = nil
+                            })
                         case "forwardMessagesToCloudWithNoNamesAndOpen":
                             strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: true)
                         case "forwardMessagesToCloud":
@@ -2167,7 +2185,7 @@ extension ChatControllerImpl {
                     }
                 }
                 
-                let text = trimChatInputText(convertMarkdownToAttributes(expandedInputStateAttributedString(editMessage.inputState.inputText)))
+                let text = trimChatInputText(convertUserMarkdownToAttributes(expandedInputStateAttributedString(editMessage.inputState.inputText)))
 
                 let content = editMessage.inputState.content
                 let richText: RichTextMessageAttribute? = content.isEntityExpressible() ? nil : RichTextMessageAttribute(instantPage: instantPage(from: content), fullInstantPage: nil)
@@ -2652,107 +2670,7 @@ extension ChatControllerImpl {
                 })
             }
         }, beginMediaRecording: { [weak self] isVideo in
-            guard let strongSelf = self else {
-                return
-            }
-            
-            strongSelf.dismissAllTooltips()
-            
-            strongSelf.mediaRecordingModeTooltipController?.dismiss()
-            strongSelf.interfaceInteraction?.updateShowWebView { _ in
-                return false
-            }
-            
-            var bannedMediaInput = false
-            if let peer = strongSelf.presentationInterfaceState.renderedPeer?.peer {
-                if let channel = peer as? TelegramChannel {
-                    if channel.hasBannedPermission(.banSendVoice) != nil && channel.hasBannedPermission(.banSendInstantVideos) != nil {
-                        bannedMediaInput = true
-                    } else if channel.hasBannedPermission(.banSendVoice) != nil {
-                        if !isVideo {
-                            strongSelf.controllerInteraction?.displayUndo(.info(title: nil, text: strongSelf.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
-                            return
-                        }
-                    } else if channel.hasBannedPermission(.banSendInstantVideos) != nil {
-                        if isVideo {
-                            strongSelf.controllerInteraction?.displayUndo(.info(title: nil, text: strongSelf.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
-                            return
-                        }
-                    }
-                } else if let group = peer as? TelegramGroup {
-                    if group.hasBannedPermission(.banSendVoice) && group.hasBannedPermission(.banSendInstantVideos) {
-                        bannedMediaInput = true
-                    } else if group.hasBannedPermission(.banSendVoice) {
-                        if !isVideo {
-                            strongSelf.controllerInteraction?.displayUndo(.info(title: nil, text: strongSelf.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
-                            return
-                        }
-                    } else if group.hasBannedPermission(.banSendInstantVideos) {
-                        if isVideo {
-                            strongSelf.controllerInteraction?.displayUndo(.info(title: nil, text: strongSelf.restrictedSendingContentsText(), timeout: nil, customUndoText: nil))
-                            return
-                        }
-                    }
-                }
-            }
-            
-            if bannedMediaInput {
-                strongSelf.controllerInteraction?.displayUndo(.universal(animation: "premium_unlock", scale: 1.0, colors: ["__allcolors__": UIColor(white: 1.0, alpha: 1.0)], title: nil, text: strongSelf.restrictedSendingContentsText(), customUndoText: nil, timeout: nil))
-                return
-            }
-                        
-            let requestId = strongSelf.beginMediaRecordingRequestId
-            let begin: () -> Void = {
-                guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
-                    return
-                }
-                guard checkAvailableDiskSpace(context: strongSelf.context, push: { [weak self] c in
-                    self?.present(c, in: .window(.root))
-                }) else {
-                    return
-                }
-                let hasOngoingCall: Signal<Bool, NoError> = strongSelf.context.sharedContext.hasOngoingCall.get()
-                let _ = (hasOngoingCall
-                |> take(1)
-                |> deliverOnMainQueue).startStandalone(next: { hasOngoingCall in
-                    guard let strongSelf = self, strongSelf.beginMediaRecordingRequestId == requestId else {
-                        return
-                    }
-                    if hasOngoingCall {
-                        strongSelf.present(textAlertController(context: strongSelf.context, updatedPresentationData: strongSelf.updatedPresentationData, title: strongSelf.presentationData.strings.Call_CallInProgressTitle, text: strongSelf.presentationData.strings.Call_RecordingDisabledMessage, actions: [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: {
-                        })]), in: .window(.root))
-                    } else {
-                        if isVideo {
-                            strongSelf.requestVideoRecorder()
-                        } else {
-                            strongSelf.requestAudioRecorder(beginWithTone: false)
-                        }
-                    }
-                })
-            }
-                        
-            DeviceAccess.authorizeAccess(to: .microphone(isVideo ? .video : .audio), presentationData: strongSelf.presentationData, present: { c, a in
-                self?.present(c, in: .window(.root), with: a)
-            }, openSettings: {
-                self?.context.sharedContext.applicationBindings.openSettings()
-            }, { granted in
-                guard let strongSelf = self, granted else {
-                    return
-                }
-                if isVideo {
-                    DeviceAccess.authorizeAccess(to: .camera(.video), presentationData: strongSelf.presentationData, present: { c, a in
-                        self?.present(c, in: .window(.root), with: a)
-                    }, openSettings: {
-                        self?.context.sharedContext.applicationBindings.openSettings()
-                    }, { granted in
-                        if granted {
-                            begin()
-                        }
-                    })
-                } else {
-                    begin()
-                }
-            })
+            self?.sgBeginMediaRecording(isVideo: isVideo)
         }, finishMediaRecording: { [weak self] action in
             guard let strongSelf = self else {
                 return
@@ -5592,8 +5510,19 @@ extension ChatControllerImpl {
                     chatLocation = .peer(peer)
                 }
 
+                let previousController = ObjectIdentifier(strongSelf)
+                // Bubble-free mode: the panel holding the "next channel" island (nil without one).
+                let overscrollIslandPanel = snapshotState.inputPanelOverscrollIslandHandOver != nil ? strongSelf.chatDisplayNode.inputPanelNode : nil
                 strongSelf.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: strongSelf.context, chatLocation: chatLocation, animated: false, chatListFilter: nextFolderId, chatNavigationStack: updatedChatNavigationStack, completion: { nextController in
-                    (nextController as! ChatControllerImpl).animateFromPreviousController(snapshotState: snapshotState)
+                    let nextController = nextController as! ChatControllerImpl
+                    if let overscrollIslandPanel, nextController.didAppear {
+                        // The next chat is already on screen: this controller switched in place (a forum's next
+                        // topic), or one deeper in the stack was popped to. Its snapshot will not animate until a
+                        // later appearance, so the island does not wait for it: it sinks into this panel, or, off
+                        // screen, goes at once.
+                        let _ = overscrollIslandPanel.updateOverscrollIsland(nil, animated: ObjectIdentifier(nextController) == previousController)
+                    }
+                    nextController.animateFromPreviousController(snapshotState: snapshotState)
                 }, customChatNavigationStack: strongSelf.customChatNavigationStack))
                 // Navigation started: the caller may keep the overscroll control frozen, and the
                 // snapshot taken above now owns it.
@@ -5626,6 +5555,9 @@ extension ChatControllerImpl {
         historyNode.beganDragging = { [weak self] in
             guard let self else {
                 return
+            }
+            if SGExteraSettings.hideKeyboardOnScroll {
+                self.chatDisplayNode.dismissInput()
             }
             if self.presentationInterfaceState.search != nil && self.presentationInterfaceState.historyFilter != nil {
                 self.chatDisplayNode.historyNode.addAfterTransactionsCompleted { [weak self] in

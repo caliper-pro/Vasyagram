@@ -20,6 +20,7 @@ enum SettingsSection: Int, CaseIterable {
     case phone
     case accounts
     case modPrivacy
+    case extera
     case myProfile
     case wallet
     case proxy
@@ -212,8 +213,12 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     let sgWebSettings = context.currentAppConfiguration.with({ $0 }).sgWebSettings
     items[.swiftgram]!.append(contentsOf: sgPeerInfoSettingsItems(context: context, paymentsEnabled: sgWebSettings.global.paymentsEnabled, presentationData: presentationData, interaction: interaction))
     //
-    items[.modPrivacy]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Nigga", icon: PresentationResourcesSettings.modPrivacy, action: {
+    items[.modPrivacy]!.append(PeerInfoScreenDisclosureItem(id: 0, text: "Vasyagram", icon: PresentationResourcesSettings.modPrivacy, action: {
         interaction.openSettings(.modPrivacy)
+    }))
+    let featuresTitle = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Функции Vasyagram" : "Vasyagram Features"
+    items[.extera]!.append(PeerInfoScreenDisclosureItem(id: 0, text: featuresTitle, icon: PresentationResourcesSettings.appearance, action: {
+        interaction.openSettings(.extera)
     }))
 
     var appIndex = 1000
@@ -249,6 +254,11 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2, text: presentationData.strings.CallSettings_RecentCalls, icon: PresentationResourcesSettings.recentCalls, action: {
         interaction.openSettings(.recentCalls)
     }))
+    // Contacts live here rather than in the tab bar, which News took; so does its tab's "!" for contacts access.
+    let contactsWarning = data.globalSettings?.contactsWarning ?? false
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 21, label: contactsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Contacts_Title, icon: PresentationResourcesSettings.contacts, action: {
+        interaction.openSettings(.contacts)
+    }))
     
     let devicesLabel: String
     if let settings = data.globalSettings, let otherSessionsCount = settings.otherSessionsCount {
@@ -274,7 +284,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     } else {
         notificationsWarning = false
     }
-    items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 0, label: notificationsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Settings_NotificationsAndSounds, icon: PresentationResourcesSettings.notifications, action: {
+    items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 0, label: notificationsWarning ? .badge("!", presentationData.theme.list.itemDestructiveColor) : .none, text: presentationData.strings.Settings_NotificationsAndSounds, icon: PresentationResourcesSettings.notifications, labelAccessibilityText: notificationsWarning ? presentationData.strings.VoiceOver_TabBar_AttentionRequired : nil, action: {
         interaction.openSettings(.notificationsAndSounds)
     }))
     items[.advanced]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_PrivacySettings, icon: PresentationResourcesSettings.security, action: {
@@ -375,7 +385,7 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []
     // Keep the mod directly after Swiftgram / Pro and before My Profile.
-    let sectionOrder: [SettingsSection] = [.edit, .phone, .accounts, .swiftgram, .modPrivacy, .myProfile, .proxy, .swiftgramPro, .apps, .shortcuts, .advanced, .payment, .extra, .support]
+    let sectionOrder: [SettingsSection] = [.edit, .phone, .accounts, .swiftgram, .modPrivacy, .extera, .myProfile, .proxy, .swiftgramPro, .apps, .shortcuts, .advanced, .payment, .extra, .support]
     for section in sectionOrder {
         if let sectionItems = items[section], !sectionItems.isEmpty {
             result.append((section, sectionItems))

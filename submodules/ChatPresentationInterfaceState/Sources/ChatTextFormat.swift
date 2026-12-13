@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import TextFormat
 import TelegramCore
 import AccountContext
@@ -187,12 +188,13 @@ public func chatTextInputRemoveDateAttribute(_ state: ChatTextInputState, select
 /// One definition for both paths — `chatTextInputAddMentionAttribute` (the legacy state transform) and
 /// the rich editor's insert through the node (`chatComposerInsertMention`).
 public func chatTextInputMentionText(peer: EnginePeer) -> NSAttributedString? {
+    let suffix = SGExteraSettings.addCommaAfterMention ? ", " : " "
     if let addressName = peer.addressName, !addressName.isEmpty {
-        return NSAttributedString(string: "@\(addressName) ")
+        return NSAttributedString(string: "@\(addressName)" + suffix)
     } else if !peer.compactDisplayTitle.isEmpty {
         let replacementText = NSMutableAttributedString()
         replacementText.append(NSAttributedString(string: peer.compactDisplayTitle, attributes: [ChatTextInputAttributes.textMention: ChatTextInputTextMentionAttribute(peerId: peer.id)]))
-        replacementText.append(NSAttributedString(string: " "))
+        replacementText.append(NSAttributedString(string: suffix))
         return replacementText
     } else {
         return nil

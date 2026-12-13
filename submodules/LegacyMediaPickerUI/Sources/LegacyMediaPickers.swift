@@ -366,6 +366,12 @@ public struct LegacyAssetPickerEnqueueMessage {
     public var message: EnqueueMessage
     public var uniqueId: String?
     public var isFile: Bool
+    
+    public init(message: EnqueueMessage, uniqueId: String?, isFile: Bool) {
+        self.message = message
+        self.uniqueId = uniqueId
+        self.isFile = isFile
+    }
 }
 
 public func legacyAssetPickerEnqueueMessages(
@@ -477,7 +483,7 @@ public func legacyAssetPickerEnqueueMessages(
                                                 attributes.append(MediaSpoilerMessageAttribute())
                                             }
                                                                                         
-                                            let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                                            let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                                             let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                                             if !entities.isEmpty {
                                                 attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -568,7 +574,7 @@ public func legacyAssetPickerEnqueueMessages(
                                                         attributes.append(MediaSpoilerMessageAttribute())
                                                     }
                                                     
-                                                    let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                                                    let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                                                     let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                                                     if !entities.isEmpty {
                                                         attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -636,7 +642,7 @@ public func legacyAssetPickerEnqueueMessages(
                                             attributes.append(MediaSpoilerMessageAttribute())
                                         }
                                     
-                                        let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                                        let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                                         let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                                         if !entities.isEmpty {
                                             attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -706,7 +712,7 @@ public func legacyAssetPickerEnqueueMessages(
                                     let media = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: previewRepresentations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: engineFileSize(path), attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
                                     
                                     var attributes: [EngineMessage.Attribute] = []
-                                    let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                                    let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                                     let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                                     if !entities.isEmpty {
                                         attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -759,7 +765,7 @@ public func legacyAssetPickerEnqueueMessages(
                                     let media = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: randomId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: nil, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
                                     
                                     var attributes: [EngineMessage.Attribute] = []
-                                    let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                                    let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                                     let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                                     if !entities.isEmpty {
                                         attributes.append(TextEntitiesMessageAttribute(entities: entities))
@@ -1055,7 +1061,7 @@ public func legacyAssetPickerEnqueueMessages(
                                 attributes.append(MediaSpoilerMessageAttribute())
                             }
                             
-                            let text = trimChatInputText(convertMarkdownToAttributes(caption ?? NSAttributedString()))
+                            let text = trimChatInputText(convertUserMarkdownToAttributes(caption ?? NSAttributedString()))
                             let entities = generateTextEntities(text.string, enabledTypes: .all, currentEntities: generateChatInputTextEntities(text))
                             if !entities.isEmpty {
                                 attributes.append(TextEntitiesMessageAttribute(entities: entities))

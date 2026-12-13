@@ -1,0 +1,8 @@
+{
+  "previous_base": "cf8b23beaaac4126a396337ac2d5be13f9f76b66",
+  "previous_mod": "d061b5ceab781eefc89afc1175cf33d55085d721",
+  "upstream": "https://github.com/Swiftgram/Telegram-iOS",
+  "upstream_commit": "b460f1d8948e725331b34981cc2a563aeeae97fd",
+  "extera": "https://github.com/exteraSquad/exteraGram",
+  "extera_commit": "b4d852f48f2734a0bee1a74a0939be621612262a"
+}

@@ -1,5 +1,4 @@
 import Foundation
-import LottieSettings
 import UIKit
 import AsyncDisplayKit
 import Crc32
@@ -31,6 +30,7 @@ import PlainButtonComponent
 import LottieComponent
 import UndoUI
 import TelegramStringFormatting
+import SGSimpleSettings
 
 private final class ChatMessagePollOptionRadioNodeParameters: NSObject {
     let timestamp: Double
@@ -1557,10 +1557,8 @@ private final class ChatMessagePollAddOptionNode: ASDisplayNode {
     private static let minHeight: CGFloat = 52.0
     private static let attachmentInset: CGFloat = 52.0
     
-    private let lottieSettings: LottieRenderingSettings
 
-    init(lottieSettings: LottieRenderingSettings) {
-        self.lottieSettings = lottieSettings
+    override init() {
 
         self.leftAccessoryButton = HighlightableButtonNode()
         
@@ -1744,7 +1742,7 @@ private final class ChatMessagePollAddOptionNode: ASDisplayNode {
                 let metrics = ChatMessagePollAddOptionNode.layoutMetrics(measureTextNode: currentMeasureTextNode, constrainedWidth: width, text: text, font: font)
                 let size = CGSize(width: width, height: metrics.contentHeight)
                 return (size, { _, _ in
-                    let node = maybeNode ?? ChatMessagePollAddOptionNode(lottieSettings: context.lottieRenderingSettings)
+                    let node = maybeNode ?? ChatMessagePollAddOptionNode()
                     
                     node.currentFont = font
                     node.currentTextColor = textColor
@@ -1892,8 +1890,7 @@ private final class ChatMessagePollAddOptionNode: ASDisplayNode {
                     content: AnyComponent(LottieComponent(
                         content: LottieComponent.AppBundleContent(name: animationName),
                         color: secondaryTextColor,
-                        size: modeSelectorSize,
-                        lottieSettings: self.lottieSettings
+                        size: modeSelectorSize
                     )),
                     effectAlignment: .center,
                     action: { [weak self] in
@@ -2239,6 +2236,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
     private var addOptionNode: ChatMessagePollAddOptionNode?
     private var shimmeringNodes: [ShimmeringLinkNode] = []
     private let temporaryHiddenMediaDisposable = MetaDisposable()
+    private var resultsPreviewSettingsObserver: NSObjectProtocol?
 
     private var poll: TelegramMediaPoll?
     private var currentNewOptionText = NSAttributedString()
@@ -2247,7 +2245,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
     private var pendingNewOptionOptionCount: Int?
     private var newOptionIsFocused = false
     
-    private var isPreviewingResults = false
+    private var resultsPreview: (messageId: EngineMessage.Id, pollId: EngineMedia.Id)?
 
     public var solutionTipSourceNode: ASDisplayNode {
         return self.solutionButtonNode
@@ -2275,7 +2273,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
         }
     }
 
-    required public init(lottieSettings: LottieRenderingSettings) {
+    required public init() {
         self.textNode = TextNodeWithEntities()
         self.textNode.textNode.isUserInteractionEnabled = false
         self.textNode.textNode.contentMode = .topLeft
@@ -2331,7 +2329,13 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
 
         self.statusNode = ChatMessageDateAndStatusNode()
 
-        super.init(lottieSettings: lottieSettings)
+        super.init()
+
+        self.resultsPreviewSettingsObserver = NotificationCenter.default.addObserver(forName: SGPollResultsPreview.settingChanged, object: nil, queue: .main, using: { [weak self] _ in
+            guard let self, let item = self.item else { return }
+            self.resultsPreview = nil
+            item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+        })
 
         self.addSubnode(self.textNode.textNode)
         self.addSubnode(self.typeNode)
@@ -2382,6 +2386,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
     }
     
     deinit {
+        if let resultsPreviewSettingsObserver {
+            NotificationCenter.default.removeObserver(resultsPreviewSettingsObserver)
+        }
         self.currentNewOptionMedia?.uploadDisposable?.dispose()
         self.temporaryHiddenMediaDisposable.dispose()
     }
@@ -2587,6 +2594,33 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
         }
     }
 
+    private static func resultsAction(item: ChatMessageBubbleContentItem, poll: TelegramMediaPoll) -> SGPollResultsPreview.Action {
+        guard poll.pollId.namespace == Namespaces.Media.CloudPoll,
+              !Namespaces.Message.allNonRegular.contains(item.message.id.namespace),
+              !Namespaces.Message.allEphemeral.contains(item.message.id.namespace),
+              (item.message.peers[item.message.id.peerId] as? TelegramUser)?.botInfo == nil else {
+            return .unavailable
+        }
+        let voters = poll.results.voters ?? []
+        let hasVoted = voters.contains { $0.selected }
+        // Telegram can provide only a total, or omit counts for individual choices.
+        // A partial preview would leave voting controls live beside the result bars.
+        let hasOptionCounts = hasVoted ? voters.contains { $0.selected && $0.count != nil } : (
+            voters.contains { ($0.count ?? 0) > 0 } && poll.options.allSatisfy { option in
+                voters.contains { $0.opaqueIdentifier == option.opaqueIdentifier && $0.count != nil }
+            }
+        )
+        return SGPollResultsPreview.action(
+            isPublic: poll.publicity == .public, isCreator: poll.isCreator,
+            featureEnabled: SGExteraSettings.showResultsBeforeVoting,
+            hidesUntilClose: poll.hideResultsUntilClose,
+            isClosed: isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll),
+            hasVoted: hasVoted,
+            isRestricted: item.associatedData.isPollVotingRestricted(poll: poll, accountTestingEnvironment: item.context.account.testingEnvironment, currentTimestamp: Int32(Date().timeIntervalSince1970)),
+            totalVoters: poll.results.totalVoters, hasOptionCounts: hasOptionCounts
+        )
+    }
+
     @objc private func buttonPressed() {
         guard let item = self.item, let poll = self.poll, let pollId = poll.id else {
             return
@@ -2608,12 +2642,10 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             self.addOptionNode?.resignInput()
         }
 
-        var hasSelection = false
         var selectedOpaqueIdentifiers: [Data] = []
         for optionNode in self.optionNodes {
             if let option = optionNode.option {
                 if let isChecked = optionNode.radioNode?.isChecked {
-                    hasSelection = true
                     if isChecked {
                         selectedOpaqueIdentifiers.append(option.opaqueIdentifier)
                     }
@@ -2621,16 +2653,17 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             }
         }
         
-        let canAlwaysViewResults = poll.isCreator
-        if !hasSelection || (canAlwaysViewResults && selectedOpaqueIdentifiers.isEmpty) {
-            if !Namespaces.Message.allNonRegular.contains(item.message.id.namespace) {
-                switch poll.publicity {
-                case .public:
-                    item.controllerInteraction.requestOpenMessagePollResults(item.message.id, pollId)
-                case .anonymous:
-                    self.isPreviewingResults = !self.isPreviewingResults
-                    item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-                }
+        if !self.buttonViewResultsTextNode.isHidden {
+            switch Self.resultsAction(item: item, poll: poll) {
+            case .preview:
+                self.resultsPreview = self.resultsPreview == nil ? (item.message.id, poll.pollId) : nil
+                item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
+            case .nativeResults:
+                self.resultsPreview = nil
+                item.controllerInteraction.requestOpenMessagePollResults(item.message.id, pollId)
+            case .unavailable:
+                self.resultsPreview = nil
+                item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
             }
         } else if !selectedOpaqueIdentifiers.isEmpty {
             item.controllerInteraction.requestSelectMessagePollOptions(item.message.id, selectedOpaqueIdentifiers)
@@ -2667,7 +2700,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             }
         }
         
-        let isPreviewingResults = self.isPreviewingResults
+        let resultsPreview = self.resultsPreview
 
         return { [weak self] item, layoutConstants, _, _, _, _ in
             let contentProperties = ChatMessageBubbleContentProperties(hidesSimpleAuthorHeader: false, headerSpacing: 0.0, hidesBackground: .never, forceFullCorners: false, forceAlignment: .none)
@@ -2693,7 +2726,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 var viewCount: Int?
                 var dateReplies = 0
                 var starsCount: Int64?
-                var dateReactionsAndPeers = mergedMessageReactionsAndPeers(accountPeerId: item.context.account.peerId, accountPeer: item.associatedData.accountPeer, message: item.message)
+                var dateReactionsAndPeers = sgVisibleMessageReactionsAndPeers(accountPeerId: item.context.account.peerId, accountPeer: item.associatedData.accountPeer, message: item.message)
                 if item.message.isRestricted(platform: "ios", contentSettings: item.context.currentContentSettings.with { $0 }) {
                     dateReactionsAndPeers = ([], [])
                 }
@@ -2726,7 +2759,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                     switch position {
                     case .linear(_, .None), .linear(_, .Neighbour(true, _, _)):
                         if incoming {
-                            statusType = .BubbleIncoming
+                            statusType = item.bubbleStyle.hidesIncomingStatus ? nil : .BubbleIncoming
                         } else {
                             if message.flags.contains(.Failed) {
                                 statusType = .BubbleOutgoing(.Failed)
@@ -2783,6 +2816,13 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                         break
                     }
                 }
+
+                let isClosed = poll.map { isPollEffectivelyClosed(message: EngineMessage(message), poll: $0) } ?? false
+                let resultsHidden = !isClosed && poll?.hideResultsUntilClose == true
+                let isPreviewingResults = SGPollResultsPreview.matchesPreview(
+                    messageId: item.message.id, previewMessageId: resultsPreview?.messageId,
+                    pollId: poll?.pollId, previewPollId: resultsPreview?.pollId
+                ) && poll.map { ChatMessagePollBubbleContentNode.resultsAction(item: item, poll: $0) } == .preview
                 
                 let messageTheme = incoming ? item.presentationData.theme.theme.chat.message.incoming : item.presentationData.theme.theme.chat.message.outgoing
                 
@@ -2825,7 +2865,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 let typeText: String
                 
                 var avatarPeers: [EnginePeer] = []
-                if let poll = poll {
+                if let poll, !resultsHidden {
                     for peerId in poll.results.recentVoters {
                         if let peer = item.message.peers[peerId] {
                             avatarPeers.append(EnginePeer(peer))
@@ -2883,14 +2923,12 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                                 
                 let viewResultsString: String
                 if let poll, let totalVoters = poll.results.totalVoters {
-                    if case .public = poll.publicity {
+                    if isPreviewingResults {
+                        viewResultsString = item.presentationData.strings.MessagePoll_BackToVote
+                    } else if case .public = poll.publicity {
                         viewResultsString = item.presentationData.strings.MessagePoll_ViewVotes(compactNumericCountString(Int(totalVoters), decimalSeparator: item.presentationData.dateTimeFormat.decimalSeparator)).string
                     } else {
-                        if isPreviewingResults {
-                            viewResultsString = item.presentationData.strings.MessagePoll_BackToVote
-                        } else {
-                            viewResultsString = item.presentationData.strings.MessagePoll_ViewVote(totalVoters)
-                        }
+                        viewResultsString = item.presentationData.strings.MessagePoll_ViewVote(totalVoters)
                     }
                 } else {
                     viewResultsString = item.presentationData.strings.MessagePoll_ViewResults
@@ -2931,13 +2969,6 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                 boundingSize.width += layoutConstants.text.bubbleInsets.left + layoutConstants.text.bubbleInsets.right
                 boundingSize.height += layoutConstants.text.bubbleInsets.top + layoutConstants.text.bubbleInsets.bottom
                 
-                let isClosed: Bool
-                if let poll = poll {
-                    isClosed = isPollEffectivelyClosed(message: EngineMessage(message), poll: poll)
-                } else {
-                    isClosed = false
-                }
-                
                 var pollOptionsFinalizeLayouts: [(hasResult: Bool, layout: (CGFloat) -> (CGSize, (Bool, Bool, Bool) -> ChatMessagePollOptionNode))] = []
                 var addOptionFinalizeLayout: ((CGFloat) -> (CGSize, (Bool, Bool) -> ChatMessagePollAddOptionNode))?
                 var orderedPollOptions: [(Int, TelegramMediaPollOption)] = []
@@ -2971,7 +3002,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             }
                         }
                         totalVoterCount = totalVoters
-                        if didVote || isClosed || isPreviewingResults || isRestricted {
+                        if !resultsHidden && (didVote || isClosed || isPreviewingResults || isRestricted) {
                             for i in 0 ..< poll.options.count {
                                 inner: for optionVoters in voters {
                                     if optionVoters.opaqueIdentifier == poll.options[i].opaqueIdentifier {
@@ -3002,7 +3033,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                         var optionResult: ChatMessagePollOptionResult?
                         var recentVoterPeerIds: [EnginePeer.Id] = []
-                        if case .public = poll.publicity, let voters = voters {
+                        if !resultsHidden, case .public = poll.publicity, let voters = voters {
                             for optionVoters in voters where optionVoters.opaqueIdentifier == option.opaqueIdentifier {
                                 recentVoterPeerIds = optionVoters.recentVoters
                                 break
@@ -3105,6 +3136,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                         if let strongSelf = self {
                             strongSelf.item = item
                             strongSelf.poll = poll
+                            if !isPreviewingResults {
+                                strongSelf.resultsPreview = nil
+                            }
                             
                             let cachedLayout = strongSelf.textNode.textNode.cachedLayout
                             if case .System = animation {
@@ -3165,8 +3199,8 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                                               let option else {
                                             return
                                         }
-                                        if let poll {
-                                            if case .public = poll.publicity {
+                                        if let poll = self.poll {
+                                            if case .public = poll.publicity, !poll.hideResultsUntilClose || isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll) {
                                                 item.controllerInteraction.openMessagePollResults(item.message.id, option.opaqueIdentifier)
                                             } else if isRestricted {
                                                 item.controllerInteraction.displayPollRestrictedToast(item.message.id)
@@ -3415,7 +3449,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             let solutionButtonFrame = CGRect(origin: CGPoint(x: resultSize.width - layoutConstants.text.bubbleInsets.right - solutionButtonSize.width + 5.0, y: typeFrame.minY - 16.0), size: solutionButtonSize)
                             strongSelf.solutionButtonNode.frame = solutionButtonFrame
                             
-                            if (strongSelf.timerNode == nil || !displayDeadlineTimer), let poll = poll, case .quiz = poll.kind, let _ = poll.results.solution, (isClosed || hasSelected) {
+                            if !resultsHidden, (strongSelf.timerNode == nil || !displayDeadlineTimer), let poll = poll, case .quiz = poll.kind, let _ = poll.results.solution, (isClosed || hasSelected) {
                                 if strongSelf.solutionButtonNode.alpha.isZero {
                                     let timerTransition: ContainedViewLayoutTransition
                                     if animation.isAnimated {
@@ -3552,15 +3586,8 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             return
         }
 
-        var isBotChat: Bool = false
-        if let peer = item.message.peers[item.message.id.peerId] as? TelegramUser, peer.botInfo != nil {
-            isBotChat = true
-        }
-
-        let disableAllActions = false
         let isPollActionInProgress = item.controllerInteraction.pollActionState.pollMessageIdsInProgress[item.message.id] != nil
-
-        var hasSelection = poll.kind.multipleAnswers
+        let resultsAction = Self.resultsAction(item: item, poll: poll)
 
         var hasSelectedOptions = false
         for optionNode in self.optionNodes {
@@ -3571,42 +3598,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             }
         }
         
-        var hasVoted = false
-        if let voters = poll.results.voters {
-            for voter in voters {
-                if voter.selected {
-                    hasVoted = true
-                    break
-                }
-            }
-        }
-
         let isClosed = isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll)
-        
-        let canAlwaysViewResults = !poll.hideResultsUntilClose && poll.isCreator
-        var hasAnyVotes = false
-        var hasResults = false
-        if isClosed {
-            hasResults = true
-            hasSelection = false
-            if let totalVoters = poll.results.totalVoters, totalVoters == 0 {
-                hasResults = false
-            }
-        } else {
-            if let totalVoters = poll.results.totalVoters, totalVoters != 0 {
-                hasAnyVotes = true
-                if let voters = poll.results.voters {
-                    for voter in voters {
-                        if voter.selected {
-                            hasResults = voter.count != nil
-                            break
-                        }
-                    }
-                }
-            }
-        }
-        
-        if !disableAllActions && hasSelection && !hasResults && (!canAlwaysViewResults || hasSelectedOptions) && poll.pollId.namespace == Namespaces.Media.CloudPoll {
+        let hasResults = poll.results.voters?.contains { $0.selected && $0.count != nil } ?? false
+        if poll.kind.multipleAnswers && !isClosed && !hasResults && (resultsAction == .unavailable || hasSelectedOptions) && poll.pollId.namespace == Namespaces.Media.CloudPoll {
             self.votersNode.isHidden = true
             self.buttonViewResultsTextNode.isHidden = true
             self.buttonSaveTextNode.isHidden = true
@@ -3615,39 +3609,11 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
             self.buttonNode.isHidden = !hasSelectedOptions
             self.buttonNode.isUserInteractionEnabled = !isPollActionInProgress
         } else {
-            let shouldShowViewResultsButton: Bool
-            switch poll.publicity {
-            case .public:
-                shouldShowViewResultsButton = hasResults || (canAlwaysViewResults && hasAnyVotes)
-            case .anonymous:
-                shouldShowViewResultsButton = canAlwaysViewResults && hasAnyVotes && !hasVoted
-            }
-            
-            if shouldShowViewResultsButton, !disableAllActions {
-                self.votersNode.isHidden = true
-
-                if isBotChat {
-                    self.buttonViewResultsTextNode.isHidden = true
-                    self.buttonSaveTextNode.isHidden = true
-                    self.buttonNode.isHidden = true
-                } else {
-                    self.buttonViewResultsTextNode.isHidden = false
-                    self.buttonSaveTextNode.isHidden = true
-                    self.buttonNode.isHidden = false
-                }
-
-                if Namespaces.Message.allNonRegular.contains(item.message.id.namespace) {
-                    self.buttonNode.isUserInteractionEnabled = false
-                } else {
-                    self.buttonNode.isUserInteractionEnabled = !isPollActionInProgress
-                }
-            } else {
-                self.votersNode.isHidden = false
-                self.buttonViewResultsTextNode.isHidden = true
-                self.buttonSaveTextNode.isHidden = true
-                self.buttonNode.isHidden = true
-                self.buttonNode.isUserInteractionEnabled = !isPollActionInProgress
-            }
+            self.votersNode.isHidden = resultsAction != .unavailable
+            self.buttonViewResultsTextNode.isHidden = resultsAction == .unavailable
+            self.buttonSaveTextNode.isHidden = true
+            self.buttonNode.isHidden = resultsAction == .unavailable
+            self.buttonNode.isUserInteractionEnabled = !isPollActionInProgress
             self.buttonSubmitInactiveTextNode.isHidden = true
             self.buttonSubmitActiveTextNode.isHidden = true
         }
@@ -3739,16 +3705,8 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             case .anonymous:
                                 return ChatMessageBubbleContentTapAction(content: .none)
                             case .public:
-                                var hasNonZeroVoters = false
-                                if let voters = poll.results.voters {
-                                    for voter in voters {
-                                        if voter.count != 0 {
-                                            hasNonZeroVoters = true
-                                            break
-                                        }
-                                    }
-                                }
-                                if hasNonZeroVoters {
+                                if (!poll.hideResultsUntilClose || isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll)),
+                                   poll.results.voters?.contains(where: { ($0.count ?? 0) > 0 }) == true {
                                     if !isEstimating {
                                         return ChatMessageBubbleContentTapAction(content: .openPollResults(option.opaqueIdentifier))
                                     }

@@ -296,6 +296,39 @@ final class MediaBoxStalePartialFilesTests: XCTestCase {
         self.drainDataQueue()
     }
 
+    func testExplicitCacheRemovalDoesNotNotifySkippedKeptResources() {
+        let keptId = MediaResourceId("kept-explicit")
+        let freeId = MediaResourceId("free-explicit")
+        self.leaveCancelledDownload(keptId.stringRepresentation)
+        self.mediaBox.storeResourceData(freeId, data: Data([1, 2, 3]), synchronous: true)
+        let keep = self.mediaBox.keepResource(id: keptId).start()
+        defer { keep.dispose() }
+        self.drainDataQueue()
+
+        let firstStatus = expectation(description: "Initial status")
+        let statusCount = Atomic<Int>(value: 0)
+        let status = self.mediaBox.resourceStatus(keptId, resourceSize: nil).start(next: { _ in
+            let count = statusCount.modify { $0 + 1 }
+            if count == 1 { firstStatus.fulfill() }
+        })
+        defer { status.dispose() }
+        wait(for: [firstStatus], timeout: 10.0)
+        self.drainDataQueue()
+        let baselineCount = statusCount.with { $0 }
+
+        let completed = expectation(description: "Removal and notification complete")
+        let removal = self.mediaBox.removeCachedResourcesWithResult([keptId, freeId], notify: true).start(next: { removed in
+            XCTAssertEqual(removed, [freeId])
+        }, completed: {
+            completed.fulfill()
+        })
+        defer { removal.dispose() }
+        wait(for: [completed], timeout: 10.0)
+        XCTAssertEqual(statusCount.with { $0 }, baselineCount, "a retained resource must not get a spurious remote notification")
+        XCTAssertTrue(self.exists(self.path("kept-explicit_partial")))
+        XCTAssertFalse(self.exists(self.path("free-explicit")))
+    }
+
     func testSymlinksAndDirectoriesNamedLikePartialsAreKept() {
         XCTAssertTrue(FileManager.default.createFile(atPath: self.path("target"), contents: nil))
         XCTAssertEqual(symlink(self.path("target"), self.path("linked_partial")), 0)

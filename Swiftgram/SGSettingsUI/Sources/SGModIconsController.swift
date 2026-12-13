@@ -32,7 +32,7 @@ private enum SGModIconEntry: ItemListNodeEntry {
             let image: UIImage?
             if index == 0 {
                 image = UIImage(bundleImageName: "ModPrivacy")
-            } else if let path = Bundle.main.path(forResource: "NGCustom\(index)-60@3x", ofType: "png") {
+            } else if let path = Bundle.main.path(forResource: "VasyagramIcon\(index)-60@3x", ofType: "png") {
                 image = UIImage(contentsOfFile: path)
             } else {
                 image = nil
@@ -53,7 +53,7 @@ public func sgModIconsController(context: AccountContext) -> ViewController {
     var presentImpl: ((ViewController) -> Void)?
     let arguments = SGModIconArguments(select: { index in
         guard !changing, UIApplication.shared.supportsAlternateIcons else { return }
-        let name: String? = index == 0 ? nil : "NGCustom\(index)"
+        let name: String? = index == 0 ? nil : "VasyagramIcon\(index)"
         changing = true
         changed.set(true)
         UIApplication.shared.setAlternateIconName(name) { error in
@@ -81,16 +81,16 @@ public func sgModIconsController(context: AccountContext) -> ViewController {
         var entries: [SGModIconEntry] = []
         entries.append(.icon(0, ru ? "Стандартная" : "Default", selected == nil, supported && !changing))
         for index in 1 ... 3 {
-            let name = "NGCustom\(index)"
+            let name = "VasyagramIcon\(index)"
             entries.append(.icon(index, ru ? "Иконка \(index)" : "Icon \(index)", selected == name, supported && !changing && alternatives[name] != nil))
         }
         let notice: String
         if !supported {
             notice = ru ? "В этой установке iOS не разрешает смену иконки приложения." : "iOS does not allow alternate icons in this installation."
-        } else if alternatives["NGCustom1"] == nil {
+        } else if alternatives["VasyagramIcon1"] == nil {
             notice = ru ? "Эти иконки появятся после установки новой сборки IPA." : "These icons require installing the updated IPA."
         } else {
-            notice = ru ? "Меняет иконку приложения на рабочем столе. Стандартная возвращает исходный портрет. Верхний значок Niggagram остаётся прежним." : "Changes the Home Screen app icon. Default restores the original portrait. The top Niggagram badge stays unchanged."
+            notice = ru ? "Меняет иконку на экране «Домой». Стандартная возвращает исходный портрет." : "Changes the Home Screen app icon. Default restores the original portrait."
         }
         entries.append(.notice(notice))
         let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(ru ? "Иконка приложения" : "App icon"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))

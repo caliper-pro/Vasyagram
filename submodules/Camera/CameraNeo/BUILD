@@ -53,13 +53,14 @@ swift_library(
         ":CameraNeoBundle",
     ],
     deps = [
+        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
         "//submodules/AppBundle",
         "//submodules/Camera",
+        "//submodules/Display:Display",
         "//submodules/GZip",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/Utils/DeviceModel",
         "//submodules/LottieBinding:LottieBinding",
-        "//submodules/LottieSettings:LottieSettings",
     ],
     visibility = [
         "//visibility:public",

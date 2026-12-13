@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import Display
@@ -516,8 +517,17 @@ private final class PeerInfoPendingPane {
                 openAddStory()
             }
         case .media:
-            let visualPaneNode = PeerInfoVisualMediaPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .photoOrVideo, captureProtected: captureProtected, initialFocusMessageIndex: switchToMediaTarget?.kind == .photoVideo ? switchToMediaTarget?.messageIndex : nil)
+            let visualPaneNode: PeerInfoVisualMediaPane
+            if context.usesSharedMediaGridV2 {
+                visualPaneNode = PeerInfoMediaGridPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .photoOrVideo, captureProtected: captureProtected, initialFocusMessageIndex: switchToMediaTarget?.kind == .photoVideo ? switchToMediaTarget?.messageIndex : nil)
+            } else {
+                visualPaneNode = PeerInfoVisualMediaPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .photoOrVideo, captureProtected: captureProtected, initialFocusMessageIndex: switchToMediaTarget?.kind == .photoVideo ? switchToMediaTarget?.messageIndex : nil)
+            }
             paneNode = visualPaneNode
+            // VoiceOver: the legacy grid scrolls the profile to the focused tile; the MediaGrid pane has no such hook.
+            (visualPaneNode as? PeerInfoVisualMediaPaneNode)?.ensureRectVisible = { sourceView, rect in
+                ensureRectVisible(sourceView, rect)
+            }
             visualPaneNode.openCurrentDate = {
                 openMediaCalendar()
             }
@@ -527,14 +537,23 @@ private final class PeerInfoPendingPane {
         case .files:
             let visualPaneNode = PeerInfoVisualMediaPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .files, captureProtected: captureProtected, initialFocusMessageIndex: switchToMediaTarget?.kind == .photoVideo ? switchToMediaTarget?.messageIndex : nil)
             paneNode = visualPaneNode
+            visualPaneNode.ensureRectVisible = { sourceView, rect in
+                ensureRectVisible(sourceView, rect)
+            }
         case .links:
             paneNode = PeerInfoListPaneNode(context: context, updatedPresentationData: updatedPresentationData, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, tagMask: .webPage)
         case .voice:
             let visualPaneNode = PeerInfoVisualMediaPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .voiceAndVideoMessages, captureProtected: captureProtected, initialFocusMessageIndex: nil)
             paneNode = visualPaneNode
+            visualPaneNode.ensureRectVisible = { sourceView, rect in
+                ensureRectVisible(sourceView, rect)
+            }
         case .music:
             let visualPaneNode = PeerInfoVisualMediaPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .music, captureProtected: captureProtected, initialFocusMessageIndex: nil)
             paneNode = visualPaneNode
+            visualPaneNode.ensureRectVisible = { sourceView, rect in
+                ensureRectVisible(sourceView, rect)
+            }
         case .gifs:
             let visualPaneNode = PeerInfoGifPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .gifs)
             paneNode = visualPaneNode
@@ -651,6 +670,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
     private let updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?
     
     private let initialPaneKey: PeerInfoPaneKey?
+    private let preferredDefaultPaneKey: PeerInfoPaneKey?
+    private var didChoosePaneInteractively = false
     
     init(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peerId: EnginePeer.Id, chatLocation: ChatLocation, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, isMediaOnly: Bool, initialPaneKey: PeerInfoPaneKey?, initialStoryFolderId: Int64?, initialGiftCollectionId: Int64?, switchToMediaTarget: PeerInfoSwitchToMediaTarget?) {
         self.context = context
@@ -661,6 +682,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         self.sharedMediaFromForumTopic = sharedMediaFromForumTopic
         self.isMediaOnly = isMediaOnly
         self.initialPaneKey = initialPaneKey
+        switch SGExteraSettings.defaultProfileTab {
+        case .standard: self.preferredDefaultPaneKey = nil
+        case .media: self.preferredDefaultPaneKey = .media
+        case .groupsInCommon: self.preferredDefaultPaneKey = .groupsInCommon
+        }
         self.initialStoryFolderId = initialStoryFolderId
         self.initialGiftCollectionId = initialGiftCollectionId
         self.switchToMediaTarget = switchToMediaTarget
@@ -738,6 +764,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
     @objc private func panGesture(_ recognizer: UIPanGestureRecognizer) {
         switch recognizer.state {
         case .began:
+            self.didChoosePaneInteractively = true
             self.isDraggingTabs = true
             
             func cancelContextGestures(view: UIView) {
@@ -892,6 +919,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                 }
 
                 self.didJustReorderTabs = true
+                self.didChoosePaneInteractively = true
                 let _ = (self.context.engine.peers.setMainProfileTab(peerId: self.peerId, tab: tab)
                 |> deliverOnMainQueue).start(completed: { [weak self] in
                     guard let self else {
@@ -939,7 +967,13 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         let previousCurrentPaneKey = self.currentPaneKey
         var updateCurrentPaneStatus = false
         
-        if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories) {
+        let preferredDefaultPaneKey = self.initialPaneKey == nil && !self.isMediaOnly && !self.didChoosePaneInteractively ? self.preferredDefaultPaneKey : nil
+        if !self.didChoosePaneInteractively, let preferredDefaultPaneKey, availablePanes.contains(preferredDefaultPaneKey),
+           self.currentPaneKey == nil || previousAvailablePanes?.contains(preferredDefaultPaneKey) != true {
+            self.pendingSwitchToPaneKey = preferredDefaultPaneKey
+        } else if !self.didChoosePaneInteractively, self.initialPaneKey == nil,
+                  preferredDefaultPaneKey.map({ !availablePanes.contains($0) }) ?? true,
+                  let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories) {
             self.pendingSwitchToPaneKey = .stories
         }
         
@@ -963,7 +997,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                 self.pendingSwitchToPaneKey = nil
             }
         } else if self.currentPaneKey == nil {
-            self.pendingSwitchToPaneKey = self.initialPaneKey ?? availablePanes.first
+            if !self.didChoosePaneInteractively || self.pendingSwitchToPaneKey == nil {
+                self.pendingSwitchToPaneKey = self.initialPaneKey
+                    ?? preferredDefaultPaneKey.flatMap { availablePanes.contains($0) ? $0 : nil }
+                    ?? availablePanes.first
+            }
         }
         
         let currentIndex: Int?
@@ -1190,6 +1228,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         }
         
         for (key, pane) in self.currentPanes {
+            // A pager: only the current pane is read; its neighbours are laid out off screen beside it.
+            pane.node.accessibilityElementsHidden = key != self.currentPaneKey
             if let index = availablePanes.firstIndex(of: key), let updatedCurrentIndex = updatedCurrentIndex {
                 var paneWasAdded = false
                 if pane.node.supernode == nil {
@@ -1333,6 +1373,12 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                         content = .title(HorizontalTabsComponent.Tab.Title(text: presentationData.strings.PeerInfo_PanePolls, entities: [], enableAnimations: false))
                     }
                     
+                    var tabAccessibilityLabel: String?
+                    if case .gifts = paneKey {
+                        // The tab shows the title and the first gifts' stickers; it is read by its title.
+                        tabAccessibilityLabel = presentationData.strings.PeerInfo_PaneGifts
+                    }
+                    
                     return HorizontalTabsComponent.Tab(
                         id: AnyHashable(paneKey),
                         content: content,
@@ -1341,6 +1387,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                             guard let self else {
                                 return
                             }
+                            self.didChoosePaneInteractively = true
                             if self.currentPaneKey == paneKey {
                                 if let requestExpandTabs = self.requestExpandTabs, requestExpandTabs() {
                                 } else {
@@ -1375,10 +1422,14 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
                             }
                             self.openTabContextMenu(key: paneKey, sourceView: sourceView, gesture: gesture)
                         } : nil,
-                        deleteAction: nil
+                        deleteAction: nil,
+                        accessibilityLabel: tabAccessibilityLabel,
+                        contextAccessibilityLabel: presentationData.strings.Common_More
                     )
                 },
-                selectedTab: self.currentPaneKey.flatMap { HorizontalTabsComponent.Tab.Id($0) },
+                // A lone tab has no pill: the bar fits its tabs, so the pill would fill the whole capsule and leave
+                // only its border, reading as a bare chip. Its title sits on the glass capsule instead.
+                selectedTab: availablePanes.count > 1 ? self.currentPaneKey.flatMap { HorizontalTabsComponent.Tab.Id($0) } : nil,
                 isEditing: false,
                 layout: .fit,
                 liftWhileSwitching: deviceMetrics.type != .tablet
@@ -1409,6 +1460,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
         }
                 
         for (_, pane) in self.pendingPanes {
+            pane.pane.node.accessibilityElementsHidden = true
             let paneTransition: ContainedViewLayoutTransition = .immediate
             paneTransition.updateFrame(node: pane.pane.node, frame: paneFrame)
             pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: presentationData, synchronous: true, transition: paneTransition)

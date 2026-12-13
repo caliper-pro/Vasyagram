@@ -1,4 +1,5 @@
 import SGSimpleSettings
+import VolumeButtons
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -969,6 +970,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     
     private var playerStatusValue: MediaPlayerStatus?
     private let statusDisposable = MetaDisposable()
+    private var sgVolumeButtonsListener: VolumeButtonsListener?
+    private let sgVolumeUnmuteEligible = ValuePromise<Bool>(false, ignoreRepeated: true)
+    private var sgVolumeSettingsObserver: NSObjectProtocol?
     
     private let moreButtonStateDisposable = MetaDisposable()
     private let mediaPlaybackStateDisposable = MetaDisposable()
@@ -1198,15 +1202,87 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 strongSelf.updateControlsVisibility(false)
             }
         }).strict()
+
+        self.sgSetupVolumeUnmute()
     }
     
     deinit {
+        if let observer = self.sgVolumeSettingsObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        self.sgVolumeButtonsListener = nil
         self.statusDisposable.dispose()
         self.moreButtonStateDisposable.dispose()
         self.mediaPlaybackStateDisposable.dispose()
         self.scrubbingFrameDisposable?.dispose()
         self.hideControlsDisposable?.dispose()
         self.automaticPictureInPictureDisposable?.dispose()
+    }
+
+    private var sgCanUnmuteWithVolumeButtons: Bool {
+        guard SGExteraSettings.unmuteWithVolumeButtons, self.isCentral == true, self._isVisible == true,
+              !self.isAnimatingOut, !self.isLivePhoto, let videoNode = self.videoNode, videoNode.ownsContentNode,
+              let status = self.playerStatusValue, !status.soundEnabled, let item = self.item else { return false }
+        let file: TelegramMediaFile
+        if let content = item.content as? NativeVideoContent {
+            file = content.fileReference.media
+        } else if let content = item.content as? HLSVideoContent {
+            file = content.fileReference.media
+        } else {
+            return false
+        }
+        guard file.isVideo, !file.isAnimated, !file.isInstantVideo else { return false }
+        for attribute in file.attributes {
+            if case let .Video(_, _, flags, _, _, _) = attribute, flags.contains(.isSilent) { return false }
+        }
+        switch status.status {
+        case .playing:
+            return true
+        case let .buffering(_, whilePlaying, _, _):
+            return whilePlaying
+        case .paused:
+            return false
+        }
+    }
+
+    private func sgUpdateVolumeUnmuteEligibility() {
+        self.sgVolumeUnmuteEligible.set(self.sgCanUnmuteWithVolumeButtons)
+    }
+
+    private func sgSetupVolumeUnmute() {
+        self.sgVolumeSettingsObserver = NotificationCenter.default.addObserver(forName: SGPrivacySettings.changed, object: nil, queue: .main, using: { [weak self] _ in
+            self?.sgUpdateVolumeUnmuteEligibility()
+        })
+        let shouldBeActive = combineLatest(
+            self.sgVolumeUnmuteEligible.get(),
+            self.context.sharedContext.applicationBindings.applicationIsActive,
+            self.context.sharedContext.hasOngoingCall.get(),
+            self.context.sharedContext.mediaManager.audioSession.isPlaybackActive(),
+            self.isShowingContextMenuPromise.get(),
+            self.isShowingSettingsMenuPromise.get(),
+            self.isShowingAdMenuPromise.get()
+        ) |> deliverOnMainQueue |> mapToSignal { [weak self] eligible, active, hasCall, hasPlayback, contextMenu, settingsMenu, adMenu -> Signal<Bool, NoError> in
+            guard eligible, active, !hasCall, !hasPlayback, !contextMenu, !settingsMenu, !adMenu else { return .single(false) }
+            // Native chat uses the same periodic visibility check: an overlaid
+            // controller can hide this gallery without changing pager centrality.
+            return Signal<Bool, NoError> { [weak self] subscriber in
+                if let self {
+                    subscriber.putNext(self.galleryController()?.traceVisibility() == true && !self.context.sharedContext.mediaManager.audioSession.isOtherAudioPlaying())
+                } else {
+                    subscriber.putNext(false)
+                }
+                subscriber.putCompletion()
+                return EmptyDisposable
+            } |> then(.complete() |> delay(1.0, queue: .mainQueue())) |> restart
+        }
+        let buttonAction = { [weak self] in
+            guard let self, self.sgCanUnmuteWithVolumeButtons, self.galleryController()?.traceVisibility() == true,
+                  UIApplication.shared.applicationState == .active, !self.context.sharedContext.immediateHasOngoingCall,
+                  !self.context.sharedContext.mediaManager.audioSession.isOtherAudioPlaying() else { return }
+            self.sgVolumeUnmuteEligible.set(false)
+            self.videoNode?.playOnceWithSound(playAndRecord: false, seek: .none, actionAtEnd: self.actionAtEnd)
+        }
+        self.sgVolumeButtonsListener = VolumeButtonsListener(sharedContext: self.context.sharedContext, isCameraSpecific: false, shouldBeActive: shouldBeActive, upPressed: buttonAction, downPressed: buttonAction)
     }
     
     override func ready() -> Signal<Void, NoError> {
@@ -1229,10 +1305,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         
         if case let .playback(_, seekable) = self.footerContentNode.content, seekable {
+            let seekSeconds = Double(SGExteraSettings.doubleTapSeekSeconds)
             if location.x >= self.bounds.width * 0.3 {
-                self.footerContentNode.seekForward?(15.0)
+                self.footerContentNode.seekForward?(seekSeconds)
             } else {
-                self.footerContentNode.seekBackward?(15.0)
+                self.footerContentNode.seekBackward?(seekSeconds)
             }
             return true
         }
@@ -1309,7 +1386,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     } else {
                         self.footerContentNode.seekBackward?(15.0)
                     }
-                }
+                },
+                accessibilityStrings: self.presentationData.strings
             )),
             environment: {},
             containerSize: CGSize(width: 1000.0, height: 1000.0)
@@ -1387,6 +1465,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             }
             let scrubberView = ChatVideoGalleryItemScrubberView(chapters: chapters)
             self.scrubberView = scrubberView
+            let accessibilityStrings = self.presentationData.strings
+            scrubberView.accessibilityTitle = accessibilityStrings.VoiceOver_Gallery_PlaybackPosition
+            scrubberView.accessibilityValueFormat = { position, duration in
+                return accessibilityStrings.Items_NOfM(position, duration).string
+            }
             scrubberView.seek = { [weak self] timecode in
                 self?.videoNode?.seek(timecode)
             }
@@ -1734,6 +1817,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             |> deliverOnMainQueue).start(next: { [weak self] value, fetchStatus in
                 if let strongSelf = self {
                     strongSelf.playerStatusValue = value
+                    strongSelf.sgUpdateVolumeUnmuteEligibility()
                     
                     var initialBuffering = false
                     var isPlaying = false
@@ -2241,6 +2325,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         
         if self.isCentral != isCentral {
             self.isCentral = isCentral
+            self.sgUpdateVolumeUnmuteEligibility()
             
             if let videoNode = self.videoNode {
                 if isCentral {
@@ -2300,6 +2385,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         if self._isVisible != isVisible {
             let hadPreviousValue = self._isVisible != nil
             self._isVisible = isVisible
+            self.sgUpdateVolumeUnmuteEligibility()
             
             if let item = self.item, let videoNode = self.videoNode {
                 if hadPreviousValue {
@@ -2630,6 +2716,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
         
         self.isAnimatingOut = true
+        self.sgUpdateVolumeUnmuteEligibility()
         
         guard let videoNode = self.videoNode else {
             completion()
@@ -3698,7 +3785,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 // MARK: Swiftgram
                 let sgVideoControlItems = sgVideoControlsInFooterMenuItems(
                     displayPictureInPicture: strongSelf.hasPictureInPicture,
-                    displaySettings: strongSelf.settingsButtonState != nil,
+                    displaySettings: strongSelf.settingsButtonState != nil && strongSelf.footerContentNode.sgDisplaySettingsButtonInItems,
                     displayFullscreen: strongSelf.footerContentNode.sgDisplayFullscreenButtonInItems,
                     isLandscape: strongSelf.bounds.width > strongSelf.bounds.height,
                     pictureInPicture: { [weak self] in self?.pictureInPictureButtonPressed() },

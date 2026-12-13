@@ -1954,23 +1954,30 @@ public final class MediaBox {
                     removedIds.append(id)
                 }
                 
-                if notify {
-                    for id in ids {
-                        if let context = self.statusContexts[id] {
-                            context.status = .Remote(progress: 0.0)
-                            for f in context.subscribers.copyItems() {
-                                f(.Remote(progress: 0.0))
-                            }
-                        }
-                    }
-                }
-                
                 self.dataQueue.justDispatch {
                     self.didRemoveResourcesPipe.putNext(Void())
                 }
-                
-                subscriber.putNext(removedIds)
-                subscriber.putCompletion()
+
+                let removedResourceIds = removedIds
+                if notify {
+                    // Status contexts belong to statusQueue. Kept/open resources
+                    // were not removed and must not be reported as remote.
+                    self.statusQueue.async {
+                        for id in removedResourceIds {
+                            if let context = self.statusContexts[id] {
+                                context.status = .Remote(progress: 0.0)
+                                for f in context.subscribers.copyItems() {
+                                    f(.Remote(progress: 0.0))
+                                }
+                            }
+                        }
+                        subscriber.putNext(removedResourceIds)
+                        subscriber.putCompletion()
+                    }
+                } else {
+                    subscriber.putNext(removedResourceIds)
+                    subscriber.putCompletion()
+                }
             }
             return EmptyDisposable
         }

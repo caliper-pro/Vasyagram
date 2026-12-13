@@ -5,6 +5,7 @@ import AccountContext
 import ChatPresentationInterfaceState
 import ChatControllerInteraction
 import ChatInputContextPanelNode
+import SGSimpleSettings
 
 private func inputQueryResultPriority(_ result: ChatPresentationInputQueryResult) -> (Int, Bool) {
     switch result {
@@ -170,6 +171,33 @@ func inputContextPanelForChatPresentationIntefaceState(_ chatPresentationInterfa
             let panel = CommandMenuChatInputContextPanelNode(context: context, theme: chatPresentationInterfaceState.theme, strings: chatPresentationInterfaceState.strings, fontSize: chatPresentationInterfaceState.fontSize, peerId: renderedPeer.peerId, chatPresentationContext: chatPresentationContext)
             panel.interfaceInteraction = interfaceInteraction
             return panel
+        }
+    }
+
+    if SGExteraSettings.inlineResults, case .text = chatPresentationInterfaceState.inputMode,
+       chatPresentationInterfaceState.interfaceState.editMessage == nil,
+       let interfaceInteraction,
+       !chatPresentationInterfaceState.inputQueryResults.values.contains(where: {
+           if case let .contextRequestResult(peer, _) = $0 { return peer != nil }
+           return false
+       }) {
+        let input = chatPresentationInterfaceState.interfaceState.effectiveInputState
+        if let expression = InlineResultChatInputContextPanelNode.expression(in: input) {
+            var options = SGExteraSettings.inlineOptions
+            let starsConfiguration = StarsSubscriptionConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
+            if let rate = SGInlineResults.starsCurrencyRate(usdWithdrawRate: starsConfiguration.usdWithdrawRate) {
+                options.supplementalCurrencyRates["XTR"] = rate
+            }
+            if starsConfiguration.tonUsdRate.isFinite && starsConfiguration.tonUsdRate > 0 {
+                options.supplementalCurrencyRates["TON"] = 1.0 / starsConfiguration.tonUsdRate
+            }
+            let result = SGInlineResults.evaluate(expression, options: options)
+            if result != nil || SGInlineResults.isCurrencyExpression(expression, options: options) {
+                let panel = (currentPanel as? InlineResultChatInputContextPanelNode) ?? InlineResultChatInputContextPanelNode(context: context, theme: chatPresentationInterfaceState.theme, strings: chatPresentationInterfaceState.strings, fontSize: chatPresentationInterfaceState.fontSize, chatPresentationContext: chatPresentationContext)
+                panel.interfaceInteraction = interfaceInteraction
+                panel.updateResult(result, for: expression, options: options)
+                return panel
+            }
         }
     }
     

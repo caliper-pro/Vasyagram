@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AccountContext
 import TelegramCore
@@ -1890,7 +1891,7 @@ public extension EmojiPagerContentComponent {
             var addedCreateStickerButton = false
             if let recentStickers = recentStickers {
                 let groupId = "recent"
-                for item in recentStickers.items {
+                for item in recentStickers.items.prefix(SGExteraSettings.recentStickerLocalLimit ?? Int.max) {
                     guard let item = item.contents.get(RecentMediaItem.self) else {
                         continue
                     }

@@ -1,0 +1,380 @@
+import Foundation
+import UIKit
+import UniformTypeIdentifiers
+import AccountContext
+import SGSimpleSettings
+import SwiftSignalKit
+import TelegramPresentationData
+
+public func sgPresentExteraHub(context: AccountContext) {
+    let ru = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode.hasPrefix("ru")
+    let controller = SGExteraHubController(mode: .root, russian: ru)
+    let navigation = UINavigationController(rootViewController: controller)
+    navigation.modalPresentationStyle = .formSheet
+    context.sharedContext.applicationBindings.presentNativeController(navigation)
+}
+
+private struct SGExteraBackup: Codable {
+    let schemaVersion: Int
+    let options: [String: Bool]
+    let values: [String: Int]?
+    let textValues: [String: String]?
+}
+
+private final class SGExteraHubController: UITableViewController, UIDocumentPickerDelegate {
+    enum Mode { case root, options(String), plugins, tools }
+    private let mode: Mode
+    private let ru: Bool
+    private var importSettings = false
+    private let sections = ["appearance", "chats", "profile", "media", "menu", "stories", "inline", "plugins"]
+    private let titlesRU = ["Оформление", "Чаты", "Профили", "Медиа", "Меню сообщений", "Истории", "Вычисления при вводе", "Настройки плагинов"]
+    private let titlesEN = ["Appearance", "Chats", "Profiles", "Media", "Message menu", "Stories", "Inline calculations", "Plugin settings"]
+    init(mode: Mode, russian: Bool) { self.mode = mode; self.ru = russian; super.init(style: .insetGrouped) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    private func text(_ russian: String, _ english: String) -> String { ru ? russian : english }
+    private var options: [SGExteraOption] {
+        if case let .options(section) = mode { return SGExteraOption.all.filter { $0.section == section } }
+        return []
+    }
+    private var choices: [SGExteraChoice] {
+        if case let .options(section) = mode { return SGExteraChoice.all.filter { $0.section == section } }
+        return []
+    }
+    private var textChoices: [SGExteraStringChoice] {
+        if case let .options(section) = mode { return SGExteraStringChoice.all.filter { $0.section == section } }
+        return []
+    }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationItem.largeTitleDisplayMode = .never
+        switch mode {
+        case .root:
+            title = text("Функции Vasyagram", "Vasyagram Features")
+            navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(close))
+        case let .options(section):
+            title = (ru ? titlesRU : titlesEN)[sections.firstIndex(of: section) ?? 0]
+        case .plugins:
+            title = text("Плагины iOS", "iOS plugins")
+            navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(importPlugin))
+        case .tools: title = text("Инструменты текста", "Text tools")
+        }
+        tableView.rowHeight = 60
+    }
+    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); tableView.reloadData() }
+    @objc private func close() { dismiss(animated: true) }
+    override func numberOfSections(in tableView: UITableView) -> Int {
+        if case .root = mode { return 4 }; return 1
+    }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        switch mode {
+        case .root: return [sections.count, 2, 3, 1][section]
+        case .options: return options.count + choices.count + textChoices.count
+        case .plugins: return SGPluginStore.shared.plugins.count + 1
+        case .tools: return SGPluginStore.builtins.count + SGPluginStore.shared.plugins.filter { $0.hook == .textTool }.count
+        }
+    }
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        switch mode {
+        case .root:
+            if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для применения заново откройте чат или камеру. Ультраширокий объектив используется при наличии совместимого режима съёмки.", "Options use native iOS client features. Reopen the chat or camera to apply changes. Ultra-wide capture requires a compatible lens and capture mode.") }
+            if section == 1 { return text("SDK iOS: правила текста и JavaScript-инструменты. Python/JNI-плагины Android требуют переноса. Сценарий получает только введённый текст и не имеет доступа к аккаунту, сети и файлам.", "iOS SDK: text rules and JavaScript tools. Android Python/JNI plugins require a port. Scripts receive only the supplied text, without account, network or file access.") }
+            if section == 2 { return text("Экспорт содержит только эти переключатели оформления и функций, без аккаунтов, сессий и API-ключей. Плагины экспортируются отдельно.", "Exports contain only these appearance and feature toggles, without accounts, sessions or API keys. Export plugins separately.") }
+            return nil
+        case .plugins:
+            return text("Импортированные плагины выключены. Обновление плагина также выключает его. Автоматический outgoingPlainText применяется только к обычному тексту без форматирования и медиа в облачных чатах. Текст не отправляется на внешние серверы.", "Imported and updated plugins start disabled. Automatic outgoingPlainText rules apply only to unformatted text without media in cloud chats. No text is sent to external services.")
+        default: return nil
+        }
+    }
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.textLabel?.numberOfLines = 2; cell.detailTextLabel?.numberOfLines = 2
+        cell.accessoryType = .disclosureIndicator
+        switch mode {
+        case .root:
+            switch indexPath.section {
+            case 0:
+                cell.textLabel?.text = (ru ? titlesRU : titlesEN)[indexPath.row]
+                cell.imageView?.image = UIImage(systemName: ["paintpalette", "bubble.left.and.bubble.right", "person.crop.circle", "photo.on.rectangle", "list.bullet", "circle.dashed", "function", "puzzlepiece.extension"][indexPath.row])
+            case 1:
+                cell.textLabel?.text = indexPath.row == 0 ? text("Плагины iOS", "iOS plugins") : text("Инструменты текста", "Text tools")
+                cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "puzzlepiece.extension" : "textformat")
+            case 2:
+                cell.textLabel?.text = [text("Пресет оформления", "Appearance preset"), text("Экспорт настроек", "Export settings"), text("Импорт настроек", "Import settings")][indexPath.row]
+            default:
+                cell.textLabel?.text = text("Адаптация функций exteraGram для iOS", "Features adapted from exteraGram for iOS")
+                cell.detailTextLabel?.text = "github.com/exteraSquad/exteraGram · iOS adaptation"
+            }
+        case .options:
+            if indexPath.row >= options.count + choices.count {
+                let choice = textChoices[indexPath.row - options.count - choices.count]
+                cell.textLabel?.text = ru ? choice.ru : choice.en
+                cell.detailTextLabel?.text = choice.title(for: choice.read(), russian: ru)
+                break
+            }
+            if indexPath.row >= options.count {
+                let choice = choices[indexPath.row - options.count]
+                cell.textLabel?.text = ru ? choice.ru : choice.en
+                cell.detailTextLabel?.text = choice.title(for: choice.read(), russian: ru)
+                break
+            }
+            let option = options[indexPath.row]; cell.textLabel?.text = ru ? option.ru : option.en
+            let toggle = UISwitch(); toggle.isOn = option.read(); toggle.tag = indexPath.row
+            toggle.addTarget(self, action: #selector(optionChanged(_:)), for: .valueChanged)
+            cell.accessoryView = toggle; cell.selectionStyle = .none
+        case .plugins:
+            let plugins = SGPluginStore.shared.plugins
+            if indexPath.row == plugins.count { cell.textLabel?.text = text("Установить примеры SDK", "Install SDK examples"); break }
+            let plugin = plugins[indexPath.row]
+            cell.textLabel?.text = (SGPluginStore.shared.isPinned(plugin.id) ? "📌 " : "") + plugin.name
+            if !SGPluginStore.shared.compactView {
+                cell.detailTextLabel?.text = "\(plugin.author) · \(plugin.version) · \(plugin.hook.rawValue)"
+            } else {
+                cell.textLabel?.numberOfLines = 1
+            }
+            let toggle = UISwitch(); toggle.isOn = SGPluginStore.shared.isEnabled(plugin.id); toggle.tag = indexPath.row
+            toggle.isEnabled = !SGPluginStore.shared.safeMode
+            toggle.addTarget(self, action: #selector(pluginChanged(_:)), for: .valueChanged); cell.accessoryView = toggle
+        case .tools:
+            let plugin = tools[indexPath.row]; cell.textLabel?.text = plugin.name
+            cell.detailTextLabel?.text = plugin.description
+        }
+        return cell
+    }
+    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if case .plugins = mode, SGPluginStore.shared.compactView { return 44 }
+        return 60
+    }
+    @objc private func optionChanged(_ sender: UISwitch) {
+        guard options.indices.contains(sender.tag) else { return }
+        options[sender.tag].write(sender.isOn)
+    }
+    @objc private func pluginChanged(_ sender: UISwitch) {
+        let plugins = SGPluginStore.shared.plugins
+        guard plugins.indices.contains(sender.tag) else { return }
+        let plugin = plugins[sender.tag]
+        if sender.isOn && plugin.hook == .outgoingPlainText {
+            sender.isOn = false
+            confirm(title: plugin.name, message: text("Этот плагин будет автоматически менять обычный исходящий текст перед отправкой. Включить?", "This plugin will automatically modify plain outgoing text before sending. Enable?")) {
+                SGPluginStore.shared.setEnabled(plugin.id, true); self.tableView.reloadData()
+            }
+        } else { SGPluginStore.shared.setEnabled(plugin.id, sender.isOn) }
+    }
+    private var tools: [SGPortablePlugin] {
+        SGPluginStore.builtins + SGPluginStore.shared.plugins.filter { $0.hook == .textTool }
+    }
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        switch mode {
+        case .root:
+            switch indexPath.section {
+            case 0: navigationController?.pushViewController(SGExteraHubController(mode: .options(sections[indexPath.row]), russian: ru), animated: true)
+            case 1: navigationController?.pushViewController(SGExteraHubController(mode: indexPath.row == 0 ? .plugins : .tools, russian: ru), animated: true)
+            case 2:
+                if indexPath.row == 0 { presets() }
+                else if indexPath.row == 1 { exportSettings() }
+                else { importSettings = true; pickJSON() }
+            default: UIApplication.shared.open(URL(string: "https://github.com/exteraSquad/exteraGram")!)
+            }
+        case .options:
+            if indexPath.row >= options.count {
+                if indexPath.row < options.count + choices.count {
+                    chooseValue(choices[indexPath.row - options.count])
+                } else {
+                    chooseTextValue(textChoices[indexPath.row - options.count - choices.count])
+                }
+            }
+        case .tools: navigationController?.pushViewController(SGPluginWorkbench(plugin: tools[indexPath.row], russian: ru), animated: true)
+        case .plugins:
+            let plugins = SGPluginStore.shared.plugins
+            if indexPath.row == plugins.count {
+                do { for plugin in SGPluginStore.builtins where !plugins.contains(where: { $0.id == plugin.id }) { try SGPluginStore.shared.install(plugin) }; tableView.reloadData() } catch { show(error) }
+            } else { pluginActions(plugins[indexPath.row]) }
+        }
+    }
+    private func alert(_ title: String, _ message: String) {
+        let controller = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        controller.addAction(UIAlertAction(title: "OK", style: .default)); present(controller, animated: true)
+    }
+    private func chooseValue(_ choice: SGExteraChoice) {
+        let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
+        for value in choice.values {
+            sheet.addAction(UIAlertAction(title: choice.title(for: value, russian: ru) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
+                choice.write(value)
+                self.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
+    }
+    private func chooseTextValue(_ choice: SGExteraStringChoice) {
+        let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
+        for value in choice.values {
+            sheet.addAction(UIAlertAction(title: choice.title(for: value, russian: ru) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
+                choice.write(value)
+                self.tableView.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
+    }
+    private func show(_ error: Error) { alert(text("Ошибка", "Error"), error.localizedDescription) }
+    private func confirm(title: String, message: String, action: @escaping () -> Void) {
+        let controller = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        controller.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        controller.addAction(UIAlertAction(title: text("Продолжить", "Continue"), style: .default) { _ in action() })
+        present(controller, animated: true)
+    }
+    @objc private func importPlugin() { importSettings = false; pickJSON() }
+    private func pickJSON() {
+        let picker: UIDocumentPickerViewController
+        if #available(iOS 14.0, *) { picker = UIDocumentPickerViewController(forOpeningContentTypes: [.json], asCopy: true) }
+        else { picker = UIDocumentPickerViewController(documentTypes: ["public.json"], in: .import) }
+        picker.delegate = self; picker.allowsMultipleSelection = false; present(picker, animated: true)
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
+        do {
+            guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? Int.max) <= 262144 else { throw SGPluginError.invalidManifest }
+            let data = try Data(contentsOf: url)
+            if importSettings {
+                let backup = try JSONDecoder().decode(SGExteraBackup.self, from: data)
+                guard (1 ... 3).contains(backup.schemaVersion), Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
+                let values = backup.values ?? [:]
+                guard values.allSatisfy({ key, value in
+                    SGExteraChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
+                }) else { throw SGPluginError.invalidManifest }
+                let textValues = backup.textValues ?? [:]
+                guard textValues.allSatisfy({ key, value in
+                    SGExteraStringChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
+                }) else { throw SGPluginError.invalidManifest }
+                confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
+                    for option in SGExteraOption.all { if let value = backup.options[option.key] { option.write(value) } }
+                    for choice in SGExteraChoice.all { if let value = values[choice.key] { choice.write(value) } }
+                    for choice in SGExteraStringChoice.all { if let value = textValues[choice.key] { choice.write(value) } }
+                    self.tableView.reloadData()
+                }
+            } else {
+                let plugin = try SGPluginStore.decode(data)
+                confirm(title: plugin.name, message: "\(plugin.author) · \(plugin.version)\n\(plugin.description)\n\nHook: \(plugin.hook.rawValue)\n" + text("Будет установлен выключенным.", "Will be installed disabled.")) {
+                    do { try SGPluginStore.shared.install(plugin); self.tableView.reloadData() } catch { self.show(error) }
+                }
+            }
+        } catch { show(error) }
+    }
+    private func share(_ data: Data, name: String) {
+        do {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("SGExport-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent(name); try data.write(to: file, options: .atomic)
+            let activity = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+            activity.popoverPresentationController?.sourceView = view
+            activity.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            activity.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: folder) }
+            present(activity, animated: true)
+        } catch { show(error) }
+    }
+    private func exportSettings() {
+        let backup = SGExteraBackup(schemaVersion: 3, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }), textValues: Dictionary(uniqueKeysWithValues: SGExteraStringChoice.all.map { ($0.key, $0.read()) }))
+        do { share(try JSONEncoder().encode(backup), name: "vasyagram-settings.json") } catch { show(error) }
+    }
+    private func pluginActions(_ plugin: SGPortablePlugin) {
+        let sheet = UIAlertController(title: plugin.name, message: plugin.description, preferredStyle: .actionSheet)
+        let pinned = SGPluginStore.shared.isPinned(plugin.id)
+        sheet.addAction(UIAlertAction(title: pinned ? text("Открепить", "Unpin") : text("Закрепить", "Pin"), style: .default) { _ in
+            SGPluginStore.shared.setPinned(plugin.id, !pinned)
+            self.tableView.reloadData()
+        })
+        if plugin.hook == .textTool {
+            sheet.addAction(UIAlertAction(title: text("Запустить", "Run"), style: .default) { _ in
+                self.navigationController?.pushViewController(SGPluginWorkbench(plugin: plugin, russian: self.ru), animated: true)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: text("Экспорт", "Export"), style: .default) { _ in
+            do { self.share(try JSONEncoder().encode(plugin), name: plugin.id + ".json") } catch { self.show(error) }
+        })
+        sheet.addAction(UIAlertAction(title: text("Удалить", "Delete"), style: .destructive) { _ in
+            self.confirm(title: plugin.name, message: self.text("Удалить плагин?", "Delete plugin?")) { SGPluginStore.shared.remove(plugin.id); self.tableView.reloadData() }
+        })
+        sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
+    }
+    private func presets() {
+        let sheet = UIAlertController(title: text("Пресет оформления", "Appearance preset"), message: text("Изменяет только компактность, подписи, ширину постов и секунды.", "Changes only compactness, labels, post width and timestamp seconds."), preferredStyle: .actionSheet)
+        for (index, title) in [text("Компактный", "Compact"), text("Минимализм", "Minimal"), text("Подробный", "Detailed")].enumerated() {
+            sheet.addAction(UIAlertAction(title: title, style: .default) { _ in
+                let settings = SGSimpleSettings.shared
+                settings.compactChatList = index == 0; settings.compactFolderNames = index != 2
+                settings.showTabNames = index != 1; settings.wideChannelPosts = index != 0; settings.secondsInMessages = index == 2
+                self.alert(title, self.text("Применено. Заново откройте чат.", "Applied. Reopen the chat."))
+            })
+        }
+        sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        present(sheet, animated: true)
+    }
+}
+
+private final class SGPluginWorkbench: UIViewController {
+    private let plugin: SGPortablePlugin
+    private let ru: Bool
+    private let input = UITextView()
+    private let output = UITextView()
+    private var runtime: SGPluginScriptRuntime?
+    private var pluginSettingsObserver: NSObjectProtocol?
+    private let run = UIButton(type: .system)
+    init(plugin: SGPortablePlugin, russian: Bool) { self.plugin = plugin; self.ru = russian; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func viewDidLoad() {
+        super.viewDidLoad(); title = plugin.name; view.backgroundColor = .systemBackground
+        pluginSettingsObserver = NotificationCenter.default.addObserver(forName: SGPluginStore.changed, object: nil, queue: .main) { [weak self] _ in
+            if SGPluginStore.shared.safeMode { self?.runtime?.cancel() }
+        }
+        let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(scroll)
+        let stack = UIStackView(); stack.axis = .vertical; stack.spacing = 16; stack.translatesAutoresizingMaskIntoConstraints = false; scroll.addSubview(stack)
+        let label = UILabel(); label.text = plugin.description; label.numberOfLines = 0; stack.addArrangedSubview(label)
+        input.font = .systemFont(ofSize: 16); input.backgroundColor = .secondarySystemBackground; input.layer.cornerRadius = 12
+        output.font = .monospacedSystemFont(ofSize: 15, weight: .regular); output.isEditable = false; output.backgroundColor = .secondarySystemBackground; output.layer.cornerRadius = 12
+        let paste = UIButton(type: .system); paste.setTitle(ru ? "Вставить текст" : "Paste text", for: .normal); paste.addTarget(self, action: #selector(pasteText), for: .touchUpInside)
+        run.setTitle(ru ? "Обработать" : "Run", for: .normal); run.addTarget(self, action: #selector(runTool), for: .touchUpInside)
+        let copy = UIButton(type: .system); copy.setTitle(ru ? "Копировать результат" : "Copy result", for: .normal); copy.addTarget(self, action: #selector(copyText), for: .touchUpInside)
+        let controls: [UIView] = [paste, input, run, output, copy]
+        for item in controls { stack.addArrangedSubview(item) }
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor), scroll.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 16), stack.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -16),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -16),
+            stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -32), input.heightAnchor.constraint(equalToConstant: 180), output.heightAnchor.constraint(equalToConstant: 180)
+        ])
+    }
+    @objc private func pasteText() { input.text = UIPasteboard.general.string ?? "" }
+    deinit {
+        if let pluginSettingsObserver { NotificationCenter.default.removeObserver(pluginSettingsObserver) }
+    }
+    @objc private func copyText() { UIPasteboard.general.string = output.text }
+    @objc private func runTool() {
+        guard runtime == nil else { return }; view.endEditing(true)
+        guard !SGPluginStore.shared.safeMode else {
+            output.text = ru ? "Плагины приостановлены в настройках Vasyagram." : "Plugins are paused in Vasyagram settings."
+            return
+        }
+        do {
+            let transformed = try plugin.transform(input.text ?? "")
+            guard let source = plugin.javaScript else { output.text = transformed; return }
+            run.isEnabled = false
+            runtime = SGPluginScriptRuntime(source: source, input: transformed, hostView: view) { [weak self] result in
+                guard let self else { return }
+                self.run.isEnabled = true; self.runtime = nil
+                switch result { case let .success(text): self.output.text = text; case let .failure(error): self.output.text = error.localizedDescription }
+            }
+        } catch { output.text = error.localizedDescription }
+    }
+}

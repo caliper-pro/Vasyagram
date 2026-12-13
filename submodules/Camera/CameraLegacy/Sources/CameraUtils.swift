@@ -18,6 +18,8 @@ extension AVFrameRateRange {
 
 extension AVCaptureDevice {
     func actualFPS(_ fps: Double) -> (fps: Double, duration: CMTime)? {
+        // Search all supported ranges before falling back to a clamped rate.
+        // Returning a clamp from the first range can incorrectly turn 60 into 30.
         if self.activeFormat.videoSupportedFrameRateRanges.contains(where: { $0.contains(rate: fps) }) {
             return (fps, CMTimeMake(value: 100, timescale: Int32(100 * fps)))
         }
@@ -194,23 +196,15 @@ extension LegacyCameraPreviewView.Rotation {
 }
 
 func exifOrientation(for orientation: AVCaptureVideoOrientation, mirror: Bool) -> Int32 {
-    switch (orientation, mirror) {
-    case (.portrait, false):
-        return 6
-    case (.portrait, true):
-        return 5
-    case (.portraitUpsideDown, false):
-        return 8
-    case (.portraitUpsideDown, true):
-        return 7
-    case (.landscapeLeft, false):
-        return 3
-    case (.landscapeLeft, true):
-        return 2
-    case (.landscapeRight, false):
-        return 1
-    case (.landscapeRight, true):
-        return 4
+    switch orientation {
+    case .portrait:
+        return cameraPhotoExifOrientation(orientation: .portrait, mirror: mirror)
+    case .portraitUpsideDown:
+        return cameraPhotoExifOrientation(orientation: .portraitUpsideDown, mirror: mirror)
+    case .landscapeLeft:
+        return cameraPhotoExifOrientation(orientation: .landscapeLeft, mirror: mirror)
+    case .landscapeRight:
+        return cameraPhotoExifOrientation(orientation: .landscapeRight, mirror: mirror)
     @unknown default:
         return 6
     }

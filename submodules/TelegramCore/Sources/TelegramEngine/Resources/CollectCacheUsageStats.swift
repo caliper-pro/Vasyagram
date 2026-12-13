@@ -463,44 +463,63 @@ func _internal_clearStorage(account: Account, peerIds: Set<EnginePeer.Id>, inclu
     }
 }
 
+private func extractImageResourceIds(_ image: TelegramMediaImage, resourceIds: inout Set<MediaResourceId>) {
+    for representation in image.representations { resourceIds.insert(representation.resource.id) }
+}
+
+private func extractFileResourceIds(_ initial: TelegramMediaFile, resourceIds: inout Set<MediaResourceId>) {
+    var files = [initial]
+    var visited = Set<ObjectIdentifier>()
+    while let file = files.popLast() {
+        guard visited.insert(ObjectIdentifier(file)).inserted else { continue }
+        resourceIds.insert(file.resource.id)
+        for representation in file.previewRepresentations { resourceIds.insert(representation.resource.id) }
+        for thumbnail in file.videoThumbnails { resourceIds.insert(thumbnail.resource.id) }
+        files.append(contentsOf: file.alternativeRepresentations)
+    }
+}
+
 private func extractMediaResourceIds(message: Message, resourceIds: inout Set<MediaResourceId>) {
     for media in message.media {
         if let image = media as? TelegramMediaImage {
-            for representation in image.representations {
-                resourceIds.insert(representation.resource.id)
-            }
+            extractImageResourceIds(image, resourceIds: &resourceIds)
         } else if let file = media as? TelegramMediaFile {
-            for representation in file.previewRepresentations {
-                resourceIds.insert(representation.resource.id)
-            }
-            resourceIds.insert(file.resource.id)
-        } else if let webpage = media as? TelegramMediaWebpage {
-            if case let .Loaded(content) = webpage.content {
-                if let image = content.image {
-                    for representation in image.representations {
-                        resourceIds.insert(representation.resource.id)
+            extractFileResourceIds(file, resourceIds: &resourceIds)
+        } else if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
+            if let image = content.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
+            if let file = content.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
+            if let page = content.instantPage {
+                for (_, media) in page.media {
+                    let parsed = media._parse()
+                    if let image = parsed as? TelegramMediaImage {
+                        extractImageResourceIds(image, resourceIds: &resourceIds)
+                    } else if let file = parsed as? TelegramMediaFile {
+                        extractFileResourceIds(file, resourceIds: &resourceIds)
                     }
-                }
-                if let file = content.file {
-                    for representation in file.previewRepresentations {
-                        resourceIds.insert(representation.resource.id)
-                    }
-                    resourceIds.insert(file.resource.id)
                 }
             }
         } else if let game = media as? TelegramMediaGame {
-            if let image = game.image {
-                for representation in image.representations {
-                    resourceIds.insert(representation.resource.id)
-                }
-            }
-            if let file = game.file {
-                for representation in file.previewRepresentations {
-                    resourceIds.insert(representation.resource.id)
-                }
-                resourceIds.insert(file.resource.id)
+            if let image = game.image { extractImageResourceIds(image, resourceIds: &resourceIds) }
+            if let file = game.file { extractFileResourceIds(file, resourceIds: &resourceIds) }
+        }
+    }
+}
+
+func _internal_hasCachedMessageMedia(account: Account, message: Message) -> Signal<Bool, NoError> {
+    let mediaBox = account.postbox.mediaBox
+    return Signal { subscriber in
+        let cancelled = Atomic<Bool>(value: false)
+        DispatchQueue.global().async {
+            guard !cancelled.with({ $0 }) else { return }
+            var ids = Set<MediaResourceId>()
+            extractMediaResourceIds(message: message, resourceIds: &ids)
+            let hasCachedMedia = ids.contains(where: { mediaBox.fileSizeForId($0) > 0 })
+            if !cancelled.with({ $0 }) {
+                subscriber.putNext(hasCachedMedia)
+                subscriber.putCompletion()
             }
         }
+        return ActionDisposable { let _ = cancelled.swap(true) }
     }
 }
 
@@ -514,15 +533,11 @@ func _internal_clearStorage(account: Account, messages: [Message]) -> Signal<Nev
                 extractMediaResourceIds(message: message, resourceIds: &resourceIds)
             }
             
-            var removeIds: [Data] = []
-            for resourceId in resourceIds {
-                if let id = resourceId.stringRepresentation.data(using: .utf8) {
-                    removeIds.append(id)
-                }
-            }
-            
-            mediaBox.storageBox.remove(ids: removeIds)
-            let _ = mediaBox.removeCachedResources(Array(resourceIds)).start(completed: {
+            // Live playback/downloads may keep a resource. Remove index entries only
+            // for files actually evicted, so retained files remain in storage totals.
+            let _ = mediaBox.removeCachedResourcesWithResult(Array(resourceIds), notify: true).start(next: { removedIds in
+                mediaBox.storageBox.remove(ids: removedIds.compactMap { $0.stringRepresentation.data(using: .utf8) })
+            }, completed: {
                 subscriber.putCompletion()
             })
         }

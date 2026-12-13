@@ -281,6 +281,11 @@ public extension TelegramEngine {
             _internal_clearStorage(account: self.account, messages: messages.map { $0._asMessage() })
         }
 
+        /// Checks local complete/partial files from the same resource set clearStorage uses.
+        public func hasCachedMessageMedia(message: EngineMessage) -> Signal<Bool, NoError> {
+            return _internal_hasCachedMessageMedia(account: self.account, message: message._asMessage())
+        }
+
         public func clearCachedMediaResources(mediaResourceIds: Set<EngineMediaResource.Id>) -> Signal<Float, NoError> {
             return _internal_clearCachedMediaResources(account: self.account, mediaResourceIds: Set(mediaResourceIds.map { MediaResourceId($0.stringRepresentation) }))
         }
@@ -422,6 +427,12 @@ public extension TelegramEngine {
         
         public func pushPriorityDownload(resourceId: String, priority: Int = 1) -> Disposable {
             return self.account.network.multiplexedRequestManager.pushPriority(resourceId: resourceId, priority: priority)
+        }
+
+        // Bits per second the account's media downloads reached recently on this kind of network (`DownloadThroughputMeter`),
+        // or nil without enough of them.
+        public func downloadThroughputEstimate(isWifi: Bool) -> Double? {
+            return self.account.network.downloadThroughputMeter.estimate(isWifi: isWifi, now: CFAbsoluteTimeGetCurrent())
         }
         
         public func applicationIcons() -> Signal<TelegramApplicationIcons, NoError> {

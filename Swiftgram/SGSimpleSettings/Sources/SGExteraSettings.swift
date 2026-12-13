@@ -1,0 +1,325 @@
+import Foundation
+
+public enum SGExteraSettings {
+    public static var inlineResults: Bool {
+        get { flag("inlineResults", defaultValue: true) }
+        set { set(newValue, "inlineResults") }
+    }
+    public static var inlineMathResult: Bool {
+        get { flag("inlineMathResult", defaultValue: true) }
+        set { set(newValue, "inlineMathResult") }
+    }
+    public static var inlineCurrencyRates: Bool {
+        get { flag("inlineCurrencyRates", defaultValue: true) }
+        set { set(newValue, "inlineCurrencyRates") }
+    }
+    public static let inlineTargetCurrencyChoices = ["", "USD", "EUR", "GBP", "RUB", "CAD", "AUD", "JPY", "CNY", "CHF", "INR", "TRY", "PLN", "UAH", "KZT", "SEK", "NOK", "NZD", "SGD", "HKD", "AED", "BTC", "ETH", "SOL", "USDT", "TON", "GRAM", "XTR"]
+    public static var inlineTargetCurrency: String {
+        get {
+            let value = UserDefaults.standard.string(forKey: "sg.extera.inlineTargetCurrency")?.uppercased() ?? ""
+            return inlineTargetCurrencyChoices.contains(value) ? value : ""
+        }
+        set {
+            let value = newValue.uppercased()
+            guard inlineTargetCurrencyChoices.contains(value) else { return }
+            UserDefaults.standard.set(value, forKey: "sg.extera.inlineTargetCurrency")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+    public static var inlineUnitConversion: Bool {
+        get { flag("inlineUnitConversion", defaultValue: true) }
+        set { set(newValue, "inlineUnitConversion") }
+    }
+    public static var inlineTimeZones: Bool {
+        get { flag("inlineTimeZones") }
+        set { set(newValue, "inlineTimeZones") }
+    }
+    public static var inlineDigitGrouping: Bool {
+        get { flag("inlineDigitGrouping", defaultValue: true) }
+        set { set(newValue, "inlineDigitGrouping") }
+    }
+    public static var inlineAngleUnit: SGInlineResults.AngleUnit {
+        get { SGInlineResults.AngleUnit(rawValue: UserDefaults.standard.integer(forKey: "sg.extera.inlineAngleUnit")) ?? .degrees }
+        set { setChoice(newValue.rawValue, "inlineAngleUnit") }
+    }
+    public static var inlineMeasureSystem: SGInlineResults.MeasureSystem {
+        get { SGInlineResults.MeasureSystem(rawValue: UserDefaults.standard.integer(forKey: "sg.extera.inlineMeasureSystem")) ?? .automatic }
+        set { setChoice(newValue.rawValue, "inlineMeasureSystem") }
+    }
+    public static var inlineOptions: SGInlineResults.Options {
+        var options = SGInlineResults.Options()
+        options.math = inlineMathResult
+        options.currencyRates = inlineCurrencyRates
+        options.units = inlineUnitConversion
+        options.timeZones = inlineTimeZones
+        options.groupDigits = inlineDigitGrouping
+        options.angleUnit = inlineAngleUnit
+        options.measureSystem = inlineMeasureSystem
+        options.targetCurrency = inlineTargetCurrency
+        return options
+    }
+
+    private static func setChoice(_ value: Int, _ key: String) {
+        UserDefaults.standard.set(value, forKey: "sg.extera." + key)
+        NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+    }
+
+    public enum VideoMessagesCamera: Int, CaseIterable {
+        case swiftgram = -1
+        case front = 0
+        case rear = 1
+        case ask = 2
+    }
+    public static var videoMessagesCamera: VideoMessagesCamera {
+        get {
+            guard let number = UserDefaults.standard.object(forKey: "sg.extera.videoMessagesCamera") as? NSNumber else { return .swiftgram }
+            return VideoMessagesCamera(rawValue: number.intValue) ?? .swiftgram
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.videoMessagesCamera")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+    public enum StickerTimeMode: Int, CaseIterable {
+        case swiftgram = -1
+        case standard = 0
+        case side = 1
+        case hidden = 2
+    }
+    public static var stickerTimeMode: StickerTimeMode {
+        get {
+            guard let number = UserDefaults.standard.object(forKey: "sg.extera.stickerTimeMode") as? NSNumber else { return .swiftgram }
+            return StickerTimeMode(rawValue: number.intValue) ?? .swiftgram
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.stickerTimeMode")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+    public static var showOnlineStatus: Bool {
+        get { flag("showOnlineStatus") }
+        set { set(newValue, "showOnlineStatus") }
+    }
+    public static var showForwardsCount: Bool {
+        get { flag("showForwardsCount") }
+        set { set(newValue, "showForwardsCount") }
+    }
+    public static var unmuteWithVolumeButtons: Bool {
+        get { flag("unmuteWithVolumeButtons") }
+        set { set(newValue, "unmuteWithVolumeButtons") }
+    }
+    public static var unlimitedRecentStickers: Bool {
+        get { flag("unlimitedRecentStickers") }
+        set { set(newValue, "unlimitedRecentStickers") }
+    }
+    public static var recentStickerLocalLimit: Int? {
+        return unlimitedRecentStickers ? nil : 20
+    }
+    public static let alwaysSendInHDDefaultsKey = "sg.extera.alwaysSendInHD"
+    public static var alwaysSendInHD: Bool {
+        get { flag("alwaysSendInHD", defaultValue: true) }
+        set { set(newValue, "alwaysSendInHD") }
+    }
+    public static var hideArchiveFolder: Bool {
+        get { flag("hideArchiveFolder") }
+        set { set(newValue, "hideArchiveFolder") }
+    }
+    public static var archiveOnPull: Bool {
+        get { flag("archiveOnPull") }
+        set { set(newValue, "archiveOnPull") }
+    }
+    public static var disableUnarchiveSwipe: Bool {
+        get { flag("disableUnarchiveSwipe", defaultValue: true) }
+        set { set(newValue, "disableUnarchiveSwipe") }
+    }
+    // Action IDs from exteraGram DoubleTapUtils, not its incoming-menu indexes.
+    // -1 preserves the user's pre-existing Swiftgram double-tap behavior.
+    public enum DoubleTapAction: Int, CaseIterable {
+        case swiftgram = -1
+        case disabled = 0
+        case reaction = 1
+        case reply = 2
+        case copy = 3
+        case forward = 4
+        case edit = 5
+        case save = 6
+        case repeatMessage = 7
+        case delete = 8
+        case translate = 9
+    }
+    private static func doubleTapAction(_ key: String) -> DoubleTapAction {
+        guard let number = UserDefaults.standard.object(forKey: "sg.extera." + key) as? NSNumber else { return .swiftgram }
+        return DoubleTapAction(rawValue: number.intValue) ?? .swiftgram
+    }
+    private static func setDoubleTapAction(_ value: DoubleTapAction, key: String) {
+        UserDefaults.standard.set(value.rawValue, forKey: "sg.extera." + key)
+        NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+    }
+    public static var doubleTapIncomingAction: DoubleTapAction {
+        get { doubleTapAction("doubleTapAction") }
+        set { setDoubleTapAction(newValue, key: "doubleTapAction") }
+    }
+    public static var doubleTapOutgoingAction: DoubleTapAction {
+        get { doubleTapAction("doubleTapActionOutOwner") }
+        set { setDoubleTapAction(newValue, key: "doubleTapActionOutOwner") }
+    }
+    public static var hideReactionsInPrivateChats: Bool {
+        get { flag("hideReactionsInPrivateChats") }
+        set { set(newValue, "hideReactionsInPrivateChats") }
+    }
+    public static var hideReactionsInGroups: Bool {
+        get { flag("hideReactionsInGroups") }
+        set { set(newValue, "hideReactionsInGroups") }
+    }
+    public static var hideReactionsInChannels: Bool {
+        get { flag("hideReactionsInChannels") }
+        set { set(newValue, "hideReactionsInChannels") }
+    }
+    public enum DefaultProfileTab: Int, CaseIterable {
+        case standard = 0
+        case media = 1
+        case groupsInCommon = 2
+    }
+    public static var defaultProfileTab: DefaultProfileTab {
+        get { DefaultProfileTab(rawValue: UserDefaults.standard.integer(forKey: "sg.extera.defaultProfileTab")) ?? .standard }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: "sg.extera.defaultProfileTab")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+    public static var cameraStabilization: Bool {
+        // Keep the existing iOS default; unsupported devices still fall back to off.
+        get { flag("cameraStabilization", defaultValue: true) }
+        set { set(newValue, "cameraStabilization") }
+    }
+    public static var rememberLastUsedCamera: Bool {
+        get { flag("rememberLastUsedCamera") }
+        set { set(newValue, "rememberLastUsedCamera") }
+    }
+    public static var startWithWideAngleCamera: Bool {
+        get { flag("startWithWideAngleCamera") }
+        set { set(newValue, "startWithWideAngleCamera") }
+    }
+    public static var showHistoryButton: Bool {
+        get { flag("showHistoryButton") }
+        set { set(newValue, "showHistoryButton") }
+    }
+    public static var showClearButton: Bool {
+        get { flag("showClearButton", defaultValue: true) }
+        set { set(newValue, "showClearButton") }
+    }
+    public static var pauseOnMinimizeVoice: Bool {
+        get { flag("pauseOnMinimizeVoice") }
+        set { set(newValue, "pauseOnMinimizeVoice") }
+    }
+    public static var pauseOnMinimizeRound: Bool {
+        get { flag("pauseOnMinimizeRound") }
+        set { set(newValue, "pauseOnMinimizeRound") }
+    }
+    public static var pauseOnMinimizeVideo: Bool {
+        get { flag("pauseOnMinimizeVideo", defaultValue: true) }
+        set { set(newValue, "pauseOnMinimizeVideo") }
+    }
+    public static var showCopyPhotoButton: Bool {
+        get { flag("showCopyPhotoButton", defaultValue: true) }
+        set { set(newValue, "showCopyPhotoButton") }
+    }
+    public static var showRepeatMessageButton: Bool {
+        get { flag("showRepeatMessageButton") }
+        set { set(newValue, "showRepeatMessageButton") }
+    }
+    public static var showResultsBeforeVoting: Bool {
+        get { flag("showResultsBeforeVoting") }
+        set {
+            set(newValue, "showResultsBeforeVoting")
+            NotificationCenter.default.post(name: SGPollResultsPreview.settingChanged, object: nil)
+        }
+    }
+    public static var filterZalgo: Bool {
+        get { flag("filterZalgo", defaultValue: true) }
+        set { set(newValue, "filterZalgo") }
+    }
+    public static var relativeLastSeen: Bool {
+        get { flag("relativeLastSeen") }
+        set { set(newValue, "relativeLastSeen") }
+    }
+    public static var hideActionBarStatus: Bool {
+        get { flag("hideActionBarStatus") }
+        set { set(newValue, "hideActionBarStatus") }
+    }
+    public static var replyColors: Bool {
+        get { flag("replyColors", defaultValue: true) }
+        set { set(newValue, "replyColors") }
+    }
+    public static var replyEmoji: Bool {
+        get { flag("replyEmoji", defaultValue: true) }
+        set { set(newValue, "replyEmoji") }
+    }
+    public static var replyBackground: Bool {
+        get { flag("replyBackground", defaultValue: true) }
+        set { set(newValue, "replyBackground") }
+    }
+    public static var removeMessageTail: Bool {
+        get { flag("removeMessageTail") }
+        set { set(newValue, "removeMessageTail") }
+    }
+    public static var replaceEditedWithIcon: Bool {
+        get { flag("replaceEditedWithIcon") }
+        set { set(newValue, "replaceEditedWithIcon") }
+    }
+    public static var disableGreetingSticker: Bool {
+        get { flag("disableGreetingSticker") }
+        set { set(newValue, "disableGreetingSticker") }
+    }
+    private static func flag(_ key: String, defaultValue: Bool = false) -> Bool {
+        return (UserDefaults.standard.object(forKey: "sg.extera." + key) as? Bool) ?? defaultValue
+    }
+    private static func set(_ value: Bool, _ key: String) {
+        UserDefaults.standard.set(value, forKey: "sg.extera." + key)
+        NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+    }
+    public static var hideShareButton: Bool {
+        get { flag("hideShareButton") }
+        set { set(newValue, "hideShareButton") }
+    }
+    public static var hideEditedLabel: Bool {
+        get { flag("hideEditedLabel") }
+        set { set(newValue, "hideEditedLabel") }
+    }
+    public static var disableNumberRounding: Bool {
+        get { flag("disableNumberRounding") }
+        set { set(newValue, "disableNumberRounding") }
+    }
+    public static var inAppVibration: Bool {
+        get { flag("inAppVibration", defaultValue: true) }
+        set { set(newValue, "inAppVibration") }
+    }
+    public static var hideKeyboardOnScroll: Bool {
+        get { flag("hideKeyboardOnScroll") }
+        set { set(newValue, "hideKeyboardOnScroll") }
+    }
+    public static var addCommaAfterMention: Bool {
+        get { flag("addCommaAfterMention") }
+        set { set(newValue, "addCommaAfterMention") }
+    }
+    public static var senderMiniAvatars: Bool {
+        get { flag("senderMiniAvatars", defaultValue: true) }
+        set { set(newValue, "senderMiniAvatars") }
+    }
+    public static var disableMarkdown: Bool {
+        get { flag("disableMarkdown") }
+        set { set(newValue, "disableMarkdown") }
+    }
+    public static let doubleTapSeekChoices = [5, 10, 15, 30]
+    public static var doubleTapSeekSeconds: Int {
+        get {
+            let value = UserDefaults.standard.integer(forKey: "sg.extera.doubleTapSeekSeconds")
+            return doubleTapSeekChoices.contains(value) ? value : 15
+        }
+        set {
+            guard doubleTapSeekChoices.contains(newValue) else { return }
+            UserDefaults.standard.set(newValue, forKey: "sg.extera.doubleTapSeekSeconds")
+            NotificationCenter.default.post(name: SGPrivacySettings.changed, object: nil)
+        }
+    }
+}

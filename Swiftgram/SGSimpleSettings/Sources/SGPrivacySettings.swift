@@ -6,19 +6,31 @@ public enum SGPrivateActivity {
 
 public enum SGPrivacySettings {
     public static let changed = Notification.Name("Swiftgram.LocalPrivacySettingsChanged")
-    public static let messageSent = Notification.Name("Niggagram.MessageSent")
+    public static let messageSent = Notification.Name("Vasyagram.MessageSent")
     public static var selectedAppIconName: String? {
         get {
-            let value = UserDefaults.standard.string(forKey: "sg.mod.selectedAppIconName") ?? ""
+            let key = "sg.mod.selectedAppIconName"
+            let defaults = UserDefaults.standard
+            let value = defaults.string(forKey: key) ?? ""
+            if let renamed = renamedAppIcon(value) {
+                defaults.set(renamed, forKey: key)
+                return renamed
+            }
             return value.isEmpty ? nil : value
         }
-        set { UserDefaults.standard.set(newValue ?? "", forKey: "sg.mod.selectedAppIconName") }
+        set { UserDefaults.standard.set(newValue.flatMap(renamedAppIcon) ?? newValue ?? "", forKey: "sg.mod.selectedAppIconName") }
     }
     public static func currentAppIconName(reportedName: String?) -> String? {
         if UserDefaults.standard.object(forKey: "sg.mod.selectedAppIconName") != nil {
             return selectedAppIconName
         }
-        return reportedName
+        return reportedName.flatMap(renamedAppIcon) ?? reportedName
+    }
+    private static func renamedAppIcon(_ name: String) -> String? {
+        for index in 1 ... 3 where name == "NG" + "Custom\(index)" {
+            return "VasyagramIcon\(index)"
+        }
+        return nil
     }
 
     public static var voiceEffect: SGVoiceEffect {
@@ -93,12 +105,32 @@ public enum SGPrivacySettings {
     public static var pastavibeEmojiStatusFileId: Int64? {
         get { (UserDefaults.standard.object(forKey: "sg.mod.pastavibeEmojiStatusFileId") as? NSNumber)?.int64Value }
         set {
-            if let value = newValue {
-                UserDefaults.standard.set(NSNumber(value: value), forKey: "sg.mod.pastavibeEmojiStatusFileId")
-            } else {
-                UserDefaults.standard.removeObject(forKey: "sg.mod.pastavibeEmojiStatusFileId")
-            }
+            if let value = newValue { UserDefaults.standard.set(NSNumber(value: value), forKey: "sg.mod.pastavibeEmojiStatusFileId") }
+            else { UserDefaults.standard.removeObject(forKey: "sg.mod.pastavibeEmojiStatusFileId") }
         }
+    }
+
+    public static var copyProtectedMessages: Bool {
+        get { preference("sg.mod.copyProtectedMessages", defaultValue: false) }
+        set { set(newValue, for: "sg.mod.copyProtectedMessages") }
+    }
+
+    public static var unlimitedDeletedMessagesArchive: Bool {
+        get {
+            // Earlier builds on master used the shorter key. An explicit choice on 13.2.1 wins.
+            preference("sg.mod.unlimitedDeletedMessagesArchive", defaultValue: preference("sg.mod.unlimitedDeletedMessages", defaultValue: false))
+        }
+        set { set(newValue, for: "sg.mod.unlimitedDeletedMessagesArchive") }
+    }
+
+    /// A nil limit means retention never evicts entries by count.
+    public static var effectiveDeletedMessagesLimit: Int? {
+        return unlimitedDeletedMessagesArchive ? nil : deletedMessagesLimit
+    }
+
+    public static func deletedArchiveOverflow(count: Int) -> Int {
+        guard let limit = effectiveDeletedMessagesLimit else { return 0 }
+        return count > limit ? count - limit : 0
     }
 
     public static var deletedMessagesLimit: Int {
@@ -111,18 +143,6 @@ public enum SGPrivacySettings {
             NotificationCenter.default.post(name: changed, object: nil)
         }
     }
-    public static var unlimitedDeletedMessages: Bool {
-        get { preference("sg.mod.unlimitedDeletedMessages", defaultValue: false) }
-        set { set(newValue, for: "sg.mod.unlimitedDeletedMessages") }
-    }
-
-    /// Keep the finite limit independently so switching back restores it.
-    public static func deletedMessagesOverflow(count: Int) -> Int {
-        guard !unlimitedDeletedMessages else { return 0 }
-        let limit = deletedMessagesLimit
-        return count > limit ? count - limit : 0
-    }
-
     public static var hideTyping: Bool { ghostMode && ghostHideTyping }
     public static var hideReadReceipts: Bool { ghostMode && ghostHideReadReceipts }
     public static var hideStoryViews: Bool { ghostMode && ghostHideStories }
@@ -136,6 +156,9 @@ public enum SGPrivacySettings {
         case .interaction: return ghostHideInteractions
         case .call: return false
         }
+    }
+    public static func shouldRetainMessage(isTimedMedia: Bool, hasExpiringMedia: Bool) -> Bool {
+        return keepDeletedMessages && (isTimedMedia || !hasExpiringMedia)
     }
     public static var keepDeletedMessages: Bool {
         get { preference("sg.mod.keepDeletedMessages", defaultValue: false) }

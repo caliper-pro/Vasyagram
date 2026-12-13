@@ -1,6 +1,6 @@
+import SGSimpleSettings
 import SGDebugUI
 import SGSettingsUI
-import SGSimpleSettings
 import SGStrings
 import UndoUI
 //
