@@ -77,29 +77,15 @@ final class CameraRoundLegacyVideoFilter {
     private var lastMainSourceImage: CIImage?
     private var lastAdditionalSourceImage: CIImage?
     
-    func render(pixelBuffer: CVPixelBuffer, additional: Bool, captureOrientation: AVCaptureVideoOrientation, transitionFactor: CGFloat) -> CVPixelBuffer? {
+    func render(pixelBuffer: CVPixelBuffer, additional: Bool, captureOrientation: AVCaptureVideoOrientation, mirrorFrontCamera: Bool, transitionFactor: CGFloat) -> CVPixelBuffer? {
         guard let resizeFilter = self.resizeFilter, let overlayFilter = self.overlayFilter, let compositeFilter = self.compositeFilter, let borderFilter = self.borderFilter, self.isPrepared else {
             return nil
         }
         
         var sourceImage = CIImage(cvImageBuffer: pixelBuffer, options: [.colorSpace: self.colorSpace])
-        var sourceOrientation: CGImagePropertyOrientation
-        var sourceIsLandscape = false
-        switch captureOrientation {
-        case .portrait:
-            sourceOrientation = additional ? .leftMirrored : .right
-        case .landscapeLeft:
-            sourceOrientation = additional ? .upMirrored : .down
-            sourceIsLandscape = true
-        case .landscapeRight:
-            sourceOrientation = additional ? .downMirrored : .up
-            sourceIsLandscape = true
-        case .portraitUpsideDown:
-            sourceOrientation = additional ? .rightMirrored : .left
-        @unknown default:
-            sourceOrientation = additional ? .leftMirrored : .right
-        }
-        sourceImage = sourceImage.oriented(sourceOrientation)
+        let orientation = RoundVideoOrientation(captureOrientation, front: additional, mirrorFrontCamera: mirrorFrontCamera)
+        let sourceIsLandscape = orientation.quarterTurns % 2 == 0
+        sourceImage = sourceImage.oriented(orientation.imageOrientation)
         let scale = CGFloat(videoMessageDimensions.width) / min(sourceImage.extent.width, sourceImage.extent.height)
         
         if !self.simple {

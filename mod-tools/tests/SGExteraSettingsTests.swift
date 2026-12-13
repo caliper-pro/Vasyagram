@@ -7,12 +7,29 @@ import Foundation
         let general = "telegramAiSummaries"
         let instant = "telegramAiInstantViewSummaries"
         let export = ["messageExportWatermark", "messageExportSource", "messageExportAuthors", "messageExportTime"]
-        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu", "showGenerateButton"] + export).map { "sg.extera." + $0 }
+        let camera = ["cameraMirrorMode", "zoomSlider", "staticZoom", "flashWarmth", "flashIntensity"]
+        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu", "showGenerateButton"] + export + camera).map { "sg.extera." + $0 }
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
         }
         for key in keys { defaults.removeObject(forKey: key) }
+
+        precondition(SGExteraSettings.cameraMirrorMode && SGExteraSettings.zoomSlider && !SGExteraSettings.staticZoom)
+        precondition(SGExteraSettings.flashWarmth == 50 && SGExteraSettings.flashIntensity == 100)
+        SGExteraSettings.cameraMirrorMode = false
+        SGExteraSettings.staticZoom = true
+        precondition(!SGExteraSettings.cameraMirrorMode && SGExteraSettings.zoomSlider && SGExteraSettings.staticZoom)
+        SGExteraSettings.zoomSlider = false
+        precondition(!SGExteraSettings.zoomSlider && SGExteraSettings.staticZoom)
+        SGExteraSettings.flashIntensity = 50
+        SGExteraSettings.flashWarmth = 0
+        SGExteraSettings.flashIntensity = 49
+        SGExteraSettings.flashWarmth = 101
+        precondition(SGExteraSettings.flashIntensity == 50 && SGExteraSettings.flashWarmth == 0)
+        defaults.set(-1, forKey: "sg.extera.flashWarmth")
+        defaults.set(20, forKey: "sg.extera.flashIntensity")
+        precondition(SGExteraSettings.flashWarmth == 50 && SGExteraSettings.flashIntensity == 100)
 
         precondition(SGExteraSettings.groupMessageMenu)
         SGExteraSettings.groupMessageMenu = false

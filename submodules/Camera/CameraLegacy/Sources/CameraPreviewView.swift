@@ -137,11 +137,14 @@ final class LegacyCameraSimplePreviewView: UIView, CameraSimplePreviewView {
         }
     }
     
-    func resetPlaceholder(front: Bool) {
+    func resetPlaceholder(front: Bool, mirrorFrontCamera: Bool) {
+        // The front snapshot in the shared cache is always mirrored, including for the media picker.
+        let flip = front && !mirrorFrontCamera
         self.placeholderGeneration += 1
         let generation = self.placeholderGeneration
         let cachedImage = Self.cachedImages.object(forKey: front ? "front" : "back")
-        self.placeholderView.image = cachedImage ?? UIImage(bundleImageName: front ? "Camera/SelfiePlaceholder" : "Camera/Placeholder")
+        let image = cachedImage ?? UIImage(bundleImageName: front ? "Camera/SelfiePlaceholder" : "Camera/Placeholder")
+        self.placeholderView.image = flip ? image?.withHorizontallyFlippedOrientation() : image
         self.placeholderView.alpha = 1.0
         if cachedImage == nil {
             Self.placeholderQueue.async { [weak self] in
@@ -150,7 +153,7 @@ final class LegacyCameraSimplePreviewView: UIView, CameraSimplePreviewView {
                     guard let self, self.placeholderGeneration == generation else {
                         return
                     }
-                    self.placeholderView.image = image
+                    self.placeholderView.image = flip ? image.withHorizontallyFlippedOrientation() : image
                 }
             }
         }

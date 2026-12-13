@@ -42,6 +42,7 @@ public enum Camera {
         public let preferLowerFramerate: Bool
         public let reportAudioLevel: Bool
         public let isRoundVideo: Bool
+        public let mirrorFrontCamera: Bool
         public let captureMode: CameraCaptureMode?
 
         public init(
@@ -55,6 +56,7 @@ public enum Camera {
             preferLowerFramerate: Bool = false,
             reportAudioLevel: Bool = false,
             isRoundVideo: Bool = false,
+            mirrorFrontCamera: Bool = true,
             captureMode: CameraCaptureMode? = nil
         ) {
             self.preset = preset
@@ -67,6 +69,7 @@ public enum Camera {
             self.preferLowerFramerate = preferLowerFramerate
             self.reportAudioLevel = reportAudioLevel
             self.isRoundVideo = isRoundVideo
+            self.mirrorFrontCamera = mirrorFrontCamera
             self.captureMode = captureMode
         }
     }
@@ -81,6 +84,7 @@ public enum Camera {
 
 public protocol CameraProtocol: AnyObject {
     var metrics: Camera.Metrics { get }
+    var roundVideoZoom: Signal<RoundVideoZoom?, NoError> { get }
 
     func startCapture()
     func stopCapture(invalidate: Bool)
@@ -138,11 +142,15 @@ public protocol CameraSimplePreviewView: UIView {
     var isPreviewing: Signal<Bool, NoError> { get }
 
     func removePlaceholder(delay: Double)
-    func resetPlaceholder(front: Bool)
+    func resetPlaceholder(front: Bool, mirrorFrontCamera: Bool)
     func cameraPoint(for location: CGPoint) -> CGPoint
 }
 
 public extension CameraSimplePreviewView {
+    func resetPlaceholder(front: Bool) {
+        self.resetPlaceholder(front: front, mirrorFrontCamera: true)
+    }
+
     func removePlaceholder() {
         self.removePlaceholder(delay: 0.0)
     }

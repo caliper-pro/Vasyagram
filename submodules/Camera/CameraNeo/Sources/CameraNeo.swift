@@ -75,6 +75,11 @@ final class CameraNeo: NSObject, CameraProtocol {
     private let isFlashActivePromise = ValuePromise<Bool>(false)
     private let transitionImagePromise = ValuePromise<UIImage?>(nil)
     private let modeChangePromise = ValuePromise<Camera.ModeChange>(.none)
+    private let roundVideoZoomPromise = Promise<RoundVideoZoom?>(nil)
+
+    var roundVideoZoom: Signal<RoundVideoZoom?, NoError> {
+        return self.roundVideoZoomPromise.get()
+    }
 
     let metrics: Camera.Metrics
 
@@ -278,6 +283,7 @@ final class CameraNeo: NSObject, CameraProtocol {
     }
 
     func setZoomScale(_ zoomScale: CGFloat) {
+        self.updateZoom { device in device.neutralZoomFactor * zoomScale }
     }
 
     func startRecording(captureMode: CameraCaptureMode) -> Signal<CameraRecordingData, CameraRecordingError> {
@@ -362,11 +368,11 @@ final class CameraNeo: NSObject, CameraProtocol {
                         let processor: RoundVideoFrameProcessor
                         if let current = self.frameProcessor {
                             processor = current
-                        } else if let decorationResources, let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: decorationResources, mode: self.roundVideoMode) {
+                        } else if let decorationResources, let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: decorationResources, mode: self.roundVideoMode, mirrorFrontCamera: self.configuration.mirrorFrontCamera) {
                             self.frameProcessor = current
                             processor = current
                         } else {
-                            guard let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: nil, mode: self.roundVideoMode) else {
+                            guard let current = RoundVideoFrameProcessor(mediaQueue: self.mediaQueue, decorationResources: nil, mode: self.roundVideoMode, mirrorFrontCamera: self.configuration.mirrorFrontCamera) else {
                                 let _ = self.recordingActive.modify { _ in false }
                                 let _ = self.recordingStopRequested.modify { _ in false }
                                 if subscriberActive.swap(false) {
@@ -536,6 +542,7 @@ final class CameraNeo: NSObject, CameraProtocol {
                 }
             }
             self.configureVideoStabilization()
+            self.updateActiveDeviceState()
             self.logCaptureState(reason: configured ? "frame rate updated" : "frame rate rollback")
         }
     }
@@ -546,7 +553,7 @@ final class CameraNeo: NSObject, CameraProtocol {
 
     func setZoomLevel(_ zoomLevel: CGFloat) {
         self.updateZoom { device in
-            return 1.0 + zoomLevel
+            return device.neutralZoomFactor + zoomLevel
         }
     }
 
@@ -628,6 +635,7 @@ final class CameraNeo: NSObject, CameraProtocol {
     }
 
     private var activeDevice: AVCaptureDevice? {
+        if !self.useMultiCam { return self.singleVideoInput?.device }
         if self.positionValue.with({ $0 }) == .front {
             return self.frontDevice
         } else {
@@ -760,7 +768,7 @@ final class CameraNeo: NSObject, CameraProtocol {
             input: frontInput,
             output: frontOutput,
             previewView: self.secondaryPreviewView,
-            mirrored: true
+            mirrored: self.configuration.mirrorFrontCamera
         ) else {
             return false
         }
@@ -1058,10 +1066,15 @@ final class CameraNeo: NSObject, CameraProtocol {
     }
 
     private func updateActiveDeviceState() {
+        self.roundVideoZoomPromise.set(RoundVideoZoom.observe(device: self.activeDevice))
         guard let device = self.activeDevice else {
             self.hasTorchPromise.set(false)
             self.isFlashActivePromise.set(false)
             return
+        }
+        if !self.useMultiCam {
+            self.configuration.configureRoundVideoMirroring(preview: self.previewView?.videoPreviewLayer.connection,
+                output: self.primaryVideoOutput?.connection(with: .video), position: device.position)
         }
         self.hasTorchPromise.set(device.hasTorch && device.isTorchAvailable)
         self.isFlashActivePromise.set(device.torchMode == .on)
@@ -1095,6 +1108,7 @@ final class CameraNeo: NSObject, CameraProtocol {
 
     private func tearDownSession() {
         dispatchPrecondition(condition: .onQueue(self.sessionQueue))
+        self.roundVideoZoomPromise.set(.single(nil))
         self.stabilizationObservers.removeAll()
         self.primaryVideoOutput?.setSampleBufferDelegate(nil, queue: nil)
         self.secondaryVideoOutput?.setSampleBufferDelegate(nil, queue: nil)
@@ -1207,12 +1221,12 @@ extension CameraNeo: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudi
 
         if self.useMultiCam {
             if position == .front {
-                self.additionalVideoOutput?.push(sampleBuffer, mirror: true)
+                self.additionalVideoOutput?.push(sampleBuffer, mirror: self.configuration.mirrorFrontCamera)
             } else {
                 self.mainVideoOutput?.push(sampleBuffer, mirror: false)
             }
         } else {
-            self.mainVideoOutput?.push(sampleBuffer, mirror: position == .front)
+            self.mainVideoOutput?.push(sampleBuffer, mirror: position == .front && self.configuration.mirrorFrontCamera)
         }
     }
 

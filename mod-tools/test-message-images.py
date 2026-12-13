@@ -57,8 +57,14 @@ with tempfile.TemporaryDirectory() as work:
         shutil.copytree(source, catalog / source.name)
     subprocess.run(['xcrun', 'actool', catalog, '--platform', 'iphonesimulator', '--minimum-deployment-target',
                     '15.0', '--target-device', 'iphone', '--compile', app], check=True)
-    subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-sdk', sdk,
-                    '-target', f'{platform.machine()}-apple-ios15.0-simulator',
+    swiftc = ['xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-sdk', sdk,
+              '-target', f'{platform.machine()}-apple-ios15.0-simulator']
+    camera = pathlib.Path(work) / 'Camera.o'
+    subprocess.run([*swiftc, '-module-name', 'Camera', '-parse-as-library', '-emit-object', '-emit-module',
+                    '-emit-module-path', pathlib.Path(work) / 'Camera.swiftmodule',
+                    root / 'submodules/Camera/Sources/RoundVideoControls.swift', '-o', camera], check=True)
+    subprocess.run([*swiftc, '-I', work, camera,
+                    root / 'submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',
                     chat / 'SGMessageGeneration.swift', chat / 'SGMessageGenerationController.swift',
                     root / 'Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift',

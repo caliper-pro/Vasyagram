@@ -1253,8 +1253,15 @@
     {
       "android_key": "cameraMirrorMode",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Front preview, cached placeholder and recorded round-video frames use one mirror preference. Legacy Core Image and Neo Metal reflect after sensor rotation, before blending. Defaults on. Hardware verification pending.",
+      "implementation_paths": [
+        "submodules/Camera/Sources/RoundVideoControls.swift",
+        "submodules/Camera/Sources/RoundVideoCapture.swift",
+        "submodules/Camera/CameraLegacy/Sources/CameraRoundLegacyVideoFilter.swift",
+        "submodules/Camera/CameraNeo/Sources/RoundVideoFrameProcessor.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ]
     },
     {
       "android_key": "videoMessagesCamera",
@@ -1317,14 +1324,24 @@
     {
       "android_key": "zoomSlider",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Optional logarithmic slider and reset button for round-video capture. Tracks current zoom and limits of the active device, with a relative 1x for the starting lens. Hidden on fixed lenses and in playback. Hardware verification pending.",
+      "implementation_paths": [
+        "submodules/Camera/Sources/RoundVideoCapture.swift",
+        "submodules/Camera/CameraLegacy/Sources/LegacyCamera.swift",
+        "submodules/Camera/CameraNeo/Sources/CameraNeo.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift"
+      ]
     },
     {
       "android_key": "staticZoom",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Keep pinch zoom when enabled. Otherwise both short and long pinches, including cancellation, ramp back to the starting lens factor. Independent of slider visibility. Hardware verification pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ]
     },
     {
       "android_key": "alwaysSendInHD",
@@ -1363,7 +1380,7 @@
       "android_key": "preferOriginalQuality",
       "android_type": "BooleanPref",
       "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "ios_detail": "The pinned exteraGram settings expose this preference. Playback behavior has not been confirmed, and no original-quality override is implemented in Vasyagram."
     },
     {
       "android_key": "swipeToPip",
@@ -1580,14 +1597,23 @@
     {
       "android_key": "flashWarmth",
       "android_type": "FloatPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Front screen flash interpolates the FlashViews palette from blue through white to yellow. Five presets and whole percentages in backups, default 50. Hardware verification pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift"
+      ]
     },
     {
       "android_key": "flashIntensity",
       "android_type": "FloatPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Front screen flash controls overlay opacity and brightness from 50 to 100 percent. Original brightness is retained through interrupted fades. Hardware verification pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift",
+        "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/VideoMessageCameraScreen.swift"
+      ]
     },
     {
       "android_key": "pluginsDevMode",

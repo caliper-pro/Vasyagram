@@ -35,6 +35,7 @@ final class CameraOutput: NSObject {
     private var previewConnection: AVCaptureConnection?
 
     private var roundVideoFilter: CameraRoundLegacyVideoFilter?
+    private var mirrorFrontCamera = true
     private let semaphore = DispatchSemaphore(value: 1)
     private var roundVideoFormatDescriptionCache: [RoundVideoFormatDescriptionCacheEntry] = []
     
@@ -335,7 +336,7 @@ final class CameraOutput: NSObject {
     
     private var currentMode: RecorderMode = .default
     private var recordingCompletionPipe = ValuePipe<VideoCaptureResult>()
-    func startRecording(mode: RecorderMode, position: Camera.Position? = nil, orientation: AVCaptureVideoOrientation, additionalOutput: CameraOutput? = nil) -> Signal<CameraRecordingData, CameraRecordingError> {
+    func startRecording(mode: RecorderMode, position: Camera.Position? = nil, orientation: AVCaptureVideoOrientation, additionalOutput: CameraOutput? = nil, mirrorFrontCamera: Bool = true) -> Signal<CameraRecordingData, CameraRecordingError> {
         guard self.videoRecorder == nil else {
             return .complete()
         }
@@ -365,11 +366,15 @@ final class CameraOutput: NSObject {
                 AVVideoWidthKey: Int(dimensions.width),
                 AVVideoHeightKey: Int(dimensions.height)
             ]
-            // MARK: Swiftgram
-            if SGSimpleSettings.shared.startTelescopeWithRearCam {
-                self.currentPosition = .back
-            }
-            //
+            self.currentPosition = position ?? .front
+            self.mirrorFrontCamera = mirrorFrontCamera
+            self.lastSwitchTimestamp = 0.0
+            self.needsCrossfadeTransition = false
+            self.crossfadeTransitionStart = 0.0
+            self.needsSwitchSampleOffset = false
+            self.lastAudioSampleTime = nil
+            self.videoSwitchSampleTimeOffset = nil
+            self.roundVideoFilter = nil
         } else {
             let codecType: AVVideoCodecType = hasHEVCHardwareEncoder ? .hevc : .h264
             guard let settings = self.videoOutput.recommendedVideoSettings(forVideoCodecType: codecType, assetWriterOutputFileType: .mp4) else {
@@ -516,7 +521,7 @@ final class CameraOutput: NSObject {
     private var lastAudioSampleTime: CMTime?
     private var videoSwitchSampleTimeOffset: CMTime?
     
-    func processVideoRecording(_ sampleBuffer: CMSampleBuffer, fromAdditionalOutput: Bool) {
+    func processVideoRecording(_ sampleBuffer: CMSampleBuffer, fromAdditionalOutput: Bool, sourcePosition: Camera.Position) {
         guard let formatDescriptor = CMSampleBufferGetFormatDescription(sampleBuffer) else {
             return
         }
@@ -557,9 +562,14 @@ final class CameraOutput: NSObject {
                 } else {
                 }
             } else {
-                var additional = self.currentPosition == .front
+                // A queued sample can belong to the old lens. Rotate and reflect by its input port,
+                // never by the time since the user tapped flip.
+                let additional = (sourcePosition == .unspecified ? self.currentPosition : sourcePosition) == .front
                 var transitionFactor = self.currentPosition == .front ? 1.0 : 0.0
                 if self.lastSwitchTimestamp > 0.0 {
+                    if additional != (self.currentPosition == .front) {
+                        return
+                    }
                     if self.needsCrossfadeTransition {
                         self.needsCrossfadeTransition = false
                         self.crossfadeTransitionStart = currentTimestamp + 0.03
@@ -571,17 +581,11 @@ final class CameraOutput: NSObject {
                         } else {
                             transitionFactor = 1.0 - max(0.0, (currentTimestamp - self.crossfadeTransitionStart) / duration)
                         }
-                    } else if currentTimestamp - self.lastSwitchTimestamp < 0.05 {
-                        additional = !additional
-                        transitionFactor = 1.0 - transitionFactor
-                        self.needsCrossfadeTransition = true
                     }
                 }
                 let processedSampleBuffer = self.processRoundVideoSampleBuffer(sampleBuffer, additional: additional, transitionFactor: transitionFactor)
                 if let processedSampleBuffer {
                     videoRecorder.appendSampleBuffer(processedSampleBuffer)
-                } else {
-                    videoRecorder.appendSampleBuffer(sampleBuffer)
                 }
             }
         } else {
@@ -631,7 +635,7 @@ final class CameraOutput: NSObject {
             filter.prepare(with: newFormatDescription, outputRetainedBufferCountHint: 4)
         }
 
-        guard let newPixelBuffer = filter.render(pixelBuffer: videoPixelBuffer, additional: additional, captureOrientation: self.captureOrientation, transitionFactor: transitionFactor) else {
+        guard let newPixelBuffer = filter.render(pixelBuffer: videoPixelBuffer, additional: additional, captureOrientation: self.captureOrientation, mirrorFrontCamera: self.mirrorFrontCamera, transitionFactor: transitionFactor) else {
             return nil
         }
         
@@ -667,6 +671,7 @@ final class CameraOutput: NSObject {
     func markPositionChange(position: Camera.Position) {
         self.currentPosition = position
         self.lastSwitchTimestamp = CACurrentMediaTime()
+        if self.exclusive { self.needsCrossfadeTransition = true }
         
         if let videoRecorder = self.videoRecorder {
             videoRecorder.markPositionChange(position: position)
@@ -680,10 +685,11 @@ extension CameraOutput: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureA
             return
         }
                         
+        let sourcePosition = connection.inputPorts.first?.sourceDevicePosition ?? .unspecified
         if let masterOutput = self.masterOutput {
-            masterOutput.processVideoRecording(sampleBuffer, fromAdditionalOutput: true)
+            masterOutput.processVideoRecording(sampleBuffer, fromAdditionalOutput: true, sourcePosition: sourcePosition)
         } else {
-            self.processVideoRecording(sampleBuffer, fromAdditionalOutput: false)
+            self.processVideoRecording(sampleBuffer, fromAdditionalOutput: false, sourcePosition: sourcePosition)
         }
         
         if let videoPixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {

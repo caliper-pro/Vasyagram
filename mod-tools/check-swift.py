@@ -13,6 +13,13 @@ paths = [
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Tests/StickerTimeLayoutTests.swift",
     "submodules/Camera/CameraNeo/Sources/VideoRecorder.swift",
+    "submodules/Camera/CameraNeo/Sources/CameraPreviewView.swift",
+    "submodules/Camera/CameraNeo/Sources/RoundVideoFrameProcessor.swift",
+    "submodules/Camera/CameraLegacy/Sources/CameraPreviewView.swift",
+    "submodules/Camera/CameraLegacy/Sources/CameraRoundLegacyVideoFilter.swift",
+    "submodules/Camera/Sources/RoundVideoControls.swift",
+    "submodules/Camera/Sources/RoundVideoCapture.swift",
+    "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemImpl/Sources/ChatMessageDateHeader.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/StringForMessageTimestampStatus.swift",
     "submodules/TelegramCore/Sources/State/ApplyUpdateMessage.swift",
@@ -225,6 +232,19 @@ ios_typecheck = ["xcrun", "--sdk", "iphoneos", "swiftc", "-typecheck", "-warning
                  "-sdk", ios_sdk, "-target", "arm64-apple-ios15.0"]
 print("Checking standalone settings against the app's iOS 15 deployment target", flush=True)
 subprocess.run([*ios_typecheck, *sorted(settings.glob("SG*.swift"))], cwd=root, check=True)
+print("Checking Camera and video-message controls against iOS 15", flush=True)
+with tempfile.TemporaryDirectory(prefix="vasyagram-camera-") as directory:
+    for module, folders in [
+        ("SwiftSignalKit", ["submodules/SSignalKit/SwiftSignalKit/Source", "Swiftgram/SGSwiftSignalKit/Sources"]),
+        ("DeviceModel", ["submodules/Utils/DeviceModel/Sources"]),
+        ("Camera", ["submodules/Camera/Sources"]),
+    ]:
+        sources = [source for folder in folders for source in sorted((root / folder).rglob("*.swift"))]
+        subprocess.run(["xcrun", "--sdk", "iphoneos", "swiftc", "-sdk", ios_sdk, "-target", "arm64-apple-ios15.0",
+                        "-warnings-as-errors", "-I", directory, "-module-name", module, "-emit-module",
+                        "-emit-module-path", Path(directory) / f"{module}.swiftmodule", *sources], cwd=root, check=True)
+    subprocess.run([*ios_typecheck, "-I", directory,
+                    root / "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift"], cwd=root, check=True)
 chat = root / "submodules/TelegramUI/Sources/Chat"
 print("Checking exports, message actions and local generation against iOS 15", flush=True)
 subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGMessageImagePreview.swift",

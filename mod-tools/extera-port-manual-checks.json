@@ -165,6 +165,24 @@
       "expected": "A skipped kept resource retains its files and receives no false remote notification; an unkept requested resource is removed."
     },
     {
+      "id": "round_video_mirror",
+      "state": "not_run",
+      "steps": "Record a printed word with the front camera, flip twice and review the sent clip in Legacy and Neo. Repeat with mirroring on and off, front and rear startup overrides, single and dual capture, portrait and supported landscape orientations. Check the cached placeholder on reopening.",
+      "expected": "Preview, placeholder and playback agree on left and right. Rear text stays readable. No upside-down or wrong-lens frames during flips."
+    },
+    {
+      "id": "round_video_zoom",
+      "state": "not_run",
+      "steps": "In Legacy and Neo drag the slider, tap the value, pinch briefly and for over half a second, cancel a pinch and flip. Exercise static zoom on and off, hidden slider, front, rear, ultra-wide and fixed lenses. Pause and resume with a keyboard up.",
+      "expected": "The value follows the lens. Tapping it returns to the starting zoom. Only static zoom retains pinch changes. Fixed lenses and paused capture have no slider. Flash, flip, view-once and input controls stay tappable."
+    },
+    {
+      "id": "round_video_flash",
+      "state": "not_run",
+      "steps": "Set cool, white and warm flashes at 50 and 100 percent. Record on front, rapidly toggle the flash, flip to rear and back, pause, resume, discard and send. Check brightness after each exit. Restore a settings backup and reopen capture.",
+      "expected": "Front illumination reflects the selected color and intensity. The original brightness returns after each exit and when using the rear camera. Rear torch behavior is independent. Settings survive backup and restore."
+    },
+    {
       "id": "camera_last_position",
       "state": "not_run",
       "steps": "In Legacy and Neo, enable remembering the video-message camera, flip front/rear, close capture, relaunch the app and open capture again. Disable remembering and repeat flipping.",

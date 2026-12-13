@@ -1,5 +1,8 @@
 import Foundation
 import UIKit
+import AVFoundation
+import Camera
+import ImageIO
 
 /// Standalone simulator host for the production renderer and preview. All inputs are synthetic.
 @main final class MessageImageExportTests: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
@@ -700,6 +703,106 @@ import UIKit
         await self.pause(850)
     }
 
+    private func testCameraGeometry() {
+        let cases: [(AVCaptureVideoOrientation, CGImagePropertyOrientation, CGImagePropertyOrientation, CGImagePropertyOrientation)] = [
+            (.portrait, .right, .right, .leftMirrored), (.portraitUpsideDown, .left, .left, .rightMirrored),
+            (.landscapeLeft, .down, .up, .upMirrored), (.landscapeRight, .up, .down, .downMirrored)
+        ]
+        for (orientation, back, front, mirrored) in cases {
+            for mirror in [false, true] {
+                let rear = RoundVideoOrientation(orientation, front: false, mirrorFrontCamera: mirror)
+                let selfie = RoundVideoOrientation(orientation, front: true, mirrorFrontCamera: mirror)
+                self.check(rear.imageOrientation == back && !rear.mirrored, "Mirroring changed rear orientation")
+                self.check(selfie.imageOrientation == (mirror ? mirrored : front) && selfie.mirrored == mirror, "Front orientation mismatch")
+            }
+        }
+        var brightness = RoundVideoBrightness()
+        let cool = RoundVideoFlash(warmth: 0, intensity: 50)
+        let warm = RoundVideoFlash(warmth: 100, intensity: 100)
+        self.check(cool.color.cgColor.alpha == 0.5 && warm.color.cgColor.alpha == 1, "Flash opacity ignores intensity")
+        self.check(brightness.target(flash: cool, current: 0.31) == 0.5, "Weak flash brightness")
+        self.check(brightness.target(flash: nil, current: 0.4) == 0.31, "Flash interrupted")
+        self.check(brightness.target(flash: warm, current: 0.36) == 1, "Warm flash brightness")
+        brightness.didFinish()
+        self.check(brightness.target(flash: nil, current: 1) == 0.31, "Rapid toggles lost initial brightness")
+        brightness.didFinish()
+        self.check(brightness.original == nil && brightness.target(flash: nil, current: 0.27) == nil, "Stale restore after pause")
+        let folded = RoundVideoZoomControl.placement(preview: CGRect(x: 71, y: 12, width: 240, height: 240), panelTop: 272,
+            width: 466, safeInsets: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 84))
+        self.check(folded.map { $0.minX > 117 && $0.maxX < 382 && $0.maxY < 272 } == true, "Zoom overlaps flash, input panel or folded side strip")
+        self.check(RoundVideoZoomControl.placement(preview: .zero, panelTop: 42, width: 260, safeInsets: .zero) == nil, "Unsafe zoom placement")
+    }
+
+    private func testCameraControl(host: UIViewController, compact: Bool) async {
+        let view = UIView(frame: host.view.bounds)
+        view.overrideUserInterfaceStyle = compact ? .dark : .light
+        view.backgroundColor = .systemBackground
+        host.view.addSubview(view)
+        defer { view.removeFromSuperview() }
+        let width = compact ? CGFloat(320) : view.bounds.width
+        let panelTop = compact ? CGFloat(392) : view.bounds.height - 90
+        let side = min(width - 24, 369)
+        let preview = CGRect(x: (width - side) / 2, y: compact ? 62 : 140, width: side, height: side)
+        let circle = UIView(frame: preview)
+        circle.backgroundColor = .systemGray4
+        circle.layer.cornerRadius = side / 2
+        view.addSubview(circle)
+        let panel = UIView(frame: CGRect(x: 0, y: panelTop, width: width, height: view.bounds.height - panelTop))
+        panel.backgroundColor = .secondarySystemBackground
+        view.addSubview(panel)
+        for x in [26, 77] {
+            let button = UIView(frame: CGRect(x: CGFloat(x), y: panelTop - 48, width: 40, height: 40))
+            button.backgroundColor = .systemGray3
+            button.layer.cornerRadius = 20
+            view.addSubview(button)
+        }
+        guard let frame = RoundVideoZoomControl.placement(preview: preview, panelTop: panelTop, width: width, safeInsets: .zero) else {
+            self.failures.append("No zoom control at width \(width)")
+            return
+        }
+        let control = RoundVideoZoomControl(russian: !compact)
+        control.frame = frame
+        view.addSubview(control)
+        var requested: CGFloat?
+        control.setScale = { requested = $0 }
+        var resets = 0
+        control.reset = { resets += 1 }
+        func camera(_ current: CGFloat) -> RoundVideoZoom {
+            RoundVideoZoom(position: .back, minimum: 1, maximum: 16, neutral: 2, current: current)
+        }
+        control.update(zoom: camera(2))
+        control.layoutIfNeeded()
+        self.check(!control.isHidden && control.slider.value == 0.25 && control.slider.accessibilityValue == "1.0×", "Virtual lens starting zoom")
+        self.check(frame.maxY < panelTop && !frame.intersects(CGRect(x: 26, y: panelTop - 48, width: 91, height: 40)), "Zoom steals camera controls")
+        self.check(view.hitTest(CGPoint(x: frame.maxX - 30, y: frame.midY), with: nil) === control.resetButton, "Reset touch missed")
+        await self.pause(350)
+        control.slider.value = 0.75
+        control.slider.sendActions(for: .valueChanged)
+        self.check(requested == 4 && control.slider.accessibilityValue == "4.0×", "Slider sent absolute instead of relative zoom")
+        control.update(zoom: camera(8))
+        await self.pause(300)
+        control.resetButton.sendActions(for: .touchUpInside)
+        self.check(resets == 1, "Reset action lost")
+        for step in 1 ... 12 {
+            let sample = camera(8 * pow(0.25, CGFloat(step) / 12))
+            self.check(abs(sample.scale(at: sample.progress) - sample.scale) < 0.001, "Zoom mapping did not round trip")
+            control.update(zoom: sample)
+            await self.pause(35)
+        }
+        self.check(control.frame == frame && control.slider.value == 0.25 && requested == 4, "Hardware ramp fed back into camera or moved the control")
+        await self.pause(350)
+        control.update(zoom: RoundVideoZoom(position: .front, minimum: 1, maximum: 1, neutral: 1, current: 1))
+        self.check(control.isHidden && control.hitTest(CGPoint(x: 22, y: 22), with: nil) == nil, "Fixed lens intercepts touches")
+        await self.pause(280)
+        control.update(zoom: RoundVideoZoom(position: .front, minimum: 1, maximum: 4, neutral: 1, current: 2))
+        self.check(control.slider.value == 0.5 && !control.isHidden, "New front lens retained rear range")
+        await self.pause(350)
+        control.update(zoom: nil)
+        control.resetButton.sendActions(for: .touchUpInside)
+        self.check(control.isHidden && resets == 1, "Paused control sent camera request")
+        await self.pause(350)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -711,6 +814,7 @@ import UIKit
         Task { @MainActor in
             do {
                 let messages = try self.fixtures()
+                self.testCameraGeometry()
                 try self.testPages(messages)
                 try await self.testHistoryFiles()
                 try Data().write(to: self.documents.appendingPathComponent("export-ready"))
@@ -731,6 +835,9 @@ import UIKit
                 }
                 for dark in [false, true] {
                     await self.testAccountScreen(host: host, dark: dark)
+                }
+                for compact in [false, true] {
+                    await self.testCameraControl(host: host, compact: compact)
                 }
             } catch {
                 self.failures.append(String(describing: error))

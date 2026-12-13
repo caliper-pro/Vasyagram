@@ -101,7 +101,7 @@ final class CameraPreviewView: UIView, CameraSimplePreviewView {
         }
     }
 
-    func resetPlaceholder(front: Bool) {
+    func resetPlaceholder(front: Bool, mirrorFrontCamera: Bool) {
         let fileName = front ? "frontCameraImage.jpg" : "backCameraImage.jpg"
         let fileUrl = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(fileName)
         if let data = try? Data(contentsOf: fileUrl), let image = UIImage(data: data) {
@@ -109,6 +109,9 @@ final class CameraPreviewView: UIView, CameraSimplePreviewView {
         } else {
             let imageName = front ? "Camera/SelfiePlaceholder" : "Camera/Placeholder"
             self.placeholderView.image = UIImage(named: imageName)
+        }
+        if front && !mirrorFrontCamera {
+            self.placeholderView.image = self.placeholderView.image?.withHorizontallyFlippedOrientation()
         }
         self.placeholderView.alpha = 1.0
     }

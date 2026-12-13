@@ -21,6 +21,14 @@ struct SGExteraChoice {
             let labels = russian ? ["Фронтальная", "Задняя", "Спрашивать"] : ["Front", "Rear", "Ask every time"]
             return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
         }
+        if key == "flashWarmth" {
+            switch value {
+            case 0: return russian ? "Холодная" : "Cool"
+            case 50: return russian ? "Белая" : "White"
+            case 100: return russian ? "Тёплая" : "Warm"
+            default: return "\(value)%"
+            }
+        }
         if key == "stickerTimeMode" {
             let labels = russian ? ["Обычное положение", "Сбоку", "Скрыто"] : ["Default position", "Beside sticker", "Hidden"]
             return labels.indices.contains(value) ? labels[value] : (russian ? "Настройка Swiftgram" : "Swiftgram setting")
@@ -35,16 +43,20 @@ struct SGExteraChoice {
             let labels = russian ? ["По умолчанию", "Медиа", "Общие группы"] : ["Default", "Media", "Groups in common"]
             return labels.indices.contains(value) ? labels[value] : labels[0]
         }
-        return key == "stickerSize" ? "\(value)%" : String(value)
+        return key == "stickerSize" || key == "flashIntensity" ? "\(value)%" : String(value)
     }
     func accepts(_ value: Int) -> Bool {
         // Swiftgram's slider can store any whole percentage, not just these presets.
-        return key == "stickerSize" ? (0 ... 100).contains(value) : values.contains(value)
+        if key == "stickerSize" || key == "flashWarmth" { return (0 ... 100).contains(value) }
+        if key == "flashIntensity" { return (50 ... 100).contains(value) }
+        return values.contains(value)
     }
     static let all: [SGExteraChoice] = [
         .init(key: "inlineAngleUnit", section: "inline", ru: "Единицы угла", en: "Angle units", values: SGInlineResults.AngleUnit.allCases.map { $0.rawValue }, read: { SGExteraSettings.inlineAngleUnit.rawValue }, write: { if let value = SGInlineResults.AngleUnit(rawValue: $0) { SGExteraSettings.inlineAngleUnit = value } }),
         .init(key: "inlineMeasureSystem", section: "inline", ru: "Система мер", en: "Measurement system", values: SGInlineResults.MeasureSystem.allCases.map { $0.rawValue }, read: { SGExteraSettings.inlineMeasureSystem.rawValue }, write: { if let value = SGInlineResults.MeasureSystem(rawValue: $0) { SGExteraSettings.inlineMeasureSystem = value } }),
         .init(key: "videoMessagesCamera", section: "media", ru: "Камера кружков", en: "Video-message camera", values: SGExteraSettings.VideoMessagesCamera.allCases.map { $0.rawValue }, read: { SGExteraSettings.videoMessagesCamera.rawValue }, write: { if let value = SGExteraSettings.VideoMessagesCamera(rawValue: $0) { SGExteraSettings.videoMessagesCamera = value } }),
+        .init(key: "flashWarmth", section: "media", ru: "Кружки: теплота вспышки", en: "Video messages: flash warmth", values: [0, 25, 50, 75, 100], read: { SGExteraSettings.flashWarmth }, write: { SGExteraSettings.flashWarmth = $0 }),
+        .init(key: "flashIntensity", section: "media", ru: "Кружки: яркость вспышки", en: "Video messages: flash intensity", values: [50, 60, 70, 80, 90, 100], read: { SGExteraSettings.flashIntensity }, write: { SGExteraSettings.flashIntensity = $0 }),
         .init(key: "stickerTimeMode", section: "chats", ru: "Время на стикерах: режим", en: "Sticker timestamp mode", values: SGExteraSettings.StickerTimeMode.allCases.map { $0.rawValue }, read: { SGExteraSettings.stickerTimeMode.rawValue }, write: { if let value = SGExteraSettings.StickerTimeMode(rawValue: $0) { SGExteraSettings.stickerTimeMode = value } }),
         .init(key: "doubleTapAction", section: "chats", ru: "Двойное нажатие: входящие", en: "Double tap: incoming", values: SGExteraSettings.DoubleTapAction.allCases.filter { $0 != .edit }.map { $0.rawValue }, read: { SGExteraSettings.doubleTapIncomingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapIncomingAction = value } }),
         .init(key: "doubleTapActionOutOwner", section: "chats", ru: "Двойное нажатие: свои сообщения", en: "Double tap: own messages", values: SGExteraSettings.DoubleTapAction.allCases.map { $0.rawValue }, read: { SGExteraSettings.doubleTapOutgoingAction.rawValue }, write: { if let value = SGExteraSettings.DoubleTapAction(rawValue: $0) { SGExteraSettings.doubleTapOutgoingAction = value } }),
@@ -108,6 +120,9 @@ struct SGExteraOption {
         .init(key: "hideReactionsInGroups", section: "chats", ru: "Скрывать реакции в группах", en: "Hide reactions in groups", read: { SGExteraSettings.hideReactionsInGroups }, write: { SGExteraSettings.hideReactionsInGroups = $0 }),
         .init(key: "hideReactionsInChannels", section: "chats", ru: "Скрывать реакции в каналах", en: "Hide reactions in channels", read: { SGExteraSettings.hideReactionsInChannels }, write: { SGExteraSettings.hideReactionsInChannels = $0 }),
         .init(key: "cameraStabilization", section: "media", ru: "Стабилизация камеры", en: "Camera stabilization", read: { SGExteraSettings.cameraStabilization }, write: { SGExteraSettings.cameraStabilization = $0 }),
+        .init(key: "cameraMirrorMode", section: "media", ru: "Кружки: зеркальные селфи", en: "Video messages: mirror selfies", read: { SGExteraSettings.cameraMirrorMode }, write: { SGExteraSettings.cameraMirrorMode = $0 }),
+        .init(key: "zoomSlider", section: "media", ru: "Кружки: ползунок зума", en: "Video messages: zoom slider", read: { SGExteraSettings.zoomSlider }, write: { SGExteraSettings.zoomSlider = $0 }),
+        .init(key: "staticZoom", section: "media", ru: "Сохранять зум после щипка", en: "Keep zoom after pinching", read: { SGExteraSettings.staticZoom }, write: { SGExteraSettings.staticZoom = $0 }),
         .init(key: "rememberLastUsedCamera", section: "media", ru: "Запоминать камеру кружков", en: "Remember video-message camera", read: { SGExteraSettings.rememberLastUsedCamera }, write: { SGExteraSettings.rememberLastUsedCamera = $0 }),
         .init(key: "startWithWideAngleCamera", section: "media", ru: "Кружки с ультраширокой камеры", en: "Start video messages with ultra-wide camera", read: { SGExteraSettings.startWithWideAngleCamera }, write: { SGExteraSettings.startWithWideAngleCamera = $0 }),
         .init(key: "showHistoryButton", section: "menu", ru: "История сообщений автора", en: "Sender message history", read: { SGExteraSettings.showHistoryButton }, write: { SGExteraSettings.showHistoryButton = $0 }),

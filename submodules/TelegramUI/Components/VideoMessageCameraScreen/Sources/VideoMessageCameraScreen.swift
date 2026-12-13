@@ -58,47 +58,22 @@ struct CameraState: Equatable {
         case holding
         case handsFree
     }
-    enum FlashTint: Equatable {
-        case white
-        case yellow
-        case blue
-        
-        var color: UIColor {
-            switch self {
-            case .white:
-                return .white
-            case .yellow:
-                return UIColor(rgb: 0xffed8c)
-            case .blue:
-                return UIColor(rgb: 0x8cdfff)
-            }
-        }
-    }
     
     let position: Camera.Position
     let flashMode: Camera.FlashMode
     let flashModeDidChange: Bool
-    let flashTint: FlashTint
-    let flashTintSize: CGFloat
+    let flash: RoundVideoFlash
     let recording: Recording
     let duration: Double
     let isDualCameraEnabled: Bool
     let isViewOnceEnabled: Bool
     
     func updatedPosition(_ position: Camera.Position) -> CameraState {
-        return CameraState(position: position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flashTint: self.flashTint, flashTintSize: self.flashTintSize, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
+        return CameraState(position: position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flash: self.flash, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
     }
     
     func updatedFlashMode(_ flashMode: Camera.FlashMode) -> CameraState {
-        return CameraState(position: self.position, flashMode: flashMode, flashModeDidChange: self.flashMode != flashMode, flashTint: self.flashTint, flashTintSize: self.flashTintSize, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
-    }
-    
-    func updatedFlashTint(_ flashTint: FlashTint) -> CameraState {
-        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flashTint: flashTint, flashTintSize: self.flashTintSize, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
-    }
-    
-    func updatedFlashTintSize(_ flashTintSize: CGFloat) -> CameraState {
-        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flashTint: self.flashTint, flashTintSize: flashTintSize, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
+        return CameraState(position: self.position, flashMode: flashMode, flashModeDidChange: self.flashMode != flashMode, flash: self.flash, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
     }
 
     func updatedRecording(_ recording: Recording) -> CameraState {
@@ -106,15 +81,15 @@ struct CameraState: Equatable {
         if case .none = self.recording {
             flashModeDidChange = false
         }
-        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: flashModeDidChange, flashTint: self.flashTint, flashTintSize: self.flashTintSize, recording: recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
+        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: flashModeDidChange, flash: self.flash, recording: recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
     }
     
     func updatedDuration(_ duration: Double) -> CameraState {
-        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flashTint: self.flashTint, flashTintSize: self.flashTintSize, recording: self.recording, duration: duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
+        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flash: self.flash, recording: self.recording, duration: duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: self.isViewOnceEnabled)
     }
     
     func updatedIsViewOnceEnabled(_ isViewOnceEnabled: Bool) -> CameraState {
-        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flashTint: self.flashTint, flashTintSize: self.flashTintSize, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: isViewOnceEnabled)
+        return CameraState(position: self.position, flashMode: self.flashMode, flashModeDidChange: self.flashModeDidChange, flash: self.flash, recording: self.recording, duration: self.duration, isDualCameraEnabled: self.isDualCameraEnabled, isViewOnceEnabled: isViewOnceEnabled)
     }
 }
 
@@ -268,7 +243,6 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         
         var didDisplayViewOnce = false
         
-        var displayingFlashTint = false
                     
         private let hapticFeedback = HapticFeedback()
         
@@ -313,6 +287,8 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         
         deinit {
             self.resultDisposable.dispose()
+            self.brightnessAnimator?.invalidate()
+            if let original = self.brightness.original { mainWindowScreen.brightness = original }
         }
         
         func toggleViewOnce() {
@@ -370,7 +346,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             }
         }
         
-        private var initialBrightness: CGFloat?
+        private var brightness = RoundVideoBrightness()
         private var brightnessArguments: (Double, Double, CGFloat, CGFloat)?
         private var brightnessAnimator: ConstantDisplayLinkAnimator?
         
@@ -381,19 +357,14 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
             let isFrontCamera = isFrontCamera ?? (controller.cameraState.position == .front)
             let isFlashOn = isFlashOn ?? (controller.cameraState.flashMode == .on)
             
-            if isFrontCamera && isFlashOn {
-                if self.initialBrightness == nil {
-                    self.initialBrightness = mainWindowScreen.brightness
-                    self.brightnessArguments = (CACurrentMediaTime(), 0.2, mainWindowScreen.brightness, 1.0)
-                    self.animateBrightnessChange()
-                }
-            } else {
-                if let initialBrightness = self.initialBrightness {
-                    self.initialBrightness = nil
-                    self.brightnessArguments = (CACurrentMediaTime(), 0.2, mainWindowScreen.brightness, initialBrightness)
-                    self.animateBrightnessChange()
-                }
-            }
+            self.setScreenFlash(isFrontCamera && isFlashOn ? controller.cameraState.flash : nil)
+        }
+
+        private func setScreenFlash(_ flash: RoundVideoFlash?) {
+            let current = mainWindowScreen.brightness
+            guard let target = self.brightness.target(flash: flash, current: current) else { return }
+            self.brightnessArguments = (CACurrentMediaTime(), 0.2, current, target)
+            self.animateBrightnessChange()
         }
         
         private func animateBrightnessChange() {
@@ -413,6 +384,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 mainWindowScreen.brightness = value
                 
                 if t >= 1.0 {
+                    self.brightness.didFinish()
                     self.brightnessArguments = nil
                     self.brightnessAnimator?.isPaused = true
                     self.brightnessAnimator?.invalidate()
@@ -466,6 +438,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                             }
                         }
                     }, error: { [weak self] _ in
+                        self?.setScreenFlash(nil)
                         if let self, let controller = self.getController() {
                             controller.completion(nil, nil, nil, nil)
                         }
@@ -507,11 +480,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                 }
             }))
             
-            if let initialBrightness = self.initialBrightness {
-                self.initialBrightness = nil
-                self.brightnessArguments = (CACurrentMediaTime(), 0.2, mainWindowScreen.brightness, initialBrightness)
-                self.animateBrightnessChange()
-            }
+            self.setScreenFlash(nil)
         }
         
         func lockVideoRecording() {
@@ -522,11 +491,7 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
         }
         
         func cancelVideoRecording() {
-            if let initialBrightness = self.initialBrightness {
-                self.initialBrightness = nil
-                self.brightnessArguments = (CACurrentMediaTime(), 0.2, mainWindowScreen.brightness, initialBrightness)
-                self.animateBrightnessChange()
-            }
+            self.setScreenFlash(nil)
         }
         
         func updateZoom(fraction: CGFloat) {
@@ -607,13 +572,12 @@ private final class VideoMessageCameraScreenComponent: CombinedComponent {
                         height: max(abs(frontFlashPosition.y), abs(context.availableSize.height - frontFlashPosition.y)) * 2.0
                     )
                     let frontFlash = frontFlash.update(
-                        component: Image(image: state.image(.flashImage, theme: environment.theme), tintColor: component.cameraState.flashTint.color, contentMode: .scaleAspectFill),
+                        component: Image(image: state.image(.flashImage, theme: environment.theme), tintColor: component.cameraState.flash.color, contentMode: .scaleAspectFill),
                         availableSize: frontFlashSize,
                         transition: .easeInOut(duration: 0.2)
                     )
                     context.add(frontFlash
                         .position(frontFlashPosition)
-                        .scale(1.5 - component.cameraState.flashTintSize * 0.5)
                         .appear(.default(alpha: true))
                         .disappear(ComponentTransition.Disappear({ view, transition, completion in
                             view.superview?.sendSubviewToBack(view)
@@ -902,7 +866,32 @@ public class VideoMessageCameraScreen: ViewController {
         private let context: AccountContext
         private let cameraImpl: CameraImpl
         fileprivate var camera: CameraProtocol?
-        private var pinchStartTimestamp: Double?
+        private let mirrorFrontCamera = SGExteraSettings.cameraMirrorMode
+        private let keepPinchZoom = SGExteraSettings.staticZoom
+        private var zoomDisposable: Disposable?
+        private var zoom: RoundVideoZoom?
+        private var zoomControl: RoundVideoZoomControl?
+        private var pinchPosition: Camera.Position?
+
+        private var activeZoom: RoundVideoZoom? {
+            guard self.cameraIsActive, self.previewState == nil, !self.transitioningToPreview,
+                  self.controller?.isSendingImmediately == false, self.cameraState.recording != .none,
+                  let zoom = self.zoom, zoom.position == self.cameraState.position, zoom.canZoom else { return nil }
+            return zoom
+        }
+
+        fileprivate func updateZoomControl() {
+            let zoom = self.activeZoom
+            if self.pinchPosition != zoom?.position { self.pinchPosition = nil }
+            if let control = self.zoomControl {
+                control.update(zoom: control.bounds.isEmpty ? nil : zoom)
+            }
+        }
+
+        private func resetZoom() {
+            guard let zoom = self.activeZoom else { return }
+            self.camera?.rampZoom(zoom.neutral, rate: 8.0)
+        }
         private let updateState: ActionSlot<CameraState>
         
         fileprivate var liveUploadInterface: LegacyLiveUploadInterface?
@@ -1027,17 +1016,16 @@ public class VideoMessageCameraScreen: ViewController {
             
             if isDualCameraEnabled {
                 self.mainPreviewView.resetPlaceholder(front: false)
-                self.additionalPreviewView.resetPlaceholder(front: true)
+                self.additionalPreviewView.resetPlaceholder(front: true, mirrorFrontCamera: self.mirrorFrontCamera)
             } else {
-                self.mainPreviewView.resetPlaceholder(front: isFrontPosition)
+                self.mainPreviewView.resetPlaceholder(front: isFrontPosition, mirrorFrontCamera: self.mirrorFrontCamera)
             }
             
             self.cameraState = CameraState(
                 position: isFrontPosition ? .front : .back,
                 flashMode: .off,
                 flashModeDidChange: false,
-                flashTint: .white,
-                flashTintSize: 1.0,
+                flash: RoundVideoFlash(warmth: SGExteraSettings.flashWarmth, intensity: SGExteraSettings.flashIntensity),
                 recording: .none,
                 duration: 0.0,
                 isDualCameraEnabled: isDualCameraEnabled,
@@ -1061,6 +1049,17 @@ public class VideoMessageCameraScreen: ViewController {
             self.previewContainerContentView.addSubview(self.progressView)
             self.previewContainerContentView.addSubview(self.previewBlurView)
             self.previewContainerContentView.addSubview(self.loadingView)
+
+            if SGExteraSettings.zoomSlider {
+                let control = RoundVideoZoomControl(russian: self.presentationData.strings.baseLanguageCode.hasPrefix("ru"))
+                control.overrideUserInterfaceStyle = self.presentationData.theme.overallDarkAppearance ? .dark : .light
+                control.setScale = { [weak self] scale in
+                    guard let self, self.activeZoom != nil else { return }
+                    self.camera?.setZoomScale(scale)
+                }
+                control.reset = { [weak self] in self?.resetZoom() }
+                self.zoomControl = control
+            }
             
             self.completion.connect { [weak self] result in
                 if let self {
@@ -1086,6 +1085,7 @@ public class VideoMessageCameraScreen: ViewController {
         
         deinit {
             self.cameraStateDisposable?.dispose()
+            self.zoomDisposable?.dispose()
             self.idleTimerExtensionDisposable.dispose()
             self.backgroundView.removeFromSuperview()
         }
@@ -1140,7 +1140,8 @@ public class VideoMessageCameraScreen: ViewController {
                     audio: true,
                     photo: false,
                     metadata: false,
-                    isRoundVideo: true
+                    isRoundVideo: true,
+                    mirrorFrontCamera: self.mirrorFrontCamera
                 ),
                 previewView: self.mainPreviewView,
                 secondaryPreviewView: self.additionalPreviewView
@@ -1154,6 +1155,7 @@ public class VideoMessageCameraScreen: ViewController {
                 guard let self else {
                     return
                 }
+                let changedPosition = self.cameraState.position != position
                 self.cameraState = self.cameraState.updatedPosition(position).updatedFlashMode(flashMode)
                 if SGExteraSettings.rememberLastUsedCamera {
                     let useRearCamera = position == .back
@@ -1162,13 +1164,17 @@ public class VideoMessageCameraScreen: ViewController {
                     }
                 }
                 
-                if !self.cameraState.isDualCameraEnabled {
+                if changedPosition && !self.cameraState.isDualCameraEnabled {
                     self.animatePositionChange()
                 }
                 
                 self.requestUpdateLayout(transition: .easeInOut(duration: 0.2))
             })
             
+            self.zoomDisposable = (camera.roundVideoZoom |> deliverOnMainQueue).startStrict(next: { [weak self] zoom in
+                self?.zoom = zoom
+                self?.updateZoomControl()
+            })
             camera.focus(at: CGPoint(x: 0.5, y: 0.5), autoFocus: true)
             camera.startCapture()
             
@@ -1182,26 +1188,16 @@ public class VideoMessageCameraScreen: ViewController {
         @objc private func handlePinch(_ gestureRecognizer: UIPinchGestureRecognizer) {
             switch gestureRecognizer.state {
             case .began:
-                self.pinchStartTimestamp = CACurrentMediaTime()
+                self.pinchPosition = self.activeZoom?.position
             case .changed:
-                guard let camera = self.camera else {
-                    return
-                }
-                let scale = gestureRecognizer.scale
-                camera.setZoomDelta(scale)
+                guard let position = self.pinchPosition, position == self.activeZoom?.position else { return }
+                self.camera?.setZoomDelta(gestureRecognizer.scale)
                 gestureRecognizer.scale = 1.0
-            case .ended:
-                let pinchStartTimestamp = self.pinchStartTimestamp
-                self.pinchStartTimestamp = nil
-                if let pinchStartTimestamp, CACurrentMediaTime() - pinchStartTimestamp <= 0.5 {
-                    return
+            case .ended, .cancelled, .failed:
+                if !self.keepPinchZoom, let position = self.pinchPosition, position == self.activeZoom?.position {
+                    self.resetZoom()
                 }
-                self.camera?.rampZoom(1.0, rate: 8.0)
-            case .cancelled:
-                self.pinchStartTimestamp = nil
-                self.camera?.rampZoom(1.0, rate: 8.0)
-            case .failed:
-                self.pinchStartTimestamp = nil
+                self.pinchPosition = nil
             default:
                 break
             }
@@ -1231,7 +1227,8 @@ public class VideoMessageCameraScreen: ViewController {
         }
 
         func animateOut(completion: @escaping () -> Void) {
-            self.camera?.stopCapture(invalidate: true)
+            self.zoomControl?.isUserInteractionEnabled = false
+            self.zoomControl?.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
                                     
             UIView.animate(withDuration: 0.25, animations: {
                 self.backgroundView.alpha = 0.0
@@ -1714,6 +1711,14 @@ public class VideoMessageCameraScreen: ViewController {
                 let componentFrame = CGRect(origin: .zero, size: componentSize)
                 transition.setFrame(view: componentView, frame: componentFrame)
             }
+
+            if let control = self.zoomControl {
+                if control.superview == nil { self.containerView.addSubview(control) }
+                let panelTop = min(backgroundFrame.maxY, layout.size.height - max(layout.insets(options: .input).bottom, layout.additionalInsets.bottom) - controller.inputPanelFrame.0.height)
+                let frame = RoundVideoZoomControl.placement(preview: previewFrame, panelTop: panelTop, width: layout.size.width, safeInsets: layout.safeInsets)
+                transition.setFrame(view: control, frame: frame ?? .zero)
+                self.updateZoomControl()
+            }
             
             if let previewState = self.previewState {
                 if previewState.composition !== self.resultPreviewView?.composition {
@@ -1983,6 +1988,7 @@ public class VideoMessageCameraScreen: ViewController {
                     return
                 }
                 self.isSendingImmediately = true
+                self.node.updateZoomControl()
                 self.waitingForNextResult = true
                 self.node.stopRecording.invoke(Void())
             } else {
@@ -2228,8 +2234,6 @@ public class VideoMessageCameraScreen: ViewController {
     }
     
     public func discardVideo() {
-        self.node.cancelRecording.invoke(Void())
-        
         self.requestDismiss(animated: true)
     }
     
@@ -2276,6 +2280,7 @@ public class VideoMessageCameraScreen: ViewController {
         
         self.node.dismissAllTooltips()
         
+        self.node.cancelRecording.invoke(Void())
         self.node.camera?.stopCapture(invalidate: true)
         self.isDismissed = true
         if animated {

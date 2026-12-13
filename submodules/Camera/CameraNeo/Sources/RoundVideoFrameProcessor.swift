@@ -229,6 +229,7 @@ final class RoundVideoFrameProcessor {
     private let mediaQueue: DispatchQueue
     private let commandQueue: MTLCommandQueue
     private let mode: NeoCameraImpl.RoundVideoMode
+    private let mirrorFrontCamera: Bool
     private let plainPipelineState: MTLComputePipelineState
     private let decoration: RoundVideoMetalDecoration?
     private var textureCache: CVMetalTextureCache
@@ -238,7 +239,7 @@ final class RoundVideoFrameProcessor {
     private var primaryLanczosScaler: RoundVideoLanczosScaler?
     private var secondaryLanczosScaler: RoundVideoLanczosScaler?
 
-    init?(mediaQueue: DispatchQueue, decorationResources: RoundVideoDecorationResources?, mode: NeoCameraImpl.RoundVideoMode) {
+    init?(mediaQueue: DispatchQueue, decorationResources: RoundVideoDecorationResources?, mode: NeoCameraImpl.RoundVideoMode, mirrorFrontCamera: Bool) {
         guard let device = MTLCreateSystemDefaultDevice(), let commandQueue = device.makeCommandQueue() else {
             return nil
         }
@@ -295,6 +296,7 @@ final class RoundVideoFrameProcessor {
         self.mediaQueue = mediaQueue
         self.commandQueue = commandQueue
         self.mode = mode
+        self.mirrorFrontCamera = mirrorFrontCamera
         self.plainPipelineState = plainPipelineState
         self.decoration = decoration
         self.textureCache = textureCache
@@ -403,12 +405,12 @@ final class RoundVideoFrameProcessor {
             primaryRow1: primaryConversion.row1,
             primaryRow2: primaryConversion.row2,
             primaryOffset: primaryConversion.offset,
-            primarySource: Self.sourceDescription(for: primary, texture: primaryY),
+            primarySource: self.sourceDescription(for: primary, texture: primaryY),
             secondaryRow0: secondaryConversion.row0,
             secondaryRow1: secondaryConversion.row1,
             secondaryRow2: secondaryConversion.row2,
             secondaryOffset: secondaryConversion.offset,
-            secondarySource: Self.sourceDescription(for: effectiveSecondary, texture: secondaryY),
+            secondarySource: self.sourceDescription(for: effectiveSecondary, texture: secondaryY),
             blend: SIMD4<Float>(max(0.0, min(1.0, mixFactor)), secondary == nil ? 0.0 : 1.0, 0.0, 0.0),
             decoration: SIMD4<Float>(0.0, 0.0, 0.0, 0.0)
         )
@@ -638,31 +640,9 @@ final class RoundVideoFrameProcessor {
         return texture
     }
 
-    private static func sourceDescription(for source: VideoFrameSource, texture: MTLTexture) -> SIMD4<Float> {
-        let width = Float(texture.width)
-        let height = Float(texture.height)
-        let rotation: Float
-        switch (source.orientation, source.position) {
-        case (.portrait, .front):
-            rotation = 1.0
-        case (.portrait, _):
-            rotation = 1.0
-        case (.landscapeLeft, .front):
-            rotation = 0.0
-        case (.landscapeLeft, _):
-            rotation = 2.0
-        case (.landscapeRight, .front):
-            rotation = 2.0
-        case (.landscapeRight, _):
-            rotation = 0.0
-        case (.portraitUpsideDown, .front):
-            rotation = 3.0
-        case (.portraitUpsideDown, _):
-            rotation = 3.0
-        @unknown default:
-            rotation = 1.0
-        }
-        return SIMD4<Float>(width, height, rotation, source.position == .front ? 1.0 : 0.0)
+    private func sourceDescription(for source: VideoFrameSource, texture: MTLTexture) -> SIMD4<Float> {
+        let orientation = RoundVideoOrientation(source.orientation, front: source.position == .front, mirrorFrontCamera: self.mirrorFrontCamera)
+        return SIMD4<Float>(Float(texture.width), Float(texture.height), Float(orientation.quarterTurns), orientation.mirrored ? 1.0 : 0.0)
     }
 
     private static func colorConversion(for source: VideoFrameSource) -> ColorConversion {

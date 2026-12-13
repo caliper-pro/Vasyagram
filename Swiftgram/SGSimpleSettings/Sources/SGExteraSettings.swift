@@ -264,6 +264,32 @@ public enum SGExteraSettings {
         get { flag("startWithWideAngleCamera") }
         set { set(newValue, "startWithWideAngleCamera") }
     }
+    public static var cameraMirrorMode: Bool {
+        get { flag("cameraMirrorMode", defaultValue: true) }
+        set { set(newValue, "cameraMirrorMode") }
+    }
+    public static var zoomSlider: Bool {
+        get { flag("zoomSlider", defaultValue: true) }
+        set { set(newValue, "zoomSlider") }
+    }
+    public static var staticZoom: Bool {
+        get { flag("staticZoom") }
+        set { set(newValue, "staticZoom") }
+    }
+    // Store whole percentages so the settings backup and the chooser use the same units.
+    public static var flashWarmth: Int {
+        get { flashPercentage("flashWarmth", range: 0 ... 100, fallback: 50) }
+        set { if (0 ... 100).contains(newValue) { setChoice(newValue, "flashWarmth") } }
+    }
+    public static var flashIntensity: Int {
+        get { flashPercentage("flashIntensity", range: 50 ... 100, fallback: 100) }
+        set { if (50 ... 100).contains(newValue) { setChoice(newValue, "flashIntensity") } }
+    }
+    private static func flashPercentage(_ key: String, range: ClosedRange<Int>, fallback: Int) -> Int {
+        guard let value = UserDefaults.standard.object(forKey: "sg.extera." + key) as? Int,
+              range.contains(value) else { return fallback }
+        return value
+    }
     public static var showHistoryButton: Bool {
         get { flag("showHistoryButton") }
         set { set(newValue, "showHistoryButton") }
