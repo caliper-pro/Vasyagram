@@ -10,6 +10,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
     private let valid: () -> Bool
     private let load: SGHistoryExport.Load
     private var options = Options.current
+    private var period = SGHistoryExport.Period()
     private var task: Task<Void, Never>?
     private var document: SGHistoryExport?
     private var status: String?
@@ -79,9 +80,9 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             return
         }
         self.status = self.text("Загрузка истории…", "Loading history…")
-        self.task = Task { @MainActor [weak self, options, chat, load] in
+        self.task = Task { @MainActor [weak self, options, period, chat, load] in
             do {
-                let document = try await SGHistoryExport.build(title: chat, options: options, load: load, progress: { [weak self] count, files in
+                let document = try await SGHistoryExport.build(title: chat, options: options, period: period, load: load, progress: { [weak self] count, files in
                     guard let self, !Task.isCancelled else { return }
                     self.status = self.text("Сообщений \(count) · Файлов \(files)", "Messages \(count) · Files \(files)")
                     self.tableView.cellForRow(at: IndexPath(row: 0, section: 0))?.textLabel?.text = self.status
@@ -112,39 +113,71 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         if !urls.isEmpty { self.close() }
     }
 
-    override func numberOfSections(in tableView: UITableView) -> Int { return 3 }
+    override func numberOfSections(in tableView: UITableView) -> Int { return 4 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return 1
-        case 1: return Options.Format.allCases.count
+        case 1: return 2
+        case 2: return Options.Format.allCases.count
         default: return Options.Media.allCases.count + 1
         }
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return [self.chat, self.text("Формат", "Format"), self.text("Вложения", "Attachments")][section]
+        return [self.chat, self.text("Период", "Date range"), self.text("Формат", "Format"), self.text("Вложения", "Attachments")][section]
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        guard section == 2 else { return nil }
+        guard section == 3 else { return nil }
         return self.text("Выбранные вложения загрузятся из Telegram. Лимит действует на каждый файл. Вложения и два формата сохраняются в ZIP.", "Selected attachments download from Telegram. The limit applies to each file. Attachments or both formats produce a ZIP.")
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: nil)
+        let cell = UITableViewCell(style: indexPath.section == 1 ? .value1 : .default, reuseIdentifier: nil)
         cell.textLabel?.numberOfLines = 0
         cell.isUserInteractionEnabled = self.task == nil
         switch indexPath.section {
         case 0:
             cell.selectionStyle = .none
-            cell.textLabel?.text = self.status ?? self.text("Вся доступная история чата. Защищённые и временные сообщения, спойлеры и неподдерживаемые записи пропускаются.", "All available chat history. Protected or temporary messages, spoilers and unsupported entries are skipped.")
+            cell.textLabel?.text = self.status ?? self.text("Обе даты входят в период. Защищённые и временные сообщения, спойлеры и неподдерживаемые записи пропускаются.", "Both dates are included. Protected or temporary messages, spoilers and unsupported entries are skipped.")
             if self.task != nil {
                 let spinner = UIActivityIndicatorView(style: .medium)
                 spinner.startAnimating()
                 cell.accessoryView = spinner
             }
         case 1:
+            let start = indexPath.row == 0
+            let title = start ? self.text("С", "From") : self.text("По", "Through")
+            cell.selectionStyle = .none
+            cell.textLabel?.text = title
+            let control = UISwitch()
+            control.tag = indexPath.row
+            control.accessibilityLabel = start ? self.text("Задать начало периода", "Set start date") : self.text("Задать конец периода", "Set end date")
+            control.addTarget(self, action: #selector(self.toggleDate(_:)), for: .valueChanged)
+            if let day = start ? self.period.from : self.period.through {
+                control.isOn = true
+                let picker = UIDatePicker()
+                picker.tag = indexPath.row
+                picker.accessibilityLabel = title
+                picker.datePickerMode = .date
+                picker.preferredDatePickerStyle = .compact
+                picker.calendar = self.period.calendar
+                picker.timeZone = self.period.calendar.timeZone
+                picker.minimumDate = Date(timeIntervalSince1970: 1356998400) // 2013
+                picker.maximumDate = Date()
+                picker.date = day
+                picker.addTarget(self, action: #selector(self.dateChanged(_:)), for: .valueChanged)
+                let stack = UIStackView(arrangedSubviews: [picker, control])
+                stack.alignment = .center
+                stack.spacing = 12
+                stack.bounds.size = stack.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+                cell.accessoryView = stack
+            } else {
+                cell.detailTextLabel?.text = start ? self.text("С начала", "Beginning") : self.text("Сегодня", "Today")
+                cell.accessoryView = control
+            }
+        case 2:
             cell.textLabel?.text = ["HTML", "JSON", "HTML + JSON"][indexPath.row]
             if indexPath.row == self.options.exportFormat.rawValue { cell.accessoryType = .checkmark }
         default:
@@ -187,11 +220,25 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         guard self.task == nil else { return }
-        if indexPath.section == 1 {
+        if indexPath.section == 2 {
             self.options.exportFormat = Options.Format.allCases[indexPath.row]
-        } else if indexPath.section == 2, indexPath.row > 0 {
+        } else if indexPath.section == 3, indexPath.row > 0 {
             self.options.exportMediaTypes ^= Options.Media.allCases[indexPath.row - 1].rawValue
         } else { return }
+        self.changed()
+    }
+
+    @objc private func toggleDate(_ control: UISwitch) {
+        guard self.task == nil else { return }
+        let start = control.tag == 0
+        let initial = start ? (self.period.through ?? Date()) : Date()
+        self.period.set(control.isOn ? initial : nil, start: start)
+        self.changed()
+    }
+
+    @objc private func dateChanged(_ picker: UIDatePicker) {
+        guard self.task == nil else { return }
+        self.period.set(picker.date, start: picker.tag == 0)
         self.changed()
     }
 

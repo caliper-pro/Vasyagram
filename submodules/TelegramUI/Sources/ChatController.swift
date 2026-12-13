@@ -6284,6 +6284,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                         TelegramEngine.EngineData.Item.Peer.ThreadData(id: peer.id, threadId: threadId),
                         TelegramEngine.EngineData.Item.NotificationSettings.Global()
                     )
+                    |> deliverOnMainQueue
                     |> map { peerNotificationSettings, threadData, globalNotificationSettings -> [ContextMenuItem] in
                         guard let channel = peer as? TelegramChannel else {
                             return []
@@ -6523,6 +6524,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             self?.interfaceInteraction?.beginMessageSearch(.everything, "")
                         })))
                         
+                        if let topicId = Int32(exactly: threadId), let export = strongSelf.sgHistoryExportAction(peerId, topicId: topicId, topicTitle: threadData.info.title) {
+                            items.append(export)
+                        }
+
                         if threadId != 1 {
                             var canOpenClose = false
                             if channel.flags.contains(.isCreator) {

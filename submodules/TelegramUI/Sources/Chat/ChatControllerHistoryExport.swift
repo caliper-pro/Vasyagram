@@ -27,32 +27,40 @@ private func sgExportValue<T, E>(_ signal: Signal<T, E>) async throws -> T? {
 }
 
 extension ChatControllerImpl {
-    private func sgCanExportHistory(_ peerId: EnginePeer.Id) -> Bool {
+    private func sgCanExportHistory(_ peerId: EnginePeer.Id, topicId: Int32?) -> Bool {
         let state = self.presentationInterfaceState
-        guard self.chatLocation == .peer(peerId), state.subject == nil,
+        guard self.chatLocation.peerId == peerId, state.subject == nil,
               !state.isNotAccessible, !state.copyProtectionEnabled, !state.myCopyProtectionEnabled,
               peerId.namespace != Namespaces.Peer.SecretChat, !peerId.isReplies,
-              let peer = state.renderedPeer?.peer, peer.id == peerId,
+              let peer = state.renderedPeer?.peer, peer.id == peerId, !peer.isCopyProtectionEnabled,
               peer.restrictionText(platform: "ios", contentSettings: self.context.currentContentSettings.with({ $0 })) == nil else { return false }
-        return true
+        if let topicId {
+            guard case let .replyThread(thread) = self.chatLocation, thread.isForumPost, !thread.isMonoforumPost,
+                  !thread.isNotAvailable, thread.threadId == Int64(topicId), topicId > 0,
+                  peer is TelegramChannel, peer.isForum, !peer.isMonoForum else { return false }
+            return true
+        }
+        return self.chatLocation == .peer(id: peerId)
     }
 
-    func sgHistoryExportAction(_ peerId: EnginePeer.Id) -> ContextMenuItem? {
-        guard self.sgCanExportHistory(peerId) else { return nil }
+    func sgHistoryExportAction(_ peerId: EnginePeer.Id, topicId: Int32? = nil, topicTitle: String? = nil) -> ContextMenuItem? {
+        guard self.sgCanExportHistory(peerId, topicId: topicId) else { return nil }
         let russian = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
-        return .action(ContextMenuActionItem(text: russian ? "Экспорт истории" : "Export chat history", icon: { theme in
+        let label = topicId == nil ? (russian ? "Экспорт истории" : "Export chat history") : (russian ? "Экспорт истории темы" : "Export topic history")
+        return .action(ContextMenuActionItem(text: label, icon: { theme in
             UIImage(systemName: "square.and.arrow.up")?.withTintColor(theme.contextMenu.primaryColor, renderingMode: .alwaysOriginal)
         }, action: { [weak self] controller, _ in
             controller?.dismiss(completion: { [weak self] in
-                guard let self, self.view.window != nil, self.sgCanExportHistory(peerId), let peer = self.presentationInterfaceState.renderedPeer?.peer else { return }
-                let title = EnginePeer(peer).displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
+                guard let self, self.view.window != nil, self.sgCanExportHistory(peerId, topicId: topicId), let peer = self.presentationInterfaceState.renderedPeer?.peer else { return }
+                var title = EnginePeer(peer).displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
+                if let topicTitle { title += " · " + topicTitle }
                 let screen = SGHistoryExportController(chat: title, russian: russian, valid: { [weak self] in
-                    return self?.sgCanExportHistory(peerId) == true
-                }, load: { [weak self] before in
-                    guard let self, self.sgCanExportHistory(peerId),
-                          let response = try await sgExportValue(self.context.engine.messages.chatExportPage(peerId: peerId, before: before)),
-                          let page = response, self.sgCanExportHistory(peerId) else { throw SGHistoryExport.Failure.unavailable }
-                    let messages = page.messages.compactMap { self.sgHistoryEntry($0, peerId: peerId) }
+                    return self?.sgCanExportHistory(peerId, topicId: topicId) == true
+                }, load: { [weak self] before, timestamps in
+                    guard let self, self.sgCanExportHistory(peerId, topicId: topicId),
+                          let response = try await sgExportValue(self.context.engine.messages.chatExportPage(peerId: peerId, topicId: topicId, before: before, timestamps: timestamps)),
+                          let page = response, self.sgCanExportHistory(peerId, topicId: topicId) else { throw SGHistoryExport.Failure.unavailable }
+                    let messages = page.messages.compactMap { self.sgHistoryEntry($0, peerId: peerId, topicId: topicId) }
                     return SGHistoryExport.Page(messages: messages, next: page.next)
                 })
                 let navigation = UINavigationController(rootViewController: screen)
@@ -63,7 +71,7 @@ extension ChatControllerImpl {
         }))
     }
 
-    private func sgHistoryEntry(_ message: EngineRawMessage, peerId: EnginePeer.Id) -> SGHistoryExport.Message? {
+    private func sgHistoryEntry(_ message: EngineRawMessage, peerId: EnginePeer.Id, topicId: Int32?) -> SGHistoryExport.Message? {
         guard message.id.peerId == peerId, self.sgAllowsPlainMessageContent(message) else { return nil }
         let resources = self.context.engine.resources
         var attachment: SGHistoryExport.Attachment?
@@ -97,7 +105,7 @@ extension ChatControllerImpl {
             }
             let id = EngineMediaResource.Id(reference.resource.id)
             attachment = SGHistoryExport.Attachment(kind: kind, size: size, mimeType: mime, load: { [weak self] in
-                guard self?.sgCanExportHistory(peerId) == true else { throw SGHistoryExport.Failure.unavailable }
+                guard self?.sgCanExportHistory(peerId, topicId: topicId) == true else { throw SGHistoryExport.Failure.unavailable }
                 if let path = resources.completedResourcePath(id: id) { return URL(fileURLWithPath: path) }
                 let fetch = resources.fetch(reference: reference, userLocation: .peer(peerId), userContentType: type, reportResultStatus: true)
                 guard try await sgExportValue(fetch) != nil, let path = resources.completedResourcePath(id: id) else { return nil }

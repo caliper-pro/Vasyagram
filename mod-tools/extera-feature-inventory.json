@@ -1709,7 +1709,7 @@
       "id": "export",
       "status": "partial",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
-      "note": "Selection → Share supports local PNGs. Holding a chat avatar opens single-peer history export with media downloads, HTML, JSON and ZIP. Coverage excludes protected, temporary, hidden and unsupported messages. Date ranges, topics, pre-migration history, account-wide export and on-device checks remain pending."
+      "note": "Selection → Share supports local PNGs. Holding a chat or forum topic avatar opens history export with inclusive local date ranges, media downloads, HTML, JSON and ZIP. Coverage excludes protected, temporary, hidden and unsupported messages. Pre-migration history, account-wide export and on-device checks remain pending."
     },
     {
       "id": "plugins",

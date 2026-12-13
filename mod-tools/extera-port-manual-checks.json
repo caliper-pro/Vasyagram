@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "chat_history_export_scope",
+      "state": "not_run",
+      "steps": "In light and dark themes open export from the avatar of a forum topic, General and the full group. Set and clear each date, select a single day with a daylight-saving change and export across a page boundary. Change a date after preparing the file. Reopen export and switch topics during a transfer.",
+      "expected": "Date controls stay aligned with their rows as the sheet moves up and down together in about half a second. Each switch replaces just its date label with a picker. No overlapping text, clipped controls, lagging rows or second bounce. The interval includes both local days. Only messages from the requested topic appear in its archive. A topic or date change prevents saving stale output. Dates reset on reopen."
+    },
+    {
       "id": "chat_history_export",
       "state": "not_run",
       "steps": "Hold the chat avatar in light and dark themes. Export over 200 messages from a cloud chat in HTML, JSON and both with photos, videos, voice, round videos, GIFs, stickers and files. Toggle file types, change the size limit and try the Files picker. Stop an offline transfer, restart, revoke access and test a protected chat, secret chat, spoilers and expiring messages. Restore the preferences from a settings backup.",

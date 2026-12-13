@@ -21,13 +21,14 @@ import pathlib, shutil, subprocess, sys
 device, report = sys.argv[1], pathlib.Path(sys.argv[2])
 with (report / 'simulator.log').open('w') as output:
     try:
-        subprocess.run(['xcrun', 'simctl', 'spawn', device, 'log', 'show', '--last', '5m', '--style', 'compact', '--predicate', 'process == "PluginRuntimeTest" OR process CONTAINS "WebKit"'], stdout=output, stderr=subprocess.STDOUT, timeout=30)
+        subprocess.run(['xcrun', 'simctl', 'spawn', device, 'log', 'show', '--last', '5m', '--style', 'compact', '--predicate', 'process IN {"PluginRuntimeTest", "MessageImages"} OR process CONTAINS "WebKit"'], stdout=output, stderr=subprocess.STDOUT, timeout=30)
     except (subprocess.SubprocessError, OSError) as error:
         output.write(str(error))
 crashes = pathlib.Path.home() / 'Library/Logs/DiagnosticReports'
-for file in crashes.glob('PluginRuntimeTest*'):
-    if file.is_file():
-        shutil.copy2(file, report / file.name)
+for pattern in ('PluginRuntimeTest*', 'MessageImages*'):
+    for file in crashes.glob(pattern):
+        if file.is_file():
+            shutil.copy2(file, report / file.name)
 PY
   fi
   printf 'Exit status: %s\n' "$status" > "$report/test-exit.txt"
@@ -64,7 +65,7 @@ container="$(xcrun simctl get_app_container "$device" org.swiftgram.plugin-runti
 mkdir -p "$container/Documents"
 rm -f "$container/Documents/plugin-runtime-result.json" "$container/Documents/plugin-runtime-progress.json"
 echo 'Launching simulator app; waiting for application-generated progress and final report'
-python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","launch",sys.argv[1],"org.swiftgram.plugin-runtime-tests"],check=True,timeout=90)' "$device"
+python3 -c 'import subprocess,sys; subprocess.run(["xcrun","simctl","launch",sys.argv[1],"org.swiftgram.plugin-runtime-tests"],check=True,timeout=180)' "$device"
 for i in $(seq 1 180); do
   if (( i % 30 == 0 )) && [[ -s "$container/Documents/plugin-runtime-progress.json" ]]; then
     cat "$container/Documents/plugin-runtime-progress.json"

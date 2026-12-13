@@ -186,7 +186,7 @@ import UIKit
         options.exportFormat = .both
         var requested: [Int32] = []
         var downloads = 0
-        let load: SGHistoryExport.Load = { before in
+        let load: SGHistoryExport.Load = { before, _ in
             requested.append(before)
             func entry(_ id: Int32, _ text: String, kind: SGHistoryExportOptions.Media = .photo, size: Int64? = nil) -> SGHistoryExport.Message {
                 let media = size.map { size in
@@ -216,24 +216,48 @@ import UIKit
         let json = try await SGHistoryExport.build(title: "Chat", options: options, load: load, progress: { _, _ in })
         self.check(json.output?.pathExtension == "json" && json.count == 4 && downloads == 1, "Text-only archive")
         do {
-            _ = try await SGHistoryExport.build(title: "Loop", options: options, load: { _ in .init(messages: [], next: 8) }, progress: { _, _ in })
+            _ = try await SGHistoryExport.build(title: "Loop", options: options, load: { _, _ in .init(messages: [], next: 8) }, progress: { _, _ in })
             self.failures.append("Repeated history cursor was accepted")
         } catch SGHistoryExport.Failure.unavailable {}
         do {
-            _ = try await SGHistoryExport.build(title: "Interrupted", options: options, load: { before in
+            _ = try await SGHistoryExport.build(title: "Interrupted", options: options, load: { before, timestamps in
                 guard before == 0 else { throw SGHistoryExport.Failure.unavailable }
-                return try await load(before)
+                return try await load(before, timestamps)
             }, progress: { _, _ in })
             self.failures.append("Failed page produced a partial export")
         } catch SGHistoryExport.Failure.unavailable {}
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/New_York")!
+        var period = SGHistoryExport.Period(calendar: calendar)
+        let spring = calendar.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 17))!
+        let fall = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 2))!
+        period.set(spring, start: false)
+        period.set(spring, start: true)
+        self.check(period.timestamps.count == 23 * 3600, "Short local day gained an hour")
+        period.set(fall, start: true)
+        self.check(period.timestamps.count == 25 * 3600, "Long local day lost an hour or crossed dates did not align")
+        let range = period.timestamps
+        let filtered = try await SGHistoryExport.build(title: "Day", options: options, period: period, load: { _, timestamps in
+            self.check(timestamps == range, "The loader did not receive the selected date bounds")
+            let times = [range.lowerBound - 1, range.lowerBound, range.upperBound - 1, range.upperBound]
+            let entries = times.enumerated().map { SGHistoryExport.Message(id: Int32($0.offset + 1), timestamp: $0.element, author: "A", text: "Test", attachment: nil) }
+            return .init(messages: entries, next: nil)
+        }, progress: { _, _ in })
+        guard let output = filtered.output, let data = try JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any],
+              let entries = data["messages"] as? [[String: Any]] else { throw SGHistoryExport.Failure.storage }
+        self.check(entries.compactMap { $0["id"] as? Int } == [2, 3], "Local midnight export boundaries")
+        period.set(nil, start: true)
+        period.set(nil, start: false)
+        self.check(period.timestamps == (0 ..< Int32.max), "Clearing the dates left a hidden range")
     }
 
     private func testHistoryScreen(host: UIViewController, dark: Bool) async {
         SGHistoryExportOptions.current = SGHistoryExportOptions()
         var granted = true
-        let screen = SGHistoryExportController(chat: dark ? "Friends" : "Друзья", russian: !dark, valid: { granted }, load: { _ in
+        let screen = SGHistoryExportController(chat: dark ? "Friends · Travel" : "Друзья", russian: !dark, valid: { granted }, load: { _, _ in
             try await Task.sleep(nanoseconds: 400_000_000)
-            return .init(messages: [.init(id: 1, timestamp: 1, author: "Alice", text: "Hello", attachment: nil)], next: nil)
+            return .init(messages: [.init(id: 1, timestamp: Int32(Date().timeIntervalSince1970), author: "Alice", text: "Hello", attachment: nil)], next: nil)
         })
         let navigation = UINavigationController(rootViewController: screen)
         navigation.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -245,7 +269,20 @@ import UIKit
             return
         }
         func tap() { UIApplication.shared.sendAction(action, to: button.target, from: button, for: nil) }
-        screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
+        for row in 0 ... 1 {
+            let index = IndexPath(row: row, section: 1)
+            guard let control = screen.tableView.cellForRow(at: index)?.accessoryView as? UISwitch else {
+                self.failures.append("Missing date toggle")
+                host.dismiss(animated: false)
+                return
+            }
+            control.isOn = true
+            control.sendActions(for: .valueChanged)
+            await self.pause(400)
+            let views = (screen.tableView.cellForRow(at: index)?.accessoryView as? UIStackView)?.arrangedSubviews
+            self.check(views?.first is UIDatePicker, "Date picker did not appear")
+        }
+        screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 2))
         self.check(SGHistoryExportOptions.current.exportFormat == .json, "Export preferences were not persisted")
         await self.pause(300)
         tap()
@@ -261,7 +298,7 @@ import UIKit
             tap()
             self.check(!button.isEnabled && screen.presentedViewController == nil, "Revoked permissions allowed saving")
         } else {
-            screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 2))
+            screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 3))
             self.check(button.title == "Начать" && SGHistoryExportOptions.current.exportMediaTypes == 0, "Changing attachment selection kept the previous export")
         }
         await self.pause(700)

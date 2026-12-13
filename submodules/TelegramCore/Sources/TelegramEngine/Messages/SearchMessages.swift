@@ -209,17 +209,28 @@ private func mergedState(transaction: Transaction, seedConfiguration: SeedConfig
 public extension TelegramEngine.Messages {
     /// Read one page without storing messages, filling holes or changing read state. A nil page is a
     /// failure. The cursor is derived from the wire IDs, including empty and unsupported messages.
-    func chatExportPage(peerId: EnginePeer.Id, before: Int32) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
+    func chatExportPage(peerId: EnginePeer.Id, topicId: Int32?, before: Int32, timestamps: Range<Int32>) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
         typealias Page = (messages: [EngineRawMessage], next: Int32?)
         let account = self.account
-        guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0 else { return .single(nil) }
+        guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0, !timestamps.isEmpty else { return .single(nil) }
         return account.postbox.transaction { transaction -> Api.InputPeer? in
-            guard let peer = transaction.getPeer(peerId) else { return nil }
+            guard let peer = transaction.getPeer(peerId), !peer.isCopyProtectionEnabled else { return nil }
+            if let topicId {
+                guard topicId > 0, peer is TelegramChannel, peer.isForum, !peer.isMonoForum else { return nil }
+            }
             return apiInputPeer(peer)
         }
         |> mapToSignal { peer -> Signal<Page?, NoError> in
             guard let peer else { return .single(nil) }
-            return account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+            // Only the first request uses a date. Pages can straddle a second with many messages.
+            let offsetDate = before == 0 && timestamps.upperBound != Int32.max ? timestamps.upperBound : 0
+            let request: Signal<Api.messages.Messages, MTRpcError>
+            if let topicId {
+                request = account.network.request(Api.functions.messages.getReplies(peer: peer, msgId: topicId, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+            } else {
+                request = account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+            }
+            return request
             |> map(Optional.init)
             |> `catch` { _ -> Signal<Api.messages.Messages?, NoError> in .single(nil) }
             |> mapToSignal { result -> Signal<Page?, NoError> in
@@ -233,10 +244,16 @@ public extension TelegramEngine.Messages {
                 }
                 guard let oldest = raw.map(\.rawId).min() else { return .single(([], nil)) }
                 guard oldest > 0, before == 0 || oldest < before else { return .single(nil) }
+                let reachedStart = oldest == 1 || raw.allSatisfy { ($0.timestamp ?? Int32.max) < timestamps.lowerBound }
                 return account.postbox.transaction { transaction -> Page? in
                     guard let page = mergedState(transaction: transaction, seedConfiguration: account.postbox.seedConfiguration, accountPeerId: account.peerId, state: nil, result: result) else { return nil }
-                    let messages = page.messages.filter { $0.id.peerId == peerId && (before == 0 || $0.id.id < before) }
-                    return (messages, oldest == 1 ? nil : oldest)
+                    let messages = page.messages.filter { message in
+                        guard message.id.peerId == peerId, before == 0 || message.id.id < before,
+                              timestamps.contains(message.timestamp) else { return false }
+                        if let topicId { return message.threadId == Int64(topicId) }
+                        return true
+                    }
+                    return (messages, reachedStart ? nil : oldest)
                 }
             }
         }

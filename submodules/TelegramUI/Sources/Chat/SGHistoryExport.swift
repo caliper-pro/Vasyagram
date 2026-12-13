@@ -7,8 +7,37 @@ import SGSimpleSettings
 /// and one attachment are processed at a time, even for a chat with years of history.
 final class SGHistoryExport {
     typealias Options = SGHistoryExportOptions
-    typealias Load = @MainActor (Int32) async throws -> Page
+    typealias Load = @MainActor (Int32, Range<Int32>) async throws -> Page
     typealias Progress = @MainActor (Int, Int) -> Void
+
+    /// Per-export local days. Calendar boundaries also cover 23- and 25-hour days.
+    struct Period {
+        let calendar: Calendar
+        private(set) var from: Date?
+        private(set) var through: Date?
+
+        init(calendar: Calendar = .current) {
+            self.calendar = calendar
+        }
+
+        mutating func set(_ date: Date?, start: Bool) {
+            let day = date.map { self.calendar.startOfDay(for: $0) }
+            if start {
+                self.from = day
+                if let day, let through, day > through { self.through = day }
+            } else {
+                self.through = day
+                if let day, let from, day < from { self.from = day }
+            }
+        }
+
+        var timestamps: Range<Int32> {
+            func seconds(_ date: Date) -> Int32 { Int32(clamping: Int64(date.timeIntervalSince1970)) }
+            let lower = self.from.map(seconds) ?? 0
+            let upper = self.through.flatMap { self.calendar.dateInterval(of: .day, for: $0)?.end }.map(seconds) ?? Int32.max
+            return lower ..< max(lower, upper)
+        }
+    }
 
     struct Attachment {
         let kind: Options.Media
@@ -51,8 +80,9 @@ final class SGHistoryExport {
 
     deinit { try? FileManager.default.removeItem(at: self.root) }
 
-    static func build(title: String, options: Options, load: Load, progress: Progress) async throws -> SGHistoryExport {
-        guard options.isValid else { throw Failure.unavailable }
+    static func build(title: String, options: Options, period: Period = Period(), load: Load, progress: Progress) async throws -> SGHistoryExport {
+        let timestamps = period.timestamps
+        guard options.isValid, !timestamps.isEmpty else { throw Failure.unavailable }
         let result = SGHistoryExport()
         try FileManager.default.createDirectory(at: result.folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
         let formatter = ISO8601DateFormatter()
@@ -61,7 +91,7 @@ final class SGHistoryExport {
         var pageCount = 0
         while true {
             try Task.checkCancellation()
-            let page = try await load(before)
+            let page = try await load(before, timestamps)
             if let next = page.next, next < 1 || (before != 0 && next >= before) { throw Failure.unavailable }
             var entries: [Entry] = []
             var previous = before
@@ -70,6 +100,7 @@ final class SGHistoryExport {
                 guard message.id > 0, previous == 0 || message.id < previous,
                       message.id >= (page.next ?? 1) else { throw Failure.unavailable }
                 previous = message.id
+                guard timestamps.contains(message.timestamp) else { continue }
                 var file: String?
                 if let attachment = message.attachment, options.includes(attachment.kind) {
                     file = try await result.copy(attachment, id: message.id, limit: options.exportSizeLimit)
