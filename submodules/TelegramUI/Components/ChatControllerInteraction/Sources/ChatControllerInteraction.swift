@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import SwiftSignalKit
 import AsyncDisplayKit
@@ -379,7 +380,80 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public var enableFullTranslucency: Bool = true
     public var chatIsRotated: Bool = true
     public var canReadHistory: Bool = false
-    public var summarizedMessageIds: Set<EngineMessage.Id> = Set()
+    private enum SummaryKind {
+        case message, instantView
+
+        var isEnabled: Bool {
+            switch self {
+            case .message: return SGExteraSettings.telegramAiSummaries
+            case .instantView: return SGExteraSettings.telegramAiInstantViewSummaries
+            }
+        }
+    }
+
+    // Layout reads off the main queue. Taps, preference changes and network callbacks write on main.
+    private let activeSummaries = Atomic<[EngineMessage.Id: (kind: SummaryKind, request: MetaDisposable)]>(value: [:])
+
+    /// Telegram supplies summaries per message. Only a loaded webpage with an Instant Page
+    /// uses the separate Instant View preference. Rich messages also use InstantPage internally.
+    private func summaryKind(for message: EngineRawMessage) -> SummaryKind? {
+        guard message.id.peerId.namespace != Namespaces.Peer.SecretChat,
+              message.attributes.contains(where: { $0 is SummarizationMessageAttribute }) else {
+            return nil
+        }
+        for case let webpage as TelegramMediaWebpage in message.media {
+            if case let .Loaded(content) = webpage.content, content.instantPage != nil {
+                return .instantView
+            }
+        }
+        return .message
+    }
+
+    public func allowsSummary(for message: EngineRawMessage) -> Bool {
+        return self.summaryKind(for: message)?.isEnabled == true
+    }
+
+    public func isShowingSummary(for message: EngineRawMessage) -> Bool {
+        guard let kind = self.activeSummaries.with({ $0[message.id]?.kind }) else { return false }
+        return kind.isEnabled && kind == self.summaryKind(for: message)
+    }
+
+    /// Returns the request slot only when opening a summary. A second tap cancels it.
+    public func toggleSummary(for message: EngineRawMessage) -> MetaDisposable? {
+        if let current = self.activeSummaries.with({ $0[message.id] }) {
+            self.dismissSummary(id: message.id, request: current.request)
+            if current.kind == self.summaryKind(for: message) { return nil }
+        }
+        guard let kind = self.summaryKind(for: message), kind.isEnabled else { return nil }
+        let request = MetaDisposable()
+        _ = self.activeSummaries.modify { summaries in
+            var summaries = summaries
+            summaries[message.id] = (kind, request)
+            return summaries
+        }
+        self.requestMessageUpdate(message.id, false, nil)
+        return request
+    }
+
+    /// A late error from a cancelled request must not collapse a newly opened summary.
+    @discardableResult public func dismissSummary(id: EngineMessage.Id, request: MetaDisposable) -> Bool {
+        guard self.activeSummaries.with({ $0[id]?.request === request }) else { return false }
+        _ = self.activeSummaries.modify { summaries in
+            var summaries = summaries
+            summaries.removeValue(forKey: id)
+            return summaries
+        }
+        request.dispose()
+        self.requestMessageUpdate(id, false, nil)
+        return true
+    }
+
+    public func dismissDisabledSummaries() {
+        for (id, summary) in self.activeSummaries.with({ $0 }) where !summary.kind.isEnabled {
+            self.dismissSummary(id: id, request: summary.request)
+        }
+    }
+
     public var focusedTextInputIsMedia: Bool = false
     public var focusedPollAddOptionMessageId: EngineMessage.Id?
     public var isAwaitingWalletTransferFlight: ((EngineRawMessage) -> Bool)?
@@ -695,5 +769,6 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     
     deinit {
         self.isOpeningMediaDisposable?.dispose()
+        for summary in self.activeSummaries.swap([:]).values { summary.request.dispose() }
     }
 }

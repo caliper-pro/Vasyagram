@@ -3,6 +3,18 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "telegram_ai_editor",
+      "state": "not_run",
+      "steps": "Record light and dark runs with the Telegram AI editor on and off. Grow a chat draft to three lines and shrink it, open expanded input, a standalone article, both media caption panels and a secret chat. Try editing the draft and toggling the setting while a chat is open. Inspect labelled frames from tools/animation_sheet.py.",
+      "expected": "The enabled chat capsule grows upwards at the three-line threshold. The plus button stays aligned with the bottom edge. With AI off the capsule stays at 40 pt without an invisible tap target. Expanded formatting fills the freed width, with no gap, clipping or overlap with Send. The draft survives changes. Telegram restrictions and secret chats take precedence."
+    },
+    {
+      "id": "telegram_message_summaries",
+      "state": "not_run",
+      "steps": "Try all four switch combinations on eligible messages with and without loaded Instant View links, an ordinary link and a rich message. Toggle while loading and after success, cancel and retry quickly, test error and premium-limit responses, copy original and translated text, reopen the chat and restore both legacy and current settings backups. Record and inspect time-labelled frames.",
+      "expected": "Only a loaded Instant View link uses the separate preference. No request on disabled taps. The side button, header, displayed and copied text agree. Disabling restores the original or translation and removes the loading indicator. No stale error should close a retried summary. One older combined setting supplies both switches, explicit choices survive import, unrelated backups preserve both."
+    },
+    {
       "id": "local_channel_feed",
       "state": "not_run",
       "steps": "Enable Channel feed in Vasyagram Features. Open News, use the menu and the tab long press to edit channels. Exclude a channel, include the archive, add a category containing the excluded channel, then rename, hide, restore or delete it. Test Cancel and Done, a second account, relaunch, and toggling the tab and counter. Search a channel name, text and a caption of a grouped post. Check the settings export.",

@@ -19,7 +19,7 @@ func _internal_summarizeMessage(account: Account, messageId: EngineMessage.Id, t
     |> castError(SummarizeError.self)
     |> mapToSignal { inputPeer -> Signal<Never, SummarizeError> in
         guard let inputPeer else {
-            return .never()
+            return .fail(.invalidMessageId)
         }
                 
         var flags: Int32 = 0

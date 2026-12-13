@@ -142,10 +142,7 @@ public class ChatMessageShareButton: ASDisplayNode {
             hasMore = true
         }
         
-        var isExpand = false
-        if controllerInteraction.summarizedMessageIds.contains(message.id) {
-            isExpand = true
-        }
+        let isExpand = isSummarize && controllerInteraction.isShowingSummary(for: message._asMessage())
         
         if self.theme !== presentationData.theme.theme || self.isReplies != isReplies || self.hasMore != hasMore || self.isExpand != isExpand {
             self.theme = presentationData.theme.theme

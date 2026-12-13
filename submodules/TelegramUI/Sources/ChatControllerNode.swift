@@ -4997,7 +4997,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
 
     func openAICompose() {
         Task { @MainActor [weak self] in
-            guard let self else {
+            guard let self, SGExteraSettings.telegramAiEditor, self.textInputPanelNode?.isAIEnabled == true else {
                 return
             }
             

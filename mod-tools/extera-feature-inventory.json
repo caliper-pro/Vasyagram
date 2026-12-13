@@ -719,20 +719,41 @@
     {
       "android_key": "telegramAiEditor",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Controls the native Telegram editor in the composer, media captions and expanded editor. Preserves ordinary expand and formatting actions, secret-chat restrictions and Telegram configuration.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/Sources/ChatTextInputPanelNode.swift",
+        "submodules/AttachmentTextInputPanelNode/Sources/AttachmentTextInputPanelNode.swift",
+        "submodules/TelegramUI/Components/LegacyMessageInputPanel/Sources/LegacyMessageInputPanel.swift",
+        "submodules/TelegramUI/Components/RichTextAttachmentScreen/Sources/RichTextAttachmentScreen.swift"
+      ]
     },
     {
       "android_key": "telegramAiSummaries",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Controls native per-message summaries for eligible messages. Disabling cancels active requests and restores original or translated text, including copy actions.",
+      "implementation_paths": [
+        "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageTextBubbleContentNode/Sources/ChatMessageTextBubbleContentNode.swift",
+        "submodules/TelegramUI/Sources/ChatInterfaceStateContextMenus.swift",
+        "submodules/TelegramUI/Sources/ChatController.swift"
+      ]
     },
     {
       "android_key": "telegramAiInstantViewSummaries",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Separate switch for eligible Telegram messages with a loaded Instant View webpage. Inherits a legacy combined preference once. The API summarizes the message by id. There is no separate article summary in the Instant View reader.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
+        "mod-tools/tests/SGExteraSettingsTests.swift"
+      ]
     },
     {
       "android_key": "quickAdminShortcuts",

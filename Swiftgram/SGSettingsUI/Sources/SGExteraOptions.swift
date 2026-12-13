@@ -81,6 +81,9 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "telegramAiEditor", section: "chats", ru: "ИИ-редактор Telegram", en: "Telegram AI editor", read: { SGExteraSettings.telegramAiEditor }, write: { SGExteraSettings.telegramAiEditor = $0 }),
+        .init(key: "telegramAiSummaries", section: "chats", ru: "Пересказ сообщений", en: "Message summaries", read: { SGExteraSettings.telegramAiSummaries }, write: { SGExteraSettings.telegramAiSummaries = $0 }),
+        .init(key: "telegramAiInstantViewSummaries", section: "chats", ru: "Пересказ постов с Instant View", en: "Summaries of posts with Instant View", read: { SGExteraSettings.telegramAiInstantViewSummaries }, write: { SGExteraSettings.telegramAiInstantViewSummaries = $0 }),
         .init(key: "showFeedTab", section: "feed", ru: "Лента каналов", en: "Channel feed tab", read: { SGLocalFeedSettings.showTab }, write: { SGLocalFeedSettings.showTab = $0 }),
         .init(key: "showFeedUnreadCounter", section: "feed", ru: "Счётчик непрочитанных постов", en: "Unread post count", read: { SGLocalFeedSettings.showUnreadCounter }, write: { SGLocalFeedSettings.showUnreadCounter = $0 }),
         .init(key: "widePostsInFeed", section: "feed", ru: "Широкие посты", en: "Wide posts", read: { SGLocalFeedSettings.widePosts }, write: { SGLocalFeedSettings.widePosts = $0 }),

@@ -618,6 +618,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     
     // MARK: Swiftgram
     private var sgShowHiddenPinnedMessagesObserver: NSObjectProtocol?
+    private var sgTelegramAIObserver: NSObjectProtocol?
     public var overlayTitle: String? {
          var title: String?
         if let threadInfo = self.contentData?.state.threadInfo {
@@ -7192,6 +7193,22 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         }
 
         // MARK: Swiftgram
+        self.sgTelegramAIObserver = NotificationCenter.default.addObserver(forName: SGExteraSettings.telegramAIChanged, object: nil, queue: .main) { [weak self] notification in
+            guard let self, self.isNodeLoaded, let interaction = self.controllerInteraction else { return }
+            if notification.object as? String == "telegramAiEditor" {
+                self.chatDisplayNode.textInputPanelNode?.requestLayout()
+                return
+            }
+            let history = self.chatDisplayNode.historyNode
+            interaction.dismissDisabledSummaries()
+            var ids: [EngineMessage.Id] = []
+            history.forEachItemNode { node in
+                if let message = (node as? ChatMessageItemView)?.item?.message, message.attributes.contains(where: { $0 is SummarizationMessageAttribute }) {
+                    ids.append(message.id)
+                }
+            }
+            for id in ids { history.requestMessageUpdate(id) }
+        }
         self.sgShowHiddenPinnedMessagesObserver = NotificationCenter.default.addObserver(
             forName: NSNotification.Name("SGShowHiddenPinnedMessages"),
             object: nil,
@@ -7272,6 +7289,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
     deinit {
         // MARK: Swiftgram
         if let observer = sgShowHiddenPinnedMessagesObserver { NotificationCenter.default.removeObserver(observer) }
+        if let observer = sgTelegramAIObserver { NotificationCenter.default.removeObserver(observer) }
         let _ = ChatControllerCount.modify { value in
             return value - 1
         }

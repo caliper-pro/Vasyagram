@@ -1,6 +1,43 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static let telegramAIChanged = Notification.Name("Vasyagram.TelegramAIChanged")
+
+    public static var telegramAiEditor: Bool {
+        get { flag("telegramAiEditor", defaultValue: true) }
+        set { setTelegramAIOption(newValue, "telegramAiEditor") }
+    }
+    public static var telegramAiSummaries: Bool {
+        get { flag("telegramAiSummaries", defaultValue: true) }
+        set {
+            // Preserve the previous combined setting before the first independent change.
+            let key = "sg.extera.telegramAiInstantViewSummaries"
+            if UserDefaults.standard.object(forKey: key) == nil {
+                UserDefaults.standard.set(self.telegramAiSummaries, forKey: key)
+            }
+            setTelegramAIOption(newValue, "telegramAiSummaries")
+        }
+    }
+    public static var telegramAiInstantViewSummaries: Bool {
+        get { flag("telegramAiInstantViewSummaries", defaultValue: telegramAiSummaries) }
+        set { setTelegramAIOption(newValue, "telegramAiInstantViewSummaries", defaultValue: telegramAiSummaries) }
+    }
+
+    /// Older backups had one switch for both kinds of summary. A partial backup can omit both.
+    public static func migratedOptions(_ options: [String: Bool]) -> [String: Bool] {
+        var options = options
+        if options["telegramAiInstantViewSummaries"] == nil {
+            options["telegramAiInstantViewSummaries"] = options["telegramAiSummaries"]
+        }
+        return options
+    }
+
+    private static func setTelegramAIOption(_ value: Bool, _ key: String, defaultValue: Bool = true) {
+        guard flag(key, defaultValue: defaultValue) != value else { return }
+        set(value, key)
+        NotificationCenter.default.post(name: telegramAIChanged, object: key)
+    }
+
     public static var inlineResults: Bool {
         get { flag("inlineResults", defaultValue: true) }
         set { set(newValue, "inlineResults") }

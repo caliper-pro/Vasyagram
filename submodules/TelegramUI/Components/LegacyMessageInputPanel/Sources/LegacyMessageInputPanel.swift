@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import AsyncDisplayKit
 import LegacyComponents
@@ -480,7 +481,7 @@ public class LegacyMessageInputPanelNode: ASDisplayNode, TGCaptionPanelView {
                         isChannel: false,
                         storyItem: nil,
                         chatLocation: self.chatLocation,
-                        aiCompose: self.isAIEnabled ? { [weak self] in
+                        aiCompose: self.isAIEnabled && SGExteraSettings.telegramAiEditor ? { [weak self] in
                             self?.openAICompose()
                         } : nil
                     )
@@ -710,7 +711,7 @@ public class LegacyMessageInputPanelNode: ASDisplayNode, TGCaptionPanelView {
 
     private func openAICompose() {
         Task { @MainActor [weak self] in
-            guard let self else {
+            guard let self, self.isAIEnabled, SGExteraSettings.telegramAiEditor else {
                 return
             }
 

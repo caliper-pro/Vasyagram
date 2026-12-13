@@ -182,6 +182,12 @@ paths += [
     "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift",
     "submodules/TelegramUI/Sources/ApplicationContext.swift",
     "submodules/TelegramUI/Sources/TelegramRootController.swift",
+    "submodules/AttachmentTextInputPanelNode/Sources/AttachmentTextInputPanelNode.swift",
+    "submodules/TelegramUI/Components/Chat/ChatMessageShareButton/Sources/ChatMessageShareButton.swift",
+    "submodules/TelegramUI/Components/LegacyMessageInputPanel/Sources/LegacyMessageInputPanel.swift",
+    "submodules/TelegramUI/Components/RichTextAttachmentScreen/Sources/RichTextAttachmentScreen.swift",
+    "submodules/TelegramUI/Sources/ChatControllerNode.swift",
+    "submodules/TelegramCore/Sources/TelegramEngine/Messages/Summarize.swift",
 ]
 paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
 for path in sorted(set(paths)):
@@ -192,6 +198,10 @@ subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "mod-t
 
 settings = root / "Swiftgram/SGSimpleSettings/Sources"
 tests = {
+    "SGExteraSettings": [settings / source for source in (
+        "SGExteraSettings.swift", "SGPrivacySettings.swift", "SGVoiceChanger.swift",
+        "SGInlineResults.swift", "SGPollResultsPreview.swift",
+    )],
     "SGLocalFeedSettings": [settings / "SGLocalFeedSettings.swift"],
     "SGInlineResults": [settings / "SGInlineResults.swift", settings / "SGPollResultsPreview.swift"],
     "SGAppStorage": [settings / "SGAppStorage.swift"],

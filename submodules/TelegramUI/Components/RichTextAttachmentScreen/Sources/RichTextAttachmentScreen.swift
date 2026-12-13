@@ -1,4 +1,5 @@
 import Foundation
+import SGSimpleSettings
 import UIKit
 import Display
 import ComponentFlow
@@ -586,6 +587,13 @@ final class RichTextAttachmentScreenComponent: Component {
     let sendContextActions: RichTextAttachmentScreenSendContextActions?
     let overNavigationContainer: UIView
     let preuploadPeerId: EnginePeer.Id?
+    var canComposeWithAI: Bool {
+        guard SGExteraSettings.telegramAiEditor, let peerId = self.sendContextActions?.peerId ?? self.preuploadPeerId,
+              peerId.namespace != Namespaces.Peer.SecretChat else { return false }
+        let config = self.context.currentAppConfiguration.with { $0.data }
+        if case .standalone = self.mode, config?["ios_disable_ai_attach"] as? Double == 1.0 { return false }
+        return config?["ios_disable_ai_chat"] as? Double != 1.0
+    }
     let presentAttachmentMenu: ((_ request: RichTextAttachmentScreen.MediaRequest, @escaping ([RichTextAttachmentScreen.RichTextAttachment]) -> Void) -> Void)?
     let presentFormulaEditor: ((_ initialValue: String?, _ completion: @escaping (String) -> Void) -> Void)?
     let pastedMarkdownParser: ((AccountContext, String) -> ChatInputContent?)?
@@ -2195,7 +2203,8 @@ final class RichTextAttachmentScreenComponent: Component {
             
             let actionBarSpacing: CGFloat = 6.0
             
-            let aiButtonSize = self.aiButton.update(
+            let showAIButton = component.canComposeWithAI
+            let aiButtonSize = showAIButton ? self.aiButton.update(
                 transition: transition,
                 component: AnyComponent(GlassControlGroupComponent(
                     theme: environment.theme,
@@ -2204,7 +2213,7 @@ final class RichTextAttachmentScreenComponent: Component {
                     items: [
                         GlassControlGroupComponent.Item(id: 0, content: .icon("Chat/Input/Text/InputAIIcon"), action: { [weak self] in
                             Task { @MainActor in
-                                guard let self, let component = self.component, let environment = self.environment else {
+                                guard let self, let component = self.component, component.canComposeWithAI, let environment = self.environment else {
                                     return
                                 }
                                 guard let controller = environment.controller() as? RichTextAttachmentScreen else {
@@ -2305,8 +2314,9 @@ final class RichTextAttachmentScreenComponent: Component {
                 ),
                 environment: {},
                 containerSize: CGSize(width: 44.0, height: 44.0)
-            )
-            
+            ) : CGSize.zero
+            let aiButtonInset = showAIButton ? aiButtonSize.width + actionBarSpacing : 0.0
+
             var isSendEnabled = true
             let content = chatInputContent(fromDocument: self.currentDocument, media: self.currentMedia, emojiFiles: self.currentEmojiFiles)
             if content.isEmptyWhitespaceTrimmed {
@@ -2347,17 +2357,19 @@ final class RichTextAttachmentScreenComponent: Component {
                     actions: barActions
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset * 2.0 - bottomRowInsets.left - bottomRowInsets.right - actionBarSpacing * 2.0 - aiButtonSize.width - sendButtonSize.width, height: 44.0)
+                containerSize: CGSize(width: availableSize.width - sideInset * 2.0 - bottomRowInsets.left - bottomRowInsets.right - actionBarSpacing - aiButtonInset - sendButtonSize.width, height: 44.0)
             )
             
             var bottomInset = max(environment.inputHeight, emojiPanelHeight, environment.safeInsets.bottom)
             
             let aiButtonFrame = CGRect(origin: CGPoint(x: sideInset + bottomRowInsets.left, y: availableSize.height - bottomInset - 6.0 - aiButtonSize.height), size: aiButtonSize)
-            if let aiButtonView = self.aiButton.view {
+            if showAIButton, let aiButtonView = self.aiButton.view {
                 if aiButtonView.superview == nil {
                     self.addSubview(aiButtonView)
                 }
                 transition.setFrame(view: aiButtonView, frame: aiButtonFrame)
+            } else {
+                self.aiButton.view?.removeFromSuperview()
             }
             
             let sendButtonFrame = CGRect(origin: CGPoint(x: availableSize.width - (sideInset + bottomRowInsets.right) - sendButtonSize.width, y: availableSize.height - bottomInset - 6.0 - sendButtonSize.height), size: sendButtonSize)
@@ -2375,7 +2387,7 @@ final class RichTextAttachmentScreenComponent: Component {
             transition.setPosition(view: self.sendButtonExtractedContainer.contentView, position: CGPoint(x: sendButtonFrame.width * 0.5, y: sendButtonFrame.height * 0.5))
             transition.setBounds(view: self.sendButtonExtractedContainer.contentView, bounds: CGRect(origin: CGPoint(), size: sendButtonFrame.size))
             
-            let actionBarFrame = CGRect(origin: CGPoint(x: sideInset + bottomRowInsets.left + aiButtonSize.width + actionBarSpacing, y: availableSize.height - bottomInset - 6.0 - actionBarSize.height), size: actionBarSize)
+            let actionBarFrame = CGRect(origin: CGPoint(x: sideInset + bottomRowInsets.left + aiButtonInset, y: availableSize.height - bottomInset - 6.0 - actionBarSize.height), size: actionBarSize)
             if let actionBarView = self.actionBar.view {
                 if actionBarView.superview == nil {
                     self.addSubview(actionBarView)

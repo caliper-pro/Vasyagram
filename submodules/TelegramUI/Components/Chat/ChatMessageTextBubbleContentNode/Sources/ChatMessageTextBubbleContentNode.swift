@@ -400,10 +400,7 @@ public class ChatMessageTextBubbleContentNode: ChatMessageBubbleContentNode {
                     }
                     
                     let translateToLanguage = item.associatedData.translateToLanguage
-                    var isSummarized = false
-                    if item.controllerInteraction.summarizedMessageIds.contains(item.message.id) {
-                        isSummarized = true
-                    }
+                    let isSummarized = item.controllerInteraction.isShowingSummary(for: item.message)
                     
                     if let subject = item.associatedData.subject, case .messageOptions = subject {
                     } else if !item.message.text.isEmpty && incoming {

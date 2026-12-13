@@ -255,6 +255,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             if importSettings {
                 let backup = try JSONDecoder().decode(SGExteraBackup.self, from: data)
                 guard (1 ... 3).contains(backup.schemaVersion), Set(backup.options.keys).isSubset(of: Set(SGExteraOption.all.map { $0.key })) else { throw SGPluginError.invalidManifest }
+                let options = SGExteraSettings.migratedOptions(backup.options)
                 let values = backup.values ?? [:]
                 guard values.allSatisfy({ key, value in
                     SGExteraChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
@@ -264,7 +265,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                     SGExteraStringChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
                 }) else { throw SGPluginError.invalidManifest }
                 confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
-                    for option in SGExteraOption.all { if let value = backup.options[option.key] { option.write(value) } }
+                    for option in SGExteraOption.all { if let value = options[option.key] { option.write(value) } }
                     for choice in SGExteraChoice.all { if let value = values[choice.key] { choice.write(value) } }
                     for choice in SGExteraStringChoice.all { if let value = textValues[choice.key] { choice.write(value) } }
                     self.tableView.reloadData()

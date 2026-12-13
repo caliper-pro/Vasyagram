@@ -2154,9 +2154,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 needsShareButton = true
             }
             
-            if let _ = item.message.attributes.first(where: { $0 is SummarizationMessageAttribute }) {
-                needsSummarizeButton = true
-            }
+            needsSummarizeButton = item.controllerInteraction.allowsSummary(for: item.message)
             
             if let peer = item.message.peers[item.message.id.peerId] {
                 if let channel = peer as? TelegramChannel {
@@ -2909,7 +2907,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         
         let translateToLanguage = item.associatedData.translateToLanguage
         var isSummarized = false
-        if item.controllerInteraction.summarizedMessageIds.contains(item.message.id) {
+        if item.controllerInteraction.isShowingSummary(for: item.message) {
             for attribute in item.message.attributes {
                 if let attribute = attribute as? SummarizationMessageAttribute, attribute.summaryForLang(translateToLanguage) != nil {
                     initialDisplayHeader = true
@@ -6917,7 +6915,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     }
                 } else if let replyInfoNode = self.replyInfoNode, self.item?.controllerInteraction.tapMessage == nil, replyInfoNode.frame.contains(location) {
                     if let item = self.item {
-                        if item.controllerInteraction.summarizedMessageIds.contains(item.message.id) {
+                        if item.controllerInteraction.isShowingSummary(for: item.message) {
                             return .action(InternalBubbleTapAction.Action({ [weak self] in
                                 guard let self else {
                                     return
@@ -9090,42 +9088,27 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
     }
     
     private func toggleSummarization() {
-        guard let item = self.item else {
+        guard let item = self.item, let request = item.controllerInteraction.toggleSummary(for: item.message) else { return }
+        let language = item.associatedData.translateToLanguage
+        if item.message.attributes.contains(where: { ($0 as? SummarizationMessageAttribute)?.summaryForLang(language) != nil }) {
             return
         }
-        
-        if item.controllerInteraction.summarizedMessageIds.contains(item.message.id) {
-            item.controllerInteraction.summarizedMessageIds.remove(item.message.id)
-            let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-        } else {
-            item.controllerInteraction.summarizedMessageIds.insert(item.message.id)
-            let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-            
-            let translateToLanguage = item.associatedData.translateToLanguage
-            var requestSummary = true
-            for attribute in item.message.attributes {
-                if let attribute = attribute as? SummarizationMessageAttribute, attribute.summaryForLang(translateToLanguage) != nil {
-                    requestSummary = false
-                    break
-                }
+        let id = item.message.id
+        let context = item.context
+        let strings = item.presentationData.strings
+        request.set((context.engine.messages.summarizeMessage(messageId: id, translateToLang: language)
+        |> deliverOnMainQueue).start(error: { [weak interaction = item.controllerInteraction, weak request] error in
+            guard let interaction, let request, interaction.dismissSummary(id: id, request: request) else { return }
+            if case .limitExceededPremium = error, let parentController = interaction.navigationController()?.topViewController as? ViewController {
+                let controller = premiumAlertController(
+                    context: context,
+                    parentController: parentController,
+                    title: strings.Conversation_Summary_Limit_Title,
+                    text: strings.Conversation_Summary_Limit_Text
+                )
+                parentController.present(controller, in: .window(.root))
             }
-            if requestSummary {
-                let _ = (item.context.engine.messages.summarizeMessage(messageId: item.message.id, translateToLang: translateToLanguage)
-                |> deliverOnMainQueue).start(error: { error in
-                    if case .limitExceededPremium = error, let parentController = item.controllerInteraction.navigationController()?.topViewController as? ViewController {
-                        item.controllerInteraction.summarizedMessageIds.remove(item.message.id)
-                        let _ = item.controllerInteraction.requestMessageUpdate(item.message.id, false, nil)
-                        let controller = premiumAlertController(
-                            context: item.context,
-                            parentController: parentController,
-                            title: item.presentationData.strings.Conversation_Summary_Limit_Title,
-                            text: item.presentationData.strings.Conversation_Summary_Limit_Text
-                        )
-                        parentController.present(controller, in: .window(.root))
-                    }
-                })
-            }
-        }
+        }))
     }
     
     private func updateVisibility(isScroll: Bool) {
