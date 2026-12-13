@@ -281,13 +281,10 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             if self.options.includes(.profileMusic) {
                 notes.append(self.text("Чтобы скачать музыку вместе со списком треков, включите «Файлы» во вложениях.", "To download music with the track list, enable Files under Attachments."))
             }
-            if self.options.includes(.sessions) {
-                notes.append(self.text("В список сеансов входят IP-адреса и время входа.", "Session details include IP addresses and sign-in times."))
-            }
-            if self.options.includes(.otherData) {
-                notes.append(self.text("Telegram может отложить выдачу прочих данных.", "Telegram may delay access to other data."))
-            }
-            return notes.isEmpty ? nil : notes.joined(separator: " ")
+            // Explain these choices before selection. Adding the first footer to an inset group
+            // also changes the spacing above its header, moving the row under the user's finger.
+            notes.append(self.text("В список сеансов входят IP-адреса и время входа. Telegram может отложить выдачу прочих данных.", "Session details include IP addresses and sign-in times. Telegram may delay access to other data."))
+            return notes.joined(separator: " ")
         }
         if self.sections[section] == .chats && self.options.hasGroupsOrChannels {
             return self.text("«Только мои сообщения» действует на группы и каналы. Личные чаты и диалоги с ботами выгружаются целиком.", "Only my messages applies to groups and channels. Private and bot chats include both sides.")

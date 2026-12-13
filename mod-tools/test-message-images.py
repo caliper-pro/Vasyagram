@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as work:
             try:
                 wait_for(log, 30, recorder)
                 (documents / 'export-start').touch()
-                wait_for(documents / 'export-result.json', 80)
+                wait_for(documents / 'export-result.json', 120)
             finally:
                 recorder.send_signal(signal.SIGINT)
                 recorder.wait(timeout=30)

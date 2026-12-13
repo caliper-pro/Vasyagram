@@ -61,6 +61,16 @@ import ImageIO
         try? await Task.sleep(nanoseconds: milliseconds * 1_000_000)
     }
 
+    // A busy simulator can spend more than a second coordinating even a small ZIP.
+    // Do not send another action while the bar button is still bound to cancellation.
+    private func waitForExport(_ button: UIBarButtonItem, dark: Bool) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + 6
+        while button.title == (dark ? "Stop" : "Стоп"), ProcessInfo.processInfo.systemUptime < deadline {
+            await self.pause(40)
+        }
+        await self.pause(350)
+    }
+
     private func testPreview(_ messages: [SGExportMessage], dark: Bool, host: UIViewController) async throws {
         let theme = dark ? "dark" : "light"
         let document = try SGMessageImageExport.render(messages: messages, options: self.options, dark: dark)
@@ -573,7 +583,7 @@ import ImageIO
         self.check(abs(periodPosition() - original) < 1, "Period moved on stop")
         self.check(button.title == (dark ? "Start" : "Начать") && screen.presentedViewController == nil, "Stopped history export became shareable")
         tap()
-        await self.pause(950)
+        await self.waitForExport(button, dark: dark)
         self.check(abs(periodPosition() - original) < 1, "Period moved on completion")
         self.check(button.title == (dark ? "Save" : "Сохранить"), "Finished history export cannot be saved")
         if dark {
@@ -626,6 +636,10 @@ import ImageIO
             screen.tableView(table, didSelectRowAt: IndexPath(row: row, section: section))
             table.layoutIfNeeded()
         }
+        func accountRows() -> [CGFloat] {
+            table.layoutIfNeeded()
+            return (0 ..< 7).map { table.rectForRow(at: IndexPath(row: $0, section: 1)).minY - table.contentOffset.y }
+        }
         self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 1) == 7 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
         self.check(!SGHistoryExportOptions.current.includes(.sessions) && !SGHistoryExportOptions.current.includes(.otherData), "Sensitive account details enabled by default")
         let author = IndexPath(row: 6, section: 2)
@@ -648,6 +662,17 @@ import ImageIO
         select(1, 0)
         self.check(!button.isEnabled, "Empty selection enabled Start")
         await self.pause(450)
+        let emptySelectionRows = accountRows()
+        select(1, 5)
+        await self.pause(300)
+        self.check(accountRows() == emptySelectionRows, "Selecting devices moved account rows")
+        select(1, 6)
+        await self.pause(300)
+        self.check(accountRows() == emptySelectionRows, "Selecting other data moved account rows")
+        select(1, 6)
+        select(1, 5)
+        await self.pause(300)
+        self.check(accountRows() == emptySelectionRows, "Clearing account choices moved account rows")
         select(1, 5)
         select(1, 6)
         self.check(button.isEnabled && table.numberOfSections == 4 && SGHistoryExportOptions.current.exportTypes == 0x18, "Details require unrelated chat or attachment selection")
@@ -685,18 +710,20 @@ import ImageIO
         await self.pause(450)
         self.check(verified == 0 && button.title == (dark ? "Start" : "Начать"), "Stopped account export became shareable")
         tap()
-        await self.pause(950)
-        self.check(verified == 1 && button.title == (dark ? "Save" : "Сохранить"), "Profile and media export did not complete")
+        await self.waitForExport(button, dark: dark)
+        let ready = verified == 1 && button.title == (dark ? "Save" : "Сохранить")
+        self.check(ready, "Profile and media export did not complete (\(button.title ?? "nil"), verified \(verified))")
         self.check(takeoutRequests == 3 && sessionRequests == 2, "Retry or cancellation reused a previous export")
         self.check(abs(table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y - original) < 1, "Profile row moved on completion")
         if dark {
             granted = false
             screen.invalidateAccess()
             self.check(!button.isEnabled && !table.isUserInteractionEnabled, "Switched account retained export controls")
-        } else {
+        } else if ready {
             tap()
-            await self.pause(300)
-            self.check(verified == 2 && screen.presentedViewController == nil && button.title == "Начать", "Revoked permission opened Files")
+            await self.waitForExport(button, dark: dark)
+            self.check(verified == 2 && button.title == "Начать", "Save did not recheck and reject revoked permission")
+            self.check(screen.presentedViewController == nil, "Revoked permission opened Files")
         }
         await self.pause(600)
         host.dismiss(animated: true)
@@ -843,8 +870,12 @@ import ImageIO
                 self.failures.append(String(describing: error))
             }
             let result: [String: Any] = ["passed": self.failures.isEmpty, "failures": self.failures, "checks": self.checks, "scale": scene.screen.scale]
-            let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
-            try data.write(to: self.documents.appendingPathComponent("export-result.json"), options: .atomic)
+            do {
+                let data = try JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys])
+                try data.write(to: self.documents.appendingPathComponent("export-result.json"), options: .atomic)
+            } catch {
+                fatalError("Could not write simulator report: \(error)")
+            }
         }
     }
 }
