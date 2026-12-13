@@ -75,6 +75,8 @@ struct SGInlineResultsTests {
             precondition(poll(isPublic, restricted: true) == .unavailable)
             precondition(poll(isPublic, total: 0) == .unavailable)
             precondition(poll(isPublic, total: nil) == .unavailable)
+            precondition(poll(isPublic, closed: true, total: nil) == .unavailable)
+            precondition(poll(isPublic, closed: true, total: 0) == .unavailable)
             precondition(poll(isPublic, counts: false) == .unavailable)
             precondition(poll(isPublic, voted: true) == (isPublic ? .nativeResults : .unavailable))
             precondition(poll(isPublic, hidden: true, closed: true) == (isPublic ? .nativeResults : .unavailable))

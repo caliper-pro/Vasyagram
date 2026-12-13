@@ -3045,7 +3045,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                             } else if isClosed || isRestricted {
                                 optionResult = ChatMessagePollOptionResult(normalized: 0, percent: 0, count: 0, recentVoterPeerIds: recentVoterPeerIds)
                             }
-                        } else if isClosed || isRestricted {
+                        } else if isClosed || (isRestricted && !resultsHidden) {
                             optionResult = ChatMessagePollOptionResult(normalized: 0, percent: 0, count: 0, recentVoterPeerIds: recentVoterPeerIds)
                         }
                         
@@ -3055,7 +3055,7 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
                         }
                         
                         var forceSelected: Bool?
-                        if !votedFor.isEmpty && optionResult == nil {
+                        if (!votedFor.isEmpty || isRestricted) && optionResult == nil {
                             forceSelected = votedFor.contains(option.opaqueIdentifier)
                         }
                         
@@ -3599,8 +3599,9 @@ public class ChatMessagePollBubbleContentNode: ChatMessageBubbleContentNode {
         }
         
         let isClosed = isPollEffectivelyClosed(message: EngineMessage(item.message), poll: poll)
-        let hasResults = poll.results.voters?.contains { $0.selected && $0.count != nil } ?? false
-        if poll.kind.multipleAnswers && !isClosed && !hasResults && (resultsAction == .unavailable || hasSelectedOptions) && poll.pollId.namespace == Namespaces.Media.CloudPoll {
+        let hasVoted = poll.results.voters?.contains { $0.selected } ?? false
+        let isRestricted = item.associatedData.isPollVotingRestricted(poll: poll, accountTestingEnvironment: item.context.account.testingEnvironment, currentTimestamp: Int32(Date().timeIntervalSince1970))
+        if poll.kind.multipleAnswers && !isClosed && !hasVoted && !isRestricted && self.resultsPreview == nil && (resultsAction == .unavailable || hasSelectedOptions) && poll.pollId.namespace == Namespaces.Media.CloudPoll {
             self.votersNode.isHidden = true
             self.buttonViewResultsTextNode.isHidden = true
             self.buttonSaveTextNode.isHidden = true
