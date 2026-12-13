@@ -12,6 +12,7 @@ public struct SGHistoryExportOptions: Codable, Equatable {
 
     public enum Category: Int, CaseIterable {
         case profile = 0x001, contacts = 0x004, profilePictures = 0x002, stories = 0x800, profileMusic = 0x1000
+        case sessions = 0x008, otherData = 0x010
         case personalChats = 0x020, botChats = 0x040, privateGroups = 0x080, publicGroups = 0x100
         case privateChannels = 0x200, publicChannels = 0x400
 
@@ -19,7 +20,7 @@ public struct SGHistoryExportOptions: Codable, Equatable {
         public static let groupsChannelsMask = privateGroups.rawValue | publicGroups.rawValue | privateChannels.rawValue | publicChannels.rawValue
         public static let chatsMask = directMask | groupsChannelsMask
         public static let assetsMask = profilePictures.rawValue | stories.rawValue | profileMusic.rawValue
-        public static let supportedMask = profile.rawValue | contacts.rawValue | assetsMask | chatsMask
+        public static let supportedMask = Self.allCases.reduce(0) { $0 | $1.rawValue }
         public var isChat: Bool { self.rawValue & Self.chatsMask != 0 }
     }
 

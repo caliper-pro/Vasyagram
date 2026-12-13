@@ -60,7 +60,7 @@ final class SGHistoryExport {
         let next: Int32?
     }
 
-    enum Failure: Error { case unavailable, empty, storage }
+    enum Failure: Error { case unavailable, empty, storage, takeoutDelay(Int32), takeoutTooLarge, invalidTakeout }
 
     private struct Entry: Codable {
         let id: Int32
@@ -77,7 +77,7 @@ final class SGHistoryExport {
     private(set) var files = 0
     private(set) var skippedFiles = 0
     private(set) var output: URL?
-    private(set) var accountCounts: (contacts: Int?, chats: Int?, assets: Int?)?
+    private(set) var accountCounts: (contacts: Int?, chats: Int?, assets: Int?, sessions: Int?, hasOtherData: Bool?)?
     private(set) var verify: (@MainActor () async throws -> Void)?
 
     private init(folderName: String) { self.folderName = folderName }
@@ -280,7 +280,53 @@ extension SGHistoryExport {
         var pinned: Bool? = nil
     }
 
-    typealias AssetLoad = @MainActor (Options.Category, Int32) async throws -> (items: [Asset], next: Int32?)
+    typealias AssetLoad = @MainActor (Options.Category, Int64) async throws -> (items: [Asset], next: Int64?)
+
+    struct Session: Encodable {
+        let created: Date
+        let lastActive: Date
+        let lastIp: String
+        let lastRegion: String
+        let platform: String
+        var lastCountry: String? = nil
+        var applicationName: String? = nil
+        var applicationVersion: String? = nil
+        var deviceModel: String? = nil
+        var systemVersion: String? = nil
+        var domainName: String? = nil
+        var botUsername: String? = nil
+        var browser: String? = nil
+    }
+
+    typealias Sessions = (devices: [Session], websites: [Session])
+
+    struct Takeout {
+        let part: @MainActor (_ offset: Int64, _ limit: Int32) async throws -> Data
+        let finish: @MainActor () async throws -> Void
+        let cancel: () -> Void
+
+        /// Telegram returns one JSON document, independent of chat attachment preferences.
+        /// Bound the memory used by the parser and stop on the first short chunk, including EOF.
+        static let maxBytes = 16 * 1024 * 1024
+
+        func read() async throws -> Data {
+            let limit = 128 * 1024
+            var data = Data()
+            while true {
+                try Task.checkCancellation()
+                let chunk = try await self.part(Int64(data.count), Int32(limit))
+                try Task.checkCancellation()
+                guard chunk.count <= limit else { throw Failure.invalidTakeout }
+                guard data.count + chunk.count <= Self.maxBytes else { throw Failure.takeoutTooLarge }
+                data.append(chunk)
+                if chunk.count < limit { break }
+            }
+            if data.isEmpty { return data }
+            guard let value = try? JSONSerialization.jsonObject(with: data), value is [String: Any] || value is [Any],
+                  let json = try? JSONSerialization.data(withJSONObject: value) else { throw Failure.invalidTakeout }
+            return json
+        }
+    }
 
     struct AccountSource {
         let profile: @MainActor () async throws -> Person
@@ -288,6 +334,8 @@ extension SGHistoryExport {
         let dialogs: @MainActor () async throws -> [Dialog]
         let verify: @MainActor () async throws -> Void
         var assets: AssetLoad = { _, _ in throw Failure.unavailable }
+        var sessions: @MainActor () async throws -> Sessions = { throw Failure.unavailable }
+        var takeout: @MainActor () async throws -> Takeout = { throw Failure.unavailable }
     }
 
     private struct Index: Encodable {
@@ -314,6 +362,8 @@ extension SGHistoryExport {
         var profilePictures: [AssetEntry]?
         var stories: [AssetEntry]?
         var profileMusic: [AssetEntry]?
+        var sessions: [Session]?
+        var webSessions: [Session]?
         var chats: [Chat]?
     }
 
@@ -330,13 +380,22 @@ extension SGHistoryExport {
         func date(_ timestamp: Int32) -> String { formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp))) }
         var entries: [Index.AssetEntry] = []
         var seen = Set<Int64>()
-        var cursor: Int32 = 0
+        var photoCursors = Set<Int64>()
+        var cursor: Int64 = 0
         while true {
             try Task.checkCancellation()
             let page = try await load(category, cursor)
             if let next = page.next {
-                // Story IDs descend. The other APIs use an increasing offset into the raw list.
-                guard next > 0, category == .stories ? (cursor == 0 || next < cursor) : next > cursor else { throw Failure.unavailable }
+                // Photo IDs are opaque, story IDs descend, music offsets increase.
+                switch category {
+                case .profilePictures:
+                    guard next != 0, photoCursors.insert(next).inserted else { throw Failure.unavailable }
+                case .stories:
+                    guard next > 0, cursor == 0 || next < cursor else { throw Failure.unavailable }
+                case .profileMusic:
+                    guard next > cursor else { throw Failure.unavailable }
+                default: throw Failure.unavailable
+                }
             }
             for item in page.items {
                 try Task.checkCancellation()
@@ -369,6 +428,18 @@ extension SGHistoryExport {
         let result = SGHistoryExport(folderName: "Account")
         try FileManager.default.createDirectory(at: result.folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
         var index = Index()
+        // Start before any expensive downloads, so the server's waiting period is shown immediately.
+        let takeout = options.includes(.otherData) ? try await source.takeout() : nil
+        var finished = false
+        defer { if !finished { takeout?.cancel() } }
+        let otherData = try await takeout?.read()
+        try Task.checkCancellation()
+        if options.includes(.sessions) {
+            let sessions = try await source.sessions()
+            index.sessions = sessions.devices
+            index.webSessions = sessions.websites
+        }
+        try Task.checkCancellation()
         if options.includes(.profile) { index.personalInformation = try await source.profile() }
         try Task.checkCancellation()
         if options.includes(.contacts) { index.contacts = try await source.contacts() }
@@ -393,23 +464,38 @@ extension SGHistoryExport {
             index.chats = chats
         }
         let assets = [index.profilePictures, index.stories, index.profileMusic].compactMap { $0?.count }
-        guard index.personalInformation != nil || index.contacts != nil || !assets.isEmpty || result.count > 0 else { throw Failure.empty }
-        result.accountCounts = (index.contacts?.count, index.chats?.count, assets.isEmpty ? nil : assets.reduce(0, +))
+        guard index.personalInformation != nil || index.contacts != nil || !assets.isEmpty || result.count > 0 || index.sessions != nil || otherData != nil else { throw Failure.empty }
+        let sessionCount = index.sessions.map { $0.count + (index.webSessions?.count ?? 0) }
+        result.accountCounts = (index.contacts?.count, index.chats?.count, assets.isEmpty ? nil : assets.reduce(0, +), sessionCount, otherData.map { !$0.isEmpty })
         result.verify = source.verify
         try Task.checkCancellation()
-        try result.writeIndex(index, format: options.exportFormat, russian: russian)
+        try result.writeIndex(index, otherData: otherData, format: options.exportFormat, russian: russian)
         try result.archive()
         try Task.checkCancellation()
         try await source.verify()
         try Task.checkCancellation()
+        try await takeout?.finish()
+        finished = true
+        try Task.checkCancellation()
         return result
     }
 
-    private func writeIndex(_ index: Index, format: Options.Format, russian: Bool) throws {
+    private func writeIndex(_ index: Index, otherData: Data?, format: Options.Format, russian: Bool) throws {
         if format != .html {
             let encoder = JSONEncoder()
             encoder.keyEncodingStrategy = .convertToSnakeCase
-            try encoder.encode(index).write(to: self.folder.appendingPathComponent("result.json"), options: .completeFileProtection)
+            encoder.dateEncodingStrategy = .iso8601
+            var json = try encoder.encode(index)
+            if let otherData {
+                // Append the validated JSON verbatim. Telegram's keys must not be snake-cased.
+                guard json.last == 125 else { throw Failure.storage }
+                json.removeLast()
+                if json.count > 1 { json.append(44) }
+                json.append(contentsOf: "\"other_data\":".utf8)
+                json.append(otherData.isEmpty ? Data("{}".utf8) : otherData)
+                json.append(125)
+            }
+            try json.write(to: self.folder.appendingPathComponent("result.json"), options: .completeFileProtection)
         }
         guard format != .json else { return }
         func person(_ item: Person) -> String {
@@ -428,6 +514,31 @@ extension SGHistoryExport {
         if let contacts = index.contacts {
             html += "<h1>\(russian ? "Контакты" : "Contacts") (\(contacts.count))</h1>"
             for contact in contacts { html += person(contact) }
+        }
+        let dates = ISO8601DateFormatter()
+        for (title, entries) in [(russian ? "Устройства" : "Devices", index.sessions), (russian ? "Сайты" : "Websites", index.webSessions)] {
+            guard let entries else { continue }
+            html += "<h1>\(title) (\(entries.count))</h1>"
+            for item in entries {
+                let fields: [String?] = [item.deviceModel, item.platform, item.systemVersion, item.applicationName, item.applicationVersion,
+                                         item.domainName, item.botUsername.map { "@" + $0 }, item.browser, item.lastIp, item.lastCountry, item.lastRegion]
+                let details = fields.compactMap { $0 }.filter { !$0.isEmpty }.map { "<bdi>\(escaped($0))</bdi>" }
+                html += "<p>" + details.joined(separator: " · ")
+                html += (russian ? "<br>Вход " : "<br>Created ") + dates.string(from: item.created)
+                html += (russian ? "<br>Последняя активность " : "<br>Last active ") + dates.string(from: item.lastActive) + "</p>\n"
+            }
+        }
+        if let otherData {
+            html += russian ? "<h1>Прочие данные</h1>" : "<h1>Other data</h1>"
+            if otherData.isEmpty {
+                html += russian ? "<p>Нет данных</p>" : "<p>No data</p>"
+            } else {
+                let path = "lists/other_data.json"
+                let target = self.folder.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete])
+                try otherData.write(to: target, options: .completeFileProtection)
+                html += "<p><a download href=\"\(path)\">\(path)</a></p>"
+            }
         }
         for (title, entries) in [(russian ? "Фото профиля" : "Profile photos", index.profilePictures),
                                  (russian ? "Мои истории" : "My stories", index.stories),

@@ -200,9 +200,17 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
                 self.status = self.summary(document)
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                if case SGHistoryExport.Failure.empty = error {
+                switch error {
+                case SGHistoryExport.Failure.empty:
                     self.status = self.isAccount ? self.text("Нет доступных данных для экспорта.", "No eligible data to export.") : self.text("Нет доступных сообщений для экспорта.", "No eligible messages to export.")
-                } else {
+                case let SGHistoryExport.Failure.takeoutDelay(seconds):
+                    let date = DateFormatter.localizedString(from: Date(timeIntervalSinceNow: TimeInterval(seconds)), dateStyle: .short, timeStyle: .medium)
+                    self.status = self.text("Telegram готовит прочие данные. Повторите после \(date) или снимите этот флажок.", "Telegram is preparing other data. Retry after \(date) or deselect Other data.")
+                case SGHistoryExport.Failure.takeoutTooLarge:
+                    self.status = self.text("Файл прочих данных слишком велик. Снимите флажок «Прочие данные» и повторите экспорт.", "The other data file is too large. Deselect Other data and try again.")
+                case SGHistoryExport.Failure.invalidTakeout:
+                    self.status = self.text("Telegram вернул повреждённый файл прочих данных. Повторите экспорт.", "Telegram returned invalid JSON for Other data. Try again.")
+                default:
                     self.status = self.text("Не удалось подготовить экспорт. Проверьте доступ к данным, соединение и место на устройстве.", "Couldn’t prepare the export. Check access, connection and available storage.")
                 }
             }
@@ -218,6 +226,10 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             if self.options.includes(.profile) { parts.append(self.text("Профиль", "Profile")) }
             if let contacts = counts.contacts { parts.append(self.text("Контактов \(contacts)", "Contacts \(contacts)")) }
             if let assets = counts.assets { parts.append(self.text("Медиа \(assets)", "Media items \(assets)")) }
+            if let sessions = counts.sessions { parts.append(self.text("Сеансов \(sessions)", "Sessions \(sessions)")) }
+            if let hasOtherData = counts.hasOtherData {
+                parts.append(hasOtherData ? self.text("Прочие данные", "Other data") : self.text("Прочих данных нет", "No other data"))
+            }
             if let chats = counts.chats { parts.append(self.text("Чатов \(chats)", "Chats \(chats)")) }
         }
         if document.count > 0 {
@@ -269,6 +281,12 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
             if self.options.includes(.profileMusic) {
                 notes.append(self.text("Чтобы скачать музыку вместе со списком треков, включите «Файлы» во вложениях.", "To download music with the track list, enable Files under Attachments."))
             }
+            if self.options.includes(.sessions) {
+                notes.append(self.text("В список сеансов входят IP-адреса и время входа.", "Session details include IP addresses and sign-in times."))
+            }
+            if self.options.includes(.otherData) {
+                notes.append(self.text("Telegram может отложить выдачу прочих данных.", "Telegram may delay access to other data."))
+            }
             return notes.isEmpty ? nil : notes.joined(separator: " ")
         }
         if self.sections[section] == .chats && self.options.hasGroupsOrChannels {
@@ -307,6 +325,8 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
                 case .profilePictures: cell.textLabel?.text = self.text("Фото профиля", "Profile photos")
                 case .stories: cell.textLabel?.text = self.text("Мои истории", "My stories")
                 case .profileMusic: cell.textLabel?.text = self.text("Музыка профиля", "Profile music")
+                case .sessions: cell.textLabel?.text = self.text("Устройства и сайты", "Devices and websites")
+                case .otherData: cell.textLabel?.text = self.text("Прочие данные", "Other data")
                 case .personalChats: cell.textLabel?.text = self.text("Личные чаты", "Private chats")
                 case .botChats: cell.textLabel?.text = self.text("Чаты с ботами", "Bot chats")
                 case .privateGroups: cell.textLabel?.text = self.text("Частные группы", "Private groups")

@@ -276,6 +276,7 @@ import UIKit
         self.check(period.timestamps == (0 ..< Int32.max), "Clearing the dates left a hidden range")
         try await self.testAccountFiles(photo: photo, size: Int64(image.count))
         try await self.testAccountMedia(photo: photo, size: Int64(image.count))
+        try await self.testAccountDetails()
     }
 
     private func testAccountFiles(photo: URL, size: Int64) async throws {
@@ -359,7 +360,7 @@ import UIKit
         try wav.write(to: audio)
         defer { try? FileManager.default.removeItem(at: audio) }
         var downloads: [String] = []
-        var cursors: [Category: [Int32]] = [:]
+        var cursors: [Category: [Int64]] = [:]
         let picture = Export.Attachment(kind: .photo, size: size, mimeType: "image/jpeg", load: {
             downloads.append("photo")
             return photo
@@ -377,18 +378,20 @@ import UIKit
             cursors[category, default: []].append(cursor)
             let avatar = Export.Asset(id: 5, timestamp: 1, attachment: picture)
             switch (category, cursor) {
-            case (.profilePictures, 0): return ([avatar], 100)
-            case (.profilePictures, 100): return ([avatar, .init(id: 9, timestamp: 2, attachment: missing)], nil)
+            case (.profilePictures, 0): return ([avatar], 8_000_000_000)
+            case (.profilePictures, 8_000_000_000): return ([avatar, .init(id: 9, timestamp: 2, attachment: missing)], 9)
+            case (.profilePictures, 9): return ([], nil)
             case (.stories, 0): return ([], 60)
             case (.stories, 60): return ([.init(id: 8, timestamp: 3, attachment: large)], 8)
-            case (.stories, 8): return ([.init(id: 5, timestamp: 4, attachment: picture, text: "<script>story</script>", expires: 60, pinned: true)], nil)
-            case (.profileMusic, 0): return ([], 32)
-            case (.profileMusic, 32): return ([.init(id: 5, timestamp: 5, attachment: track, text: "A & B — ../song")], nil)
+            case (.stories, 8): return ([.init(id: 5, timestamp: 4, attachment: picture, text: "<script>story</script>", expires: 60, pinned: true)], 5)
+            case (.stories, 5): return ([], nil)
+            case (.profileMusic, 0): return ([], 100)
+            case (.profileMusic, 100): return ([.init(id: 5, timestamp: 5, attachment: track, text: "A & B — ../song")], nil)
             default: throw Export.Failure.unavailable
             }
         })
         let media = try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
-        self.check(cursors == [.profilePictures: [0, 100], .stories: [0, 60, 8], .profileMusic: [0, 32]], "Empty or filtered media page ended pagination")
+        self.check(cursors == [.profilePictures: [0, 8_000_000_000, 9], .stories: [0, 60, 8, 5], .profileMusic: [0, 100]], "Empty or filtered media page ended pagination")
         self.check(downloads == ["photo", "photo"] && media.files == 2 && media.skippedFiles == 2, "Profile media filtering or deduplication failed")
         self.check(media.accountCounts?.assets == 5 && media.count == 0 && media.accountCounts?.chats == nil, "Media-only account counts")
         guard let zip = media.output else { throw Export.Failure.storage }
@@ -407,12 +410,108 @@ import UIKit
         try FileManager.default.copyItem(at: musicZip, to: self.documents.appendingPathComponent("account-music.zip"))
         for category in [Category.profileMusic, .profilePictures, .stories] {
             options.exportTypes = category.rawValue
-            source.assets = { _, cursor in ([], cursor == 0 ? 10 : (category == .stories ? 11 : 9)) }
+            source.assets = { _, cursor in
+                if category == .profilePictures { return ([], cursor == 10 ? 9 : 10) }
+                return ([], cursor == 0 ? 10 : (category == .stories ? 11 : 9))
+            }
             do {
                 _ = try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
-                self.failures.append("Reversed account media cursor was accepted")
+                self.failures.append("Invalid or cyclic account media cursor was accepted")
             } catch Export.Failure.unavailable {}
         }
+    }
+
+    private func testAccountDetails() async throws {
+        typealias Export = SGHistoryExport
+        typealias Category = SGHistoryExportOptions.Category
+        var options = SGHistoryExportOptions()
+        options.exportFormat = .both
+        options.exportTypes = Category.sessions.rawValue | Category.otherData.rawValue
+        let created = Date(timeIntervalSince1970: 1)
+        let active = Date(timeIntervalSince1970: 2)
+        let device = Export.Session(created: created, lastActive: active, lastIp: "192.0.2.1", lastRegion: "North", platform: "iOS",
+            lastCountry: "Test", applicationName: "A & B", applicationVersion: "2", deviceModel: "<Phone>", systemVersion: "26")
+        let site = Export.Session(created: created, lastActive: active, lastIp: "2001:db8::1", lastRegion: "East", platform: "Web",
+            domainName: "example.org", botUsername: "demo_bot", browser: "<script>browser</script>")
+        var events: [String] = []
+        var allowed = true
+        var payload = Data(repeating: 32, count: 128 * 1024)
+        payload.append(contentsOf: #"{"CaseSensitive":[3,true,"<script>other</script>","Привет"]}"#.utf8)
+        let takeout = Export.Takeout(part: { offset, limit in
+            events.append("part \(offset)")
+            return Data(payload.dropFirst(Int(offset)).prefix(Int(limit)))
+        }, finish: { events.append("finish") }, cancel: { events.append("cancel") })
+        var source = Export.AccountSource(profile: { throw Export.Failure.unavailable }, contacts: { throw Export.Failure.unavailable },
+            dialogs: { throw Export.Failure.unavailable }, verify: {
+                events.append("verify")
+                if !allowed { throw Export.Failure.unavailable }
+            }, sessions: {
+                events.append("sessions")
+                return ([device], [site])
+            }, takeout: { takeout })
+        func build() async throws -> Export {
+            try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
+        }
+        let details = try await build()
+        self.check(events == ["part 0", "part 131072", "sessions", "verify", "finish"], "Takeout was incomplete or finished before verification")
+        self.check(details.accountCounts?.sessions == 2 && details.accountCounts?.hasOtherData == true && details.accountCounts?.chats == nil, "Session and other data counts")
+        guard let url = details.output else { throw Export.Failure.storage }
+        try FileManager.default.copyItem(at: url, to: self.documents.appendingPathComponent("account-details.zip"))
+        options.exportTypes = Category.sessions.rawValue
+        options.exportFormat = .html
+        events.removeAll()
+        let devices = try await build()
+        self.check(events == ["sessions", "verify"] && devices.accountCounts?.hasOtherData == nil, "Sessions alone requested a Takeout")
+        options.exportTypes = Category.otherData.rawValue
+        options.exportFormat = .json
+        payload = Data("[1,2]".utf8)
+        events.removeAll()
+        let array = try await build()
+        self.check(events == ["part 0", "verify", "finish"] && array.accountCounts?.sessions == nil, "Other data alone fetched sessions")
+        guard let arrayURL = array.output else { throw Export.Failure.storage }
+        try FileManager.default.copyItem(at: arrayURL, to: self.documents.appendingPathComponent("account-other.zip"))
+        payload = Data()
+        let empty = try await build()
+        self.check(empty.accountCounts?.hasOtherData == false, "An empty Takeout was not distinguished from an error")
+        for text in ["{", "12", "<html>"] {
+            events.removeAll()
+            payload = Data(text.utf8)
+            do {
+                _ = try await build()
+                self.failures.append("Invalid Takeout became shareable")
+            } catch Export.Failure.invalidTakeout {}
+            self.check(events == ["part 0", "cancel"], "Invalid response did not close the export")
+        }
+        payload = Data("{}".utf8)
+        allowed = false
+        events.removeAll()
+        do {
+            _ = try await build()
+            self.failures.append("Revoked Takeout became shareable")
+        } catch Export.Failure.unavailable {}
+        self.check(events == ["part 0", "verify", "cancel"], "Revoked Takeout was marked successful")
+        allowed = true
+        let fullChunk = Data(repeating: 32, count: 128 * 1024)
+        source.takeout = { .init(part: { offset, _ in
+            offset < Export.Takeout.maxBytes ? fullChunk : Data([32])
+        }, finish: takeout.finish, cancel: takeout.cancel) }
+        events.removeAll()
+        do {
+            _ = try await build()
+            self.failures.append("Oversized Takeout became shareable")
+        } catch Export.Failure.takeoutTooLarge {}
+        self.check(events == ["cancel"], "Oversized Takeout not cancelled")
+        source.takeout = {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return takeout
+        }
+        events.removeAll()
+        let cancelled = Task { @MainActor in try await build() }
+        do {
+            _ = try await cancelled.value
+            self.failures.append("Cancelled Takeout became shareable")
+        } catch is CancellationError {}
+        self.check(events == ["cancel"], "Handle arriving after cancellation was used or leaked")
     }
 
     private func testHistoryScreen(host: UIViewController, dark: Bool) async {
@@ -480,6 +579,8 @@ import UIKit
     private func testAccountScreen(host: UIViewController, dark: Bool) async {
         SGHistoryExportOptions.current = SGHistoryExportOptions()
         var verified = 0
+        var takeoutRequests = 0
+        var sessionRequests = 0
         var granted = true
         let screen = SGHistoryExportController(account: dark ? "Account 123" : "Аккаунт 123", russian: !dark, valid: { granted }, makeSource: {
             .init(profile: {
@@ -488,7 +589,14 @@ import UIKit
             }, contacts: { [] }, dialogs: { [] }, verify: {
                 verified += 1
                 if verified > 1 { throw SGHistoryExport.Failure.unavailable }
-            }, assets: { _, _ in ([], nil) })
+            }, assets: { _, _ in ([], nil) }, sessions: {
+                sessionRequests += 1
+                return ([], [])
+            }, takeout: {
+                takeoutRequests += 1
+                if takeoutRequests == 1 { throw SGHistoryExport.Failure.takeoutDelay(3600) }
+                return .init(part: { _, _ in Data("{}".utf8) }, finish: {}, cancel: {})
+            })
         })
         let navigation = UINavigationController(rootViewController: screen)
         navigation.overrideUserInterfaceStyle = dark ? .dark : .light
@@ -505,7 +613,8 @@ import UIKit
             screen.tableView(table, didSelectRowAt: IndexPath(row: row, section: section))
             table.layoutIfNeeded()
         }
-        self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 1) == 5 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
+        self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 1) == 7 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
+        self.check(!SGHistoryExportOptions.current.includes(.sessions) && !SGHistoryExportOptions.current.includes(.otherData), "Sensitive account details enabled by default")
         let author = IndexPath(row: 6, section: 2)
         table.scrollToRow(at: author, at: .middle, animated: true)
         await self.pause(650)
@@ -526,6 +635,17 @@ import UIKit
         select(1, 0)
         self.check(!button.isEnabled, "Empty selection enabled Start")
         await self.pause(450)
+        select(1, 5)
+        select(1, 6)
+        self.check(button.isEnabled && table.numberOfSections == 4 && SGHistoryExportOptions.current.exportTypes == 0x18, "Details require unrelated chat or attachment selection")
+        await self.pause(500)
+        tap()
+        await self.pause(650)
+        let labels = table.cellForRow(at: IndexPath(row: 0, section: 0))?.contentView.subviews.compactMap { $0 as? UILabel }
+        let delay = labels?.first(where: { !$0.isHidden })?.text ?? ""
+        self.check(delay.contains(dark ? "Retry after" : "Повторите после") && delay.contains(":"), "Missing Takeout retry time")
+        self.check(takeoutRequests == 1 && sessionRequests == 0 && verified == 0 && button.title == (dark ? "Start" : "Начать"), "Delayed export requested other categories or enabled Save")
+        await self.pause(400)
         select(1, 2)
         select(1, 3)
         self.check(button.isEnabled && table.numberOfSections == 5 && table.numberOfRows(inSection: 4) == 1, "Photos and stories should only have a size limit")
@@ -552,6 +672,7 @@ import UIKit
         tap()
         await self.pause(950)
         self.check(verified == 1 && button.title == (dark ? "Save" : "Сохранить"), "Profile and media export did not complete")
+        self.check(takeoutRequests == 3 && sessionRequests == 2, "Retry or cancellation reused a previous export")
         self.check(abs(table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y - original) < 1, "Profile row moved on completion")
         if dark {
             granted = false

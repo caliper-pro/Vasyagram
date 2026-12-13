@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory() as work:
     simctl('install', app)
     documents = pathlib.Path(simctl('get_app_container', bundle, 'data')) / 'Documents'
     artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip',
-                 'account.zip', 'account-media.zip', 'account-music.zip']
+                 'account.zip', 'account-media.zip', 'account-music.zip', 'account-details.zip', 'account-other.zip']
     for name in [*artifacts, 'export-start', 'export-ready']:
         (documents / name).unlink(missing_ok=True)
     try:
@@ -177,6 +177,29 @@ with tempfile.TemporaryDirectory() as work:
             assert archive.read(folder + track['file']).startswith(b'RIFF\x28\x00\x00\x00WAVE')
             assert not any('..' in name for name in archive.namelist())
         print('Account media ZIPs verified: story expiry, size limits, track list, downloads and links')
+        with zipfile.ZipFile(documents / 'account-details.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('index.html') for path in archive.namelist() if path.endswith('index.html')]
+            html = archive.read(folder + 'index.html').decode()
+            result = json.loads(archive.read(folder + 'result.json'))
+            assert set(result) == {'sessions', 'web_sessions', 'other_data'}
+            device, = result['sessions']
+            website, = result['web_sessions']
+            dates = {'created': '1970-01-01T00:00:01Z', 'last_active': '1970-01-01T00:00:02Z'}
+            assert device == dict(dates, last_ip='192.0.2.1', last_region='North', last_country='Test', platform='iOS',
+                                  system_version='26', application_name='A & B', application_version='2', device_model='<Phone>')
+            assert website == dict(dates, last_ip='2001:db8::1', last_region='East', platform='Web', domain_name='example.org',
+                                   bot_username='demo_bot', browser='<script>browser</script>')
+            assert '<script>' not in html and '&lt;Phone&gt;' in html and 'A &amp; B' in html and '@demo_bot' in html
+            assert '&lt;script&gt;browser&lt;/script&gt;' in html and 'href="lists/other_data.json"' in html
+            assert result['other_data'] == {'CaseSensitive': [3, True, '<script>other</script>', 'Привет']}
+            assert json.loads(archive.read(folder + 'lists/other_data.json')) == result['other_data']
+            assert {p for p in archive.namelist() if not p.endswith('/')} == {folder + p for p in ['index.html', 'result.json', 'lists/other_data.json']}
+        with zipfile.ZipFile(documents / 'account-other.zip') as archive:
+            assert archive.testzip() is None
+            index, = [p for p in archive.namelist() if not p.endswith('/')]
+            assert index.endswith('result.json') and json.loads(archive.read(index)) == {'other_data': [1, 2]}
+        print('Account details validated with separate website and device fields and an intact Takeout document')
     finally:
         for name in artifacts:
             if (documents / name).is_file():

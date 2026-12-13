@@ -15,6 +15,12 @@
       "expected": "The sheet moves as one in both themes and the account rows stay still during progress. Photos and stories show the size limit only. Music adds Files. The indexes contain each eligible item once, relative links and skip reasons. Files controls audio downloads without suppressing the track list. Reposts, protected and spoiler stories stay out. A changed story prevents saving the prepared archive."
     },
     {
+      "id": "account_export_details",
+      "state": "not_run",
+      "steps": "On a test account with a website login, select Devices and websites and Other data separately and together in both themes. Check HTML, JSON and both formats. Try an account with a Telegram waiting period, deselect Other data and retry. Stop during initialization and during a download, then switch accounts before saving.",
+      "expected": "Both categories start off. No attachment choices appear for these categories alone. The sheet moves as one and the rows stay still when status changes. A delay shows the local retry time. Device and website lists contain only display metadata. Supplemental JSON retains its structure in result.json and opens from the HTML index when available. Stopping closes the Takeout. An incomplete or stale export cannot be saved."
+    },
+    {
       "id": "account_export_access",
       "state": "not_run",
       "steps": "Stop an account export during a download. Change account or revoke chat access during export and again before Save. Change the categories after completion. Restore an older schema 3 settings backup then one with custom export categories.",

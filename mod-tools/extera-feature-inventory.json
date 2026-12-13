@@ -1520,9 +1520,9 @@
     {
       "android_key": "exportTypes",
       "android_type": "IntegerPref",
-      "status": "partial_iOS",
-      "ios_detail": "Account export includes profile fields, Telegram contacts, profile pictures, own archived stories, saved music and six categories of cloud chats including pins and archived dialogs. Stories are checked again before saving. Profile music includes track metadata and optional downloads under Files. Sessions and other account data are pending.",
-      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift", "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
+      "status": "adapted_iOS",
+      "ios_detail": "The 13 account categories include profile fields, Telegram contacts, profile pictures, own archived stories, saved music, six cloud chat types, device and website metadata, and supplemental Takeout JSON. Sessions and Other data default to off. Story permissions are checked again before saving. Profile music supports metadata and optional Files downloads.",
+      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExportTakeout.swift", "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
     },
     {
       "android_key": "exportFullChats",
@@ -1711,7 +1711,7 @@
       "id": "export",
       "status": "partial",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
-      "note": "Selection → Share supports local PNGs. Holding a chat or forum topic avatar opens history export with inclusive local date ranges, media downloads, HTML, JSON and ZIP. Supergroups include their linked basic group's available history with distinct negative IDs. Account export supports profile fields, Telegram contacts, profile photos, own archived stories, saved music and selected categories of cloud chats. Protected, temporary, hidden and unsupported messages are skipped. Additional account categories and on-device checks remain pending."
+      "note": "Selection → Share supports local PNGs. Holding a chat or forum topic avatar opens history export with inclusive local date ranges, media downloads, HTML, JSON and ZIP. Supergroups include their linked basic group's available history with distinct negative IDs. Account export supports all 13 category bits. Supplemental JSON uses a dedicated Takeout with a 16 MiB limit. Contacts cover Telegram users, and chat history covers accessible cloud dialogs. Protected, temporary, hidden and unsupported messages are skipped. Live server and on-device checks remain pending."
     },
     {
       "id": "plugins",

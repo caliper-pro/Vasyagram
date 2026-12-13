@@ -77,24 +77,58 @@ public extension TelegramEngine.Messages {
         |> `catch` { _ -> Signal<[EnginePeer]?, NoError> in .single(nil) }
     }
 
-    /// Advance by the server's raw count, including deleted and unrenderable records.
-    func accountExportPhotos(offset: Int32) -> Signal<(items: [(image: TelegramMediaImage, date: Int32)], next: Int32?)?, NoError> {
-        typealias Page = (items: [(image: TelegramMediaImage, date: Int32)], next: Int32?)
-        guard offset >= 0 else { return .single(nil) }
-        return self.account.network.request(Api.functions.photos.getUserPhotos(userId: .inputUserSelf, offset: offset, maxId: 0, limit: 100))
+    typealias ExportDevice = (model: String, platform: String, version: String, app: String, appVersion: String, created: Int32, active: Int32, ip: String, country: String, region: String)
+    typealias ExportWebsite = (domain: String, bot: String?, browser: String, platform: String, created: Int32, active: Int32, ip: String, region: String)
+
+    /// Project just the display fields. Neither authorization identifiers nor API IDs leave Core.
+    func accountExportSessions() -> Signal<(devices: [ExportDevice], websites: [ExportWebsite])?, NoError> {
+        typealias Sessions = (devices: [ExportDevice], websites: [ExportWebsite])
+        let network = self.account.network
+        return combineLatest(network.request(Api.functions.account.getAuthorizations()), network.request(Api.functions.account.getWebAuthorizations()))
+        |> map { devices, websites -> Sessions? in
+            let list: [ExportDevice]
+            switch devices {
+            case let .authorizations(data):
+                list = data.authorizations.map { authorization -> ExportDevice in
+                    switch authorization {
+                    case let .authorization(item):
+                        return (item.deviceModel, item.platform, item.systemVersion, item.appName, item.appVersion, item.dateCreated, item.dateActive, item.ip, item.country, item.region)
+                    }
+                }
+            }
+            switch websites {
+            case let .webAuthorizations(data):
+                var bots: [Int64: String] = [:]
+                for case let .user(user) in data.users { bots[user.id] = user.username }
+                let sites = data.authorizations.map { authorization -> ExportWebsite in
+                    switch authorization {
+                    case let .webAuthorization(item):
+                        return (item.domain, bots[item.botId], item.browser, item.platform, item.dateCreated, item.dateActive, item.ip, item.region)
+                    }
+                }
+                return (list, sites)
+            }
+        }
+        |> `catch` { _ -> Signal<Sessions?, NoError> in .single(nil) }
+    }
+
+    /// Continue from the last raw photo ID, including deleted or unrenderable photos.
+    func accountExportPhotos(before: Int64) -> Signal<(items: [(image: TelegramMediaImage, date: Int32)], next: Int64?)?, NoError> {
+        typealias Page = (items: [(image: TelegramMediaImage, date: Int32)], next: Int64?)
+        return self.account.network.request(Api.functions.photos.getUserPhotos(userId: .inputUserSelf, offset: 0, maxId: before, limit: 100))
         |> map { result -> Page? in
             let photos: [Api.Photo]
-            let next: Int32?
             switch result {
-            case let .photos(data):
-                photos = data.photos
-                next = nil
-            case let .photosSlice(data):
-                photos = data.photos
-                let end = Int32(clamping: Int64(offset) + Int64(photos.count))
-                guard end > offset || end >= data.count else { return nil }
-                next = end < data.count ? end : nil
+            case let .photos(data): photos = data.photos
+            case let .photosSlice(data): photos = data.photos
             }
+            guard let last = photos.last else { return ([], nil) }
+            let next: Int64
+            switch last {
+            case let .photo(data): next = data.id
+            case let .photoEmpty(data): next = data.id
+            }
+            guard next != 0, next != before else { return nil }
             let items = photos.compactMap { photo -> (TelegramMediaImage, Int32)? in
                 guard case let .photo(data) = photo, let image = telegramMediaImageFromApiPhoto(photo) else { return nil }
                 return (image, data.date)
@@ -108,17 +142,17 @@ public extension TelegramEngine.Messages {
     func accountExportMusic(offset: Int32) -> Signal<(items: [(file: TelegramMediaFile, date: Int32)], next: Int32?)?, NoError> {
         typealias Page = (items: [(file: TelegramMediaFile, date: Int32)], next: Int32?)
         guard offset >= 0 else { return .single(nil) }
-        return self.account.network.request(Api.functions.users.getSavedMusic(id: .inputUserSelf, offset: offset, limit: 32, hash: 0))
+        let limit: Int32 = 100
+        return self.account.network.request(Api.functions.users.getSavedMusic(id: .inputUserSelf, offset: offset, limit: limit, hash: 0))
         |> map { result -> Page? in
             guard case let .savedMusic(data) = result else { return nil }
             let documents = data.documents
-            let end = Int32(clamping: Int64(offset) + Int64(documents.count))
-            guard end > offset || end >= data.count else { return nil }
+            guard let end = Int32(exactly: Int64(offset) + Int64(documents.count)) else { return nil }
             let items = documents.compactMap { document -> (TelegramMediaFile, Int32)? in
                 guard case let .document(data) = document, let file = telegramMediaFileFromApiDocument(document, altDocuments: nil), file.isMusic else { return nil }
                 return (file, data.date)
             }
-            return (items, end < data.count ? end : nil)
+            return (items, documents.count < Int(limit) ? nil : end)
         }
         |> `catch` { _ -> Signal<Page?, NoError> in .single(nil) }
     }
@@ -135,13 +169,16 @@ public extension TelegramEngine.Messages {
             request = account.network.request(Api.functions.stories.getStoriesByID(peer: .inputPeerSelf, id: ids))
         } else {
             guard before >= 0 else { return .single(nil) }
-            request = account.network.request(Api.functions.stories.getStoriesArchive(peer: .inputPeerSelf, offsetId: before, limit: 50))
+            request = account.network.request(Api.functions.stories.getStoriesArchive(peer: .inputPeerSelf, offsetId: before, limit: 100))
         }
         return request
         |> map { result -> Page? in
-            guard case let .stories(data) = result else { return nil }
-            let stories = data.stories
-            let next = ids == nil && stories.count >= 50 ? stories.last?.id : nil
+            let stories: [Api.StoryItem]
+            switch result {
+            case let .stories(data): stories = data.stories
+            }
+            // A short page can still have a successor. Only an empty archive page ends the walk.
+            let next = ids == nil ? stories.last?.id : nil
             if let next, next <= 0 || (before > 0 && next >= before) { return nil }
             let items = stories.compactMap { story -> AccountExportStory? in
                 guard case let .storyItem(item) = story, item.id > 0,

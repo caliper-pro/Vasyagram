@@ -28,7 +28,11 @@ import Foundation
         precondition(options.hasAccountAttachments && options.accountMediaChoices == [.file] && !options.hasGroupsOrChannels)
         options.exportTypes = Options.Category.contacts.rawValue
         precondition(!options.hasAccountAttachments && !options.hasChats && !options.hasGroupsOrChannels)
-        options.exportTypes |= 0x008
+        options.exportTypes = 0x018
+        precondition(options.isValid && options.includes(.sessions) && options.includes(.otherData))
+        precondition(!options.hasAccountAttachments && options.accountMediaChoices.isEmpty && !options.hasChats)
+        precondition(Options.Category.supportedMask == 0x1fff && Options.Category.allCases.count == 13)
+        options.exportTypes |= 0x2000
         precondition(!options.isValid)
         options.exportTypes = 0
         options.exportFullChats = -1

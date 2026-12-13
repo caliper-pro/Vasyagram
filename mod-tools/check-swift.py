@@ -204,6 +204,7 @@ paths += [
     "mod-tools/tests/SGHistoryExportOptionsTests.swift",
     "submodules/AccountContext/Sources/AccountContext.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift",
+    "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExportTakeout.swift",
     "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/SearchMessages.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerHistoryExport.swift",

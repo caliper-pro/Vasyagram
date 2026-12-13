@@ -69,7 +69,7 @@ import UIKit
             try await self.dialogs()
         }, verify: { try await self.verify() }, assets: { category, cursor in
             try await self.assets(category, cursor: cursor)
-        })
+        }, sessions: { try await self.sessions() }, takeout: { try await self.takeout() })
     }
 
     private func checkAccount() throws {
@@ -96,7 +96,49 @@ import UIKit
         return peers.compactMap { self.person($0) }
     }
 
-    private func assets(_ category: Category, cursor: Int32) async throws -> (items: [SGHistoryExport.Asset], next: Int32?) {
+    private func sessions() async throws -> SGHistoryExport.Sessions {
+        try self.checkAccount()
+        guard let response = try await sgExportValue(self.context.engine.messages.accountExportSessions()), let list = response else { throw Failure.unavailable }
+        try self.checkAccount()
+        func date(_ timestamp: Int32) -> Date { Date(timeIntervalSince1970: TimeInterval(timestamp)) }
+        let devices = list.devices.map { item in
+            SGHistoryExport.Session(created: date(item.created), lastActive: date(item.active), lastIp: item.ip, lastRegion: item.region,
+                platform: item.platform, lastCountry: item.country, applicationName: item.app, applicationVersion: item.appVersion,
+                deviceModel: item.model, systemVersion: item.version)
+        }
+        let websites = list.websites.map { item in
+            SGHistoryExport.Session(created: date(item.created), lastActive: date(item.active), lastIp: item.ip, lastRegion: item.region,
+                platform: item.platform, domainName: item.domain, botUsername: item.bot, browser: item.browser)
+        }
+        return (devices, websites)
+    }
+
+    private func takeout() async throws -> SGHistoryExport.Takeout {
+        try self.checkAccount()
+        guard let response = try await sgExportValue(self.context.engine.messages.accountExportOtherData()) else { throw Failure.unavailable }
+        try self.checkAccount()
+        switch response {
+        case let .delayed(seconds): throw Failure.takeoutDelay(seconds)
+        case .unavailable: throw Failure.unavailable
+        case let .ready(handle):
+            return .init(part: { offset, limit in
+                try self.checkAccount()
+                guard let part = try await sgExportValue(handle.part(offset: offset, limit: limit)) else { throw Failure.unavailable }
+                try self.checkAccount()
+                switch part {
+                case let .bytes(data): return data
+                case .tooLarge: throw Failure.takeoutTooLarge
+                case .unavailable: throw Failure.unavailable
+                }
+            }, finish: {
+                try self.checkAccount()
+                guard try await sgExportValue(handle.finish()) == true else { throw Failure.unavailable }
+                try self.checkAccount()
+            }, cancel: { handle.cancel() })
+        }
+    }
+
+    private func assets(_ category: Category, cursor: Int64) async throws -> (items: [SGHistoryExport.Asset], next: Int64?) {
         try self.checkAccount()
         let id = self.context.account.peerId
         if self.accountReference == nil {
@@ -109,7 +151,7 @@ import UIKit
         let messages = self.context.engine.messages
         switch category {
         case .profilePictures:
-            guard let response = try await sgExportValue(messages.accountExportPhotos(offset: cursor)), let page = response else { throw Failure.unavailable }
+            guard let response = try await sgExportValue(messages.accountExportPhotos(before: cursor)), let page = response else { throw Failure.unavailable }
             try self.checkAccount()
             let items = page.items.compactMap { item -> SGHistoryExport.Asset? in
                 let reference = AnyMediaReference.avatarList(peer: peer, media: item.image)
@@ -118,7 +160,7 @@ import UIKit
             }
             return (items, page.next)
         case .stories:
-            guard let response = try await sgExportValue(messages.accountExportStories(before: cursor)), let page = response else { throw Failure.unavailable }
+            guard let before = Int32(exactly: cursor), let response = try await sgExportValue(messages.accountExportStories(before: before)), let page = response else { throw Failure.unavailable }
             try self.checkAccount()
             var items: [SGHistoryExport.Asset] = []
             for story in page.items {
@@ -128,9 +170,9 @@ import UIKit
                 self.stories[story.id] = snapshot
                 items.append(.init(id: Int64(story.id), timestamp: story.date, attachment: attachment, text: story.caption, expires: story.expires, pinned: story.pinned))
             }
-            return (items, page.next)
+            return (items, page.next.map { Int64($0) })
         case .profileMusic:
-            guard let response = try await sgExportValue(messages.accountExportMusic(offset: cursor)), let page = response else { throw Failure.unavailable }
+            guard let offset = Int32(exactly: cursor), let response = try await sgExportValue(messages.accountExportMusic(offset: offset)), let page = response else { throw Failure.unavailable }
             try self.checkAccount()
             let items = page.items.compactMap { item -> SGHistoryExport.Asset? in
                 let reference = AnyMediaReference.savedMusic(peer: peer, media: item.file)
@@ -145,7 +187,7 @@ import UIKit
                 }
                 return .init(id: item.file.fileId.id, timestamp: item.date, attachment: attachment, text: title)
             }
-            return (items, page.next)
+            return (items, page.next.map { Int64($0) })
         default: throw Failure.unavailable
         }
     }
