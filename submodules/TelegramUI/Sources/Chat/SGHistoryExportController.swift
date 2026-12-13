@@ -3,6 +3,47 @@ import UIKit
 import SGSimpleSettings
 #endif
 
+/// Keep the explanatory text's footprint through progress, cancellation and the final count.
+/// Auto Layout remeasures it for the actual sheet width, language and Dynamic Type size.
+private final class SGExportStatusCell: UITableViewCell {
+    let statusLabel = UILabel()
+
+    init(hint: String, status: String?, busy: Bool) {
+        super.init(style: .default, reuseIdentifier: nil)
+        self.selectionStyle = .none
+        let sizingLabel = UILabel()
+        sizingLabel.text = hint
+        sizingLabel.isHidden = true
+        sizingLabel.isAccessibilityElement = false
+        self.statusLabel.text = status ?? hint
+        let margins = self.contentView.layoutMarginsGuide
+        for label in [sizingLabel, self.statusLabel] {
+            label.numberOfLines = 0
+            label.font = .preferredFont(forTextStyle: .body)
+            label.adjustsFontForContentSizeCategory = true
+            label.translatesAutoresizingMaskIntoConstraints = false
+            self.contentView.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: margins.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: margins.trailingAnchor, constant: busy && label === self.statusLabel ? -32 : 0),
+                label.centerYAnchor.constraint(equalTo: margins.centerYAnchor),
+                label.topAnchor.constraint(greaterThanOrEqualTo: margins.topAnchor),
+                label.bottomAnchor.constraint(lessThanOrEqualTo: margins.bottomAnchor)
+            ])
+        }
+        if busy {
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            self.contentView.addSubview(spinner)
+            spinner.centerYAnchor.constraint(equalTo: margins.centerYAnchor).isActive = true
+            spinner.trailingAnchor.constraint(equalTo: margins.trailingAnchor).isActive = true
+            spinner.startAnimating()
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
 final class SGHistoryExportController: UITableViewController, UIDocumentPickerDelegate {
     private typealias Options = SGHistoryExportOptions
     private let chat: String
@@ -87,7 +128,7 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
                 let document = try await SGHistoryExport.build(title: chat, options: options, period: period, migratedLoad: migratedLoad, load: load, progress: { [weak self] count, files in
                     guard let self, !Task.isCancelled else { return }
                     self.status = self.text("Сообщений \(count) · Файлов \(files)", "Messages \(count) · Files \(files)")
-                    self.tableView.cellForRow(at: IndexPath(row: 0, section: 0))?.textLabel?.text = self.status
+                    (self.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) as? SGExportStatusCell)?.statusLabel.text = self.status
                 })
                 guard let self, !Task.isCancelled else { return }
                 guard self.valid() else { throw SGHistoryExport.Failure.unavailable }
@@ -141,13 +182,8 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
         cell.isUserInteractionEnabled = self.task == nil
         switch indexPath.section {
         case 0:
-            cell.selectionStyle = .none
-            cell.textLabel?.text = self.status ?? self.text("Обе даты входят в период. Защищённые и временные сообщения, спойлеры и неподдерживаемые записи пропускаются.", "Both dates are included. Protected or temporary messages, spoilers and unsupported entries are skipped.")
-            if self.task != nil {
-                let spinner = UIActivityIndicatorView(style: .medium)
-                spinner.startAnimating()
-                cell.accessoryView = spinner
-            }
+            let hint = self.text("Обе даты входят в период. Защищённые и временные сообщения, спойлеры и неподдерживаемые записи пропускаются.", "Both dates are included. Protected or temporary messages, spoilers and unsupported entries are skipped.")
+            return SGExportStatusCell(hint: hint, status: self.status, busy: self.task != nil)
         case 1:
             let start = indexPath.row == 0
             let title = start ? self.text("С", "From") : self.text("По", "Through")

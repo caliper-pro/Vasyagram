@@ -309,13 +309,21 @@ import UIKit
         screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 2))
         self.check(SGHistoryExportOptions.current.exportFormat == .json, "Export preferences were not persisted")
         await self.pause(300)
+        func periodPosition() -> CGFloat {
+            screen.tableView.layoutIfNeeded()
+            return screen.tableView.rectForRow(at: IndexPath(row: 0, section: 1)).minY - screen.tableView.contentOffset.y
+        }
+        let original = periodPosition()
         tap()
         await self.pause(180)
+        self.check(abs(periodPosition() - original) < 1, "Period moved on start")
         tap()
         await self.pause(600)
+        self.check(abs(periodPosition() - original) < 1, "Period moved on stop")
         self.check(button.title == (dark ? "Start" : "Начать") && screen.presentedViewController == nil, "Stopped history export became shareable")
         tap()
         await self.pause(950)
+        self.check(abs(periodPosition() - original) < 1, "Period moved on completion")
         self.check(button.title == (dark ? "Save" : "Сохранить"), "Finished history export cannot be saved")
         if dark {
             granted = false
