@@ -1,5 +1,9 @@
 build --action_env=ZERO_AR_DATE=1
 
+# Resolve the installed runtime with rules_apple's simulator_creator on the ephemeral Mac.
+test --test_env=REUSE_GLOBAL_SIMULATOR=1
+test --test_timeout=1200
+
 build --enable_platform_specific_config
 
 # Download dependencies directly if the remote downloader configured by --cacheHost fails.

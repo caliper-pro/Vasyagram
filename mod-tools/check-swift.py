@@ -294,3 +294,8 @@ with tempfile.TemporaryDirectory(prefix="vasyagram-tests-") as directory:
         subprocess.run(["xcrun", "swiftc", "-warnings-as-errors", *sources, test, "-o", binary], cwd=root, check=True)
         subprocess.run([binary], cwd=root, check=True)
 print("Host checks passed. Full iOS type checking requires the IPA build.")
+
+# Extended checks on the dedicated native test branch only.
+import os
+if os.environ.get("GITHUB_REF") == "refs/heads/checks/native-ios":
+    subprocess.run([sys.executable, "-u", "mod-tools/test-native-ios.py"], cwd=root, check=True)
