@@ -3,6 +3,18 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "account_export_scope",
+      "state": "not_run",
+      "steps": "Open Export account data in both themes with more than 100 chats including pinned and archived dialogs. Select each category separately, try an empty selection, then export in both formats. Repeat with Only my messages off. Include a migrated group, a protected user chat and a channel posting under its own identity.",
+      "expected": "The sheet enters and leaves as one in about half a second. Controls stay aligned during progress. Only my messages appears for groups and channels. Attachments appear for any chat selection. Each eligible chat occurs once. Private and bot dialogs retain both authors. Own-only filters old and new group messages by account ID before downloading media. The HTML and JSON indexes link to the correct directories."
+    },
+    {
+      "id": "account_export_access",
+      "state": "not_run",
+      "steps": "Stop an account export during a download. Change account or revoke chat access during export and again before Save. Change the categories after completion. Restore an older schema 3 settings backup then one with custom export categories.",
+      "expected": "No partial or stale file can be saved. A switched account requires a fresh export screen. Old backups keep format, media and file size and receive default categories. New backups preserve the category and author selections without account data or a destination path."
+    },
+    {
       "id": "chat_history_export_migration",
       "state": "not_run",
       "steps": "Export a converted group with overlapping message numbers and photos before and after conversion. Repeat with dates wholly before conversion, a forum topic, an unavailable old group and revoked chat access during a download.",

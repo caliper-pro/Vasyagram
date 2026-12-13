@@ -12,7 +12,7 @@ import UIKit
 
 // Disposing a Signal does not call its completion. AsyncStream also resumes the suspended
 // reader on cancellation, so the export can release its scratch files during an offline request.
-private func sgExportValue<T, E>(_ signal: Signal<T, E>) async throws -> T? {
+func sgExportValue<T, E>(_ signal: Signal<T, E>) async throws -> T? {
     try Task.checkCancellation()
     let stream = AsyncStream<T> { continuation in
         let disposable = (signal |> take(1)).start(next: { value in
@@ -74,7 +74,7 @@ extension ChatControllerImpl {
                         guard let self, valid(),
                               let response = try await sgExportValue(self.context.engine.messages.chatExportPage(peerId: peerId, topicId: topicId, migratedThrough: migratedThrough, before: before, timestamps: timestamps)),
                               let page = response, valid() else { throw SGHistoryExport.Failure.unavailable }
-                        let messages = page.messages.compactMap { self.sgHistoryEntry($0, migratedThrough: migratedThrough, valid: valid) }
+                        let messages = page.messages.compactMap { SGHistoryExport.entry($0, chatId: peerId, migratedThrough: migratedThrough, context: self.context, presentationData: self.presentationData, valid: valid) }
                         return SGHistoryExport.Page(messages: messages, next: page.next)
                     }
                 }
@@ -87,10 +87,33 @@ extension ChatControllerImpl {
         }))
     }
 
-    private func sgHistoryEntry(_ message: EngineRawMessage, migratedThrough: EngineMessage.Id?, valid: @escaping () -> Bool) -> SGHistoryExport.Message? {
-        guard self.sgAllowsPlainMessageContent(message, migratedThrough: migratedThrough) else { return nil }
+}
+
+extension SGHistoryExport {
+    static func allowsContent(_ message: EngineRawMessage, chatId: EnginePeer.Id, migratedThrough: EngineMessage.Id?, settings: ContentSettings) -> Bool {
+        guard chatId.namespace != Namespaces.Peer.SecretChat, message.id.namespace == Namespaces.Message.Cloud,
+              !message.isCopyProtected(), !message.containsSecretMedia, !message.isSelfExpiring,
+              !message.isEphemeral, message.activeEphemeralReplacementMessage == nil, message.adAttribute == nil,
+              !message.flags.isSending, !message.flags.contains(.Failed),
+              let peer = message.peers[message.id.peerId], !peer.isCopyProtectionEnabled else { return false }
+        if let migratedThrough {
+            guard message.id.peerId == migratedThrough.peerId, message.id.id <= migratedThrough.id,
+                  let group = peer as? TelegramGroup, group.migrationReference.map({ $0.peerId == chatId }) ?? true else { return false }
+        } else if message.id.peerId != chatId { return false }
+        guard peer.restrictionText(platform: "ios", contentSettings: settings) == nil,
+              !message.isRestricted(platform: "ios", contentSettings: settings),
+              !message.isSensitiveContent(platform: "ios", contentSettings: settings) else { return false }
+        for attribute in message.attributes {
+            if attribute is MediaSpoilerMessageAttribute || attribute is RichTextMessageAttribute { return false }
+            if let entities = attribute as? TextEntitiesMessageAttribute, entities.entities.contains(where: { $0.type == .Spoiler }) { return false }
+        }
+        return true
+    }
+
+    static func entry(_ message: EngineRawMessage, chatId: EnginePeer.Id, migratedThrough: EngineMessage.Id?, context: AccountContext, presentationData: PresentationData, valid: @escaping () -> Bool) -> SGHistoryExport.Message? {
+        guard self.allowsContent(message, chatId: chatId, migratedThrough: migratedThrough, settings: context.currentContentSettings.with { $0 }) else { return nil }
         let peerId = message.id.peerId
-        let resources = self.context.engine.resources
+        let resources = context.engine.resources
         var attachment: SGHistoryExport.Attachment?
         for media in message.media {
             if media is TelegramMediaWebpage { continue }
@@ -131,7 +154,7 @@ extension ChatControllerImpl {
                 return URL(fileURLWithPath: path)
             })
         }
-        let author = message.effectiveAuthor.map { EnginePeer($0).displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder) }
-        return SGHistoryExport.Message(id: message.id.id, timestamp: message.timestamp, author: author ?? "", text: message.text, attachment: attachment)
+        let author = message.effectiveAuthor.map { EnginePeer($0).displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder) }
+        return SGHistoryExport.Message(id: message.id.id, timestamp: message.timestamp, author: author ?? "", text: message.text, attachment: attachment, isOwn: message.author?.id == context.account.peerId)
     }
 }

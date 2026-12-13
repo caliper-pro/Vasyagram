@@ -1,0 +1,30 @@
+import Foundation
+
+@main struct SGHistoryExportOptionsTests {
+    static func main() throws {
+        typealias Options = SGHistoryExportOptions
+        let old = Data(#"{"exportFormat":2,"exportMediaTypes":0,"exportSizeLimit":1048576}"#.utf8)
+        var options = try JSONDecoder().decode(Options.self, from: old)
+        precondition(options.isValid && options.exportFormat == .both && options.exportSizeLimit == 1048576)
+        precondition(options.exportMediaTypes == 0 && options.exportTypes == 0x0a5 && options.exportFullChats == 0x060)
+        precondition(options.hasGroupsOrChannels && options.hasChats && options.onlyMyMessages)
+        precondition(!options.requiresOwnAuthor(in: .personalChats) && !options.requiresOwnAuthor(in: .botChats))
+        for category in [Options.Category.privateGroups, .publicGroups, .privateChannels, .publicChannels] {
+            precondition(options.requiresOwnAuthor(in: category))
+        }
+        options.onlyMyMessages = false
+        options.exportTypes = Options.Category.supportedMask
+        precondition(options.exportFullChats == 0x7e0 && options.isValid)
+        precondition(Options.Category.allCases.allSatisfy { options.includes($0) && !options.requiresOwnAuthor(in: $0) })
+        let data = try JSONEncoder().encode(options)
+        let restored = try JSONDecoder().decode(Options.self, from: data)
+        precondition(restored == options)
+        options.exportTypes = Options.Category.contacts.rawValue
+        precondition(!options.hasChats && !options.hasGroupsOrChannels)
+        options.exportTypes |= 0x008
+        precondition(!options.isValid)
+        options.exportTypes = 0
+        options.exportFullChats = -1
+        precondition(!options.isValid)
+    }
+}

@@ -1504,6 +1504,7 @@ public protocol SharedAccountContext: AnyObject {
     var immediateSGStatus: SGStatus { get }
     var SGIAP: SGIAPManager? { get }
     func makeSGProController(context: AccountContext) -> ViewController
+    @MainActor func makeSGAccountExportController(context: AccountContext) -> UIViewController?
     func makeSGPayWallController(context: AccountContext) -> ViewController?
     func makeSGUpdateIOSController() -> ViewController
 

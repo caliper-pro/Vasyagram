@@ -274,6 +274,74 @@ import UIKit
         period.set(nil, start: true)
         period.set(nil, start: false)
         self.check(period.timestamps == (0 ..< Int32.max), "Clearing the dates left a hidden range")
+        try await self.testAccountFiles(photo: photo, size: Int64(image.count))
+    }
+
+    private func testAccountFiles(photo: URL, size: Int64) async throws {
+        typealias Export = SGHistoryExport
+        var options = SGHistoryExportOptions()
+        options.exportFormat = .both
+        var downloads = 0
+        var checks = 0
+        var allowed = true
+        var requests: [Bool] = []
+        let load: Export.Load = { _, _ in
+            let image = Export.Attachment(kind: .photo, size: size, mimeType: "image/jpeg", load: {
+                downloads += 1
+                return photo
+            })
+            return .init(messages: [
+                .init(id: 1, timestamp: 1, author: "Other", text: "Incoming", attachment: image),
+                .init(id: 2, timestamp: 2, author: "Me", text: "Outgoing", attachment: image, isOwn: true)
+            ], next: nil)
+        }
+        let direct = Export.Dialog(id: 1, name: "Alice <&>", category: .personalChats, prepare: { onlyMine in
+            requests.append(onlyMine)
+            return (load, nil)
+        })
+        let group = Export.Dialog(id: 2, name: "../Group", category: .privateGroups, prepare: { onlyMine in
+            requests.append(onlyMine)
+            return (load, load)
+        })
+        let source = Export.AccountSource(profile: {
+            .init(id: 123, firstName: "Me", lastName: nil, username: "user", phone: "12345", about: "<script>profile</script>")
+        }, contacts: {
+            [.init(id: 456, firstName: "<Friend>", lastName: nil, username: nil, phone: nil, about: nil)]
+        }, dialogs: {
+            [direct, direct, .init(id: 3, name: "Disabled", category: .botChats, prepare: { _ in throw Export.Failure.unavailable }),
+             .init(id: 4, name: "Protected", category: .privateGroups, prepare: { _ in nil }),
+             .init(id: 5, name: "Empty", category: .privateGroups, prepare: { _ in ({ _, _ in .init(messages: [], next: nil) }, nil) }), group]
+        }, verify: {
+            checks += 1
+            guard allowed else { throw Export.Failure.unavailable }
+        })
+        var account: Export? = try await Export.buildAccount(options: options, source: source, russian: false, progress: { _, _ in })
+        self.check(requests == [false, true] && checks == 1, "Wrong categories, duplicate dialog or missing permission check")
+        self.check(downloads == 4 && account?.count == 4 && account?.files == 4, "Another author's attachment was downloaded in own-only mode")
+        self.check(account?.accountCounts?.chats == 2 && account?.accountCounts?.contacts == 1, "Account counts include an empty or protected dialog")
+        guard let zip = account?.output else { throw Export.Failure.storage }
+        try FileManager.default.copyItem(at: zip, to: self.documents.appendingPathComponent("account.zip"))
+        allowed = false
+        do {
+            try await account?.verify?()
+            self.failures.append("Account access was not checked again before saving")
+        } catch Export.Failure.unavailable {}
+        account = nil
+        self.check(!FileManager.default.fileExists(atPath: zip.path), "Temporary account ZIP survived document release")
+        options.exportTypes = SGHistoryExportOptions.Category.privateGroups.rawValue
+        options.onlyMyMessages = false
+        allowed = true
+        let full = try await Export.buildAccount(options: options, source: source, russian: true, progress: { _, _ in })
+        self.check(full.count == 4 && requests == [false, true, false] && full.accountCounts?.contacts == nil, "Full groups omitted incoming messages or included contacts")
+        options.exportTypes = SGHistoryExportOptions.Category.contacts.rawValue
+        let contactsOnly = Export.AccountSource(profile: { throw Export.Failure.unavailable }, contacts: source.contacts, dialogs: { throw Export.Failure.unavailable }, verify: source.verify)
+        let contacts = try await Export.buildAccount(options: options, source: contactsOnly, russian: false, progress: { _, _ in })
+        self.check(contacts.count == 0 && contacts.accountCounts?.chats == nil && contacts.accountCounts?.contacts == 1, "Contacts-only export requested chat history")
+        allowed = false
+        do {
+            _ = try await Export.buildAccount(options: options, source: contactsOnly, russian: false, progress: { _, _ in })
+            self.failures.append("Account change during export produced a shareable document")
+        } catch Export.Failure.unavailable {}
     }
 
     private func testHistoryScreen(host: UIViewController, dark: Bool) async {
@@ -338,6 +406,80 @@ import UIKit
         await self.pause(850)
     }
 
+    private func testAccountScreen(host: UIViewController, dark: Bool) async {
+        SGHistoryExportOptions.current = SGHistoryExportOptions()
+        var verified = 0
+        var granted = true
+        let screen = SGHistoryExportController(account: dark ? "Account 123" : "Аккаунт 123", russian: !dark, valid: { granted }, makeSource: {
+            .init(profile: {
+                try await Task.sleep(nanoseconds: 350_000_000)
+                return .init(id: 123, firstName: "Test", lastName: nil, username: nil, phone: nil, about: nil)
+            }, contacts: { [] }, dialogs: { [] }, verify: {
+                verified += 1
+                if verified > 1 { throw SGHistoryExport.Failure.unavailable }
+            })
+        })
+        let navigation = UINavigationController(rootViewController: screen)
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: true)
+        await self.pause(900)
+        guard let button = screen.navigationItem.rightBarButtonItem, let action = button.action else {
+            self.failures.append("Missing account export button")
+            host.dismiss(animated: false)
+            return
+        }
+        func tap() { UIApplication.shared.sendAction(action, to: button.target, from: button, for: nil) }
+        let table = screen.tableView!
+        func select(_ section: Int, _ row: Int) {
+            screen.tableView(table, didSelectRowAt: IndexPath(row: row, section: section))
+            table.layoutIfNeeded()
+        }
+        self.check(table.numberOfSections == 5 && table.numberOfRows(inSection: 2) == 7, "Account category rows")
+        let author = IndexPath(row: 6, section: 2)
+        table.scrollToRow(at: author, at: .middle, animated: true)
+        await self.pause(650)
+        if let toggle = table.cellForRow(at: author)?.accessoryView as? UISwitch {
+            self.check(toggle.isOn, "Own-only should be on initially")
+            toggle.isOn = false
+            toggle.sendActions(for: .valueChanged)
+            self.check(!SGHistoryExportOptions.current.onlyMyMessages, "Author change was not persisted")
+        } else { self.failures.append("Missing own-only control") }
+        await self.pause(400)
+        table.setContentOffset(CGPoint(x: 0, y: -table.adjustedContentInset.top), animated: true)
+        await self.pause(650)
+        select(2, 2)
+        self.check(table.numberOfRows(inSection: 2) == 6, "Own-only switch shown without groups or channels")
+        select(2, 0)
+        self.check(table.numberOfSections == 4, "Attachments shown without chats")
+        select(1, 1)
+        select(1, 0)
+        self.check(!button.isEnabled, "Empty selection enabled Start")
+        await self.pause(450)
+        select(1, 0)
+        let original = table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y
+        tap()
+        await self.pause(140)
+        tap()
+        await self.pause(450)
+        self.check(verified == 0 && button.title == (dark ? "Start" : "Начать"), "Stopped account export became shareable")
+        tap()
+        await self.pause(950)
+        self.check(verified == 1 && button.title == (dark ? "Save" : "Сохранить"), "Profile-only export did not complete")
+        self.check(abs(table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y - original) < 1, "Profile row moved on completion")
+        if dark {
+            granted = false
+            screen.invalidateAccess()
+            self.check(!button.isEnabled && !table.isUserInteractionEnabled, "Switched account retained export controls")
+        } else {
+            tap()
+            await self.pause(300)
+            self.check(verified == 2 && screen.presentedViewController == nil && button.title == "Начать", "Revoked permission opened Files")
+        }
+        await self.pause(600)
+        host.dismiss(animated: true)
+        await self.pause(850)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -366,6 +508,9 @@ import UIKit
                 }
                 for dark in [false, true] {
                     await self.testHistoryScreen(host: host, dark: dark)
+                }
+                for dark in [false, true] {
+                    await self.testAccountScreen(host: host, dark: dark)
                 }
             } catch {
                 self.failures.append(String(describing: error))

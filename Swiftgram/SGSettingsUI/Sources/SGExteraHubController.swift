@@ -8,7 +8,7 @@ import TelegramPresentationData
 
 public func sgPresentExteraHub(context: AccountContext) {
     let ru = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode.hasPrefix("ru")
-    let controller = SGExteraHubController(mode: .root, russian: ru)
+    let controller = SGExteraHubController(mode: .root(context), russian: ru)
     let navigation = UINavigationController(rootViewController: controller)
     navigation.modalPresentationStyle = .formSheet
     context.sharedContext.applicationBindings.presentNativeController(navigation)
@@ -23,7 +23,7 @@ private struct SGExteraBackup: Codable {
 }
 
 private final class SGExteraHubController: UITableViewController, UIDocumentPickerDelegate {
-    enum Mode { case root, options(String), plugins, tools }
+    enum Mode { case root(AccountContext), options(String), plugins, tools }
     private let mode: Mode
     private let ru: Bool
     private var importSettings = false
@@ -73,11 +73,11 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); tableView.reloadData() }
     @objc private func close() { dismiss(animated: true) }
     override func numberOfSections(in tableView: UITableView) -> Int {
-        if case .root = mode { return 4 }; return 1
+        if case .root = mode { return 5 }; return 1
     }
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
-        case .root: return [sections.count, 2, 3, 1][section]
+        case .root: return [sections.count, 2, 3, 1, 1][section]
         case .options: return options.count + choices.count + textChoices.count
         case .plugins: return SGPluginStore.shared.plugins.count + 1
         case .tools: return SGPluginStore.builtins.count + SGPluginStore.shared.plugins.filter { $0.hook == .textTool }.count
@@ -115,6 +115,9 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "puzzlepiece.extension" : "textformat")
             case 2:
                 cell.textLabel?.text = [text("Пресет оформления", "Appearance preset"), text("Экспорт настроек", "Export settings"), text("Импорт настроек", "Import settings")][indexPath.row]
+            case 3:
+                cell.textLabel?.text = text("Экспорт данных аккаунта", "Export account data")
+                cell.imageView?.image = UIImage(systemName: "square.and.arrow.up")
             default:
                 cell.textLabel?.text = text("Адаптация функций exteraGram для iOS", "Features adapted from exteraGram for iOS")
                 cell.detailTextLabel?.text = "github.com/exteraSquad/exteraGram · iOS adaptation"
@@ -180,7 +183,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         switch mode {
-        case .root:
+        case let .root(context):
             switch indexPath.section {
             case 0: navigationController?.pushViewController(SGExteraHubController(mode: .options(sections[indexPath.row].key), russian: ru), animated: true)
             case 1: navigationController?.pushViewController(SGExteraHubController(mode: indexPath.row == 0 ? .plugins : .tools, russian: ru), animated: true)
@@ -188,6 +191,12 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 if indexPath.row == 0 { presets() }
                 else if indexPath.row == 1 { exportSettings() }
                 else { importSettings = true; pickJSON() }
+            case 3:
+                guard let controller = context.sharedContext.makeSGAccountExportController(context: context) else {
+                    alert(text("Аккаунт изменился", "Account changed"), text("Откройте настройки заново.", "Reopen Settings."))
+                    return
+                }
+                present(controller, animated: true)
             default: UIApplication.shared.open(URL(string: "https://github.com/exteraSquad/exteraGram")!)
             }
         case .options:

@@ -113,26 +113,10 @@ extension ChatControllerImpl {
 
     /// A plain-text conversion must never reveal protected, ephemeral, hidden or restricted content.
     func sgAllowsPlainMessageContent(_ message: EngineRawMessage, migratedThrough: EngineMessage.Id? = nil) -> Bool {
-        guard let chatId = self.chatLocation.peerId, chatId.namespace != Namespaces.Peer.SecretChat,
-              message.id.namespace == Namespaces.Message.Cloud, !self.presentationInterfaceState.isNotAccessible,
-              !self.presentationInterfaceState.copyProtectionEnabled, !self.presentationInterfaceState.myCopyProtectionEnabled,
-              !message.isCopyProtected(), !message.containsSecretMedia, !message.isSelfExpiring,
-              !message.isEphemeral, message.activeEphemeralReplacementMessage == nil, message.adAttribute == nil,
-              !message.flags.isSending, !message.flags.contains(.Failed), let peer = message.peers[message.id.peerId] else { return false }
-        if let migratedThrough {
-            guard self.chatLocation == .peer(id: chatId), self.sgHistoryMigration == migratedThrough,
-                  message.id.peerId == migratedThrough.peerId, message.id.id <= migratedThrough.id,
-                  let group = peer as? TelegramGroup, group.migrationReference.map({ $0.peerId == chatId }) ?? true else { return false }
-        } else if message.id.peerId != chatId { return false }
-        let settings = self.context.currentContentSettings.with { $0 }
-        guard peer.restrictionText(platform: "ios", contentSettings: settings) == nil,
-              !message.isRestricted(platform: "ios", contentSettings: settings),
-              !message.isSensitiveContent(platform: "ios", contentSettings: settings) else { return false }
-        for attribute in message.attributes {
-            if attribute is MediaSpoilerMessageAttribute || attribute is RichTextMessageAttribute { return false }
-            if let entities = attribute as? TextEntitiesMessageAttribute, entities.entities.contains(where: { $0.type == .Spoiler }) { return false }
-        }
-        return true
+        guard let chatId = self.chatLocation.peerId, !self.presentationInterfaceState.isNotAccessible,
+              !self.presentationInterfaceState.copyProtectionEnabled, !self.presentationInterfaceState.myCopyProtectionEnabled else { return false }
+        if let migratedThrough, self.chatLocation != .peer(id: chatId) || self.sgHistoryMigration != migratedThrough { return false }
+        return SGHistoryExport.allowsContent(message, chatId: chatId, migratedThrough: migratedThrough, settings: self.context.currentContentSettings.with { $0 })
     }
 
     private func sgImageMessages(_ messages: [EngineRawMessage]) -> SGImageSelection? {

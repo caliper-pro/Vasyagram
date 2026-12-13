@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)
     simctl('install', app)
     documents = pathlib.Path(simctl('get_app_container', bundle, 'data')) / 'Documents'
-    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip']
+    artifacts = ['export-result.json', 'export-light.png', 'export-dark.png', 'history.zip', 'migrated-history.zip', 'account.zip']
     for name in [*artifacts, 'export-start', 'export-ready']:
         (documents / name).unlink(missing_ok=True)
     try:
@@ -123,6 +123,30 @@ with tempfile.TemporaryDirectory() as work:
             for name in files:
                 assert f'src="{name}"' in html and archive.read(folder + name).startswith(b'\xff\xd8')
         print('Migrated group ZIP verified: chronological order and distinct IDs, anchors and attachments')
+        with zipfile.ZipFile(documents / 'account.zip') as archive:
+            assert archive.testzip() is None
+            folder, = [path.removesuffix('index.html') for path in archive.namelist() if path.endswith('index.html')]
+            result = json.loads(archive.read(folder + 'result.json'))
+            html = archive.read(folder + 'index.html').decode()
+            assert result['personal_information']['id'] == 123 and result['contacts'] == [{'id': 456, 'first_name': '<Friend>'}]
+            assert '<script>' not in html and '&lt;script&gt;profile&lt;/script&gt;' in html
+            assert '&lt;Friend&gt;' in html and 'Alice &lt;&amp;&gt;' in html
+            assert [c['name'] for c in result['chats']] == ['Alice <&>', '../Group']
+            assert [c['category'] for c in result['chats']] == [0x20, 0x80]
+            assert [c['only_my_messages'] for c in result['chats']] == [False, True]
+            for number, chat_info in enumerate(result['chats'], start=1):
+                path = chat_info['folder'] + '/'
+                assert path == f'chats/chat_{number}/' and f'href="{path}messages.html"' in html
+                messages = json.loads(archive.read(folder + path + 'result.json'))['messages']
+                assert len(messages) == chat_info['messages'] == 2
+                assert [m['id'] for m in messages] == ([1, 2] if number == 1 else [-2147483646, 2])
+                page = archive.read(folder + path + 'messages.html').decode()
+                assert ('Incoming' in page) == (number == 1)
+                for message in messages:
+                    assert archive.read(folder + path + message['file']).startswith(b'\xff\xd8')
+            assert len([name for name in archive.namelist() if name.endswith('.jpg')]) == 4
+            assert not any('..' in name or 'page-' in name or 'chat_3' in name for name in archive.namelist())
+        print('Account ZIP verified: selected data, separate chats, own author and migrated attachments')
     finally:
         for name in artifacts:
             if (documents / name).is_file():

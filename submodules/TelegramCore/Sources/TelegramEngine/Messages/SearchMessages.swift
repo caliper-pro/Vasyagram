@@ -209,10 +209,10 @@ private func mergedState(transaction: Transaction, seedConfiguration: SeedConfig
 public extension TelegramEngine.Messages {
     /// Read one page without storing messages, filling holes or changing read state. A nil page is a
     /// failure. The cursor is derived from the wire IDs, including empty and unsupported messages.
-    func chatExportPage(peerId: EnginePeer.Id, topicId: Int32?, migratedThrough: EngineMessage.Id? = nil, before: Int32, timestamps: Range<Int32>) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
+    func chatExportPage(peerId: EnginePeer.Id, topicId: Int32?, migratedThrough: EngineMessage.Id? = nil, before: Int32, timestamps: Range<Int32>, onlyMine: Bool = false) -> Signal<(messages: [EngineRawMessage], next: Int32?)?, NoError> {
         typealias Page = (messages: [EngineRawMessage], next: Int32?)
         let account = self.account
-        guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0, !timestamps.isEmpty else { return .single(nil) }
+        guard peerId.namespace != Namespaces.Peer.SecretChat, before >= 0, !timestamps.isEmpty, !onlyMine || topicId == nil else { return .single(nil) }
         let sourceId = migratedThrough?.peerId ?? peerId
         func inputPeer(_ transaction: Transaction) -> Api.InputPeer? {
             guard let peer = transaction.getPeer(peerId), !peer.isCopyProtectionEnabled else { return nil }
@@ -233,7 +233,7 @@ public extension TelegramEngine.Messages {
             if let topicId {
                 guard topicId > 0, peer is TelegramChannel, peer.isForum, !peer.isMonoForum else { return nil }
             }
-            return apiInputPeer(peer)
+            return apiInputPeerOrSelf(peer, accountPeerId: account.peerId)
         }
         return account.postbox.transaction { inputPeer($0) }
         |> mapToSignal { peer -> Signal<Page?, NoError> in
@@ -241,10 +241,12 @@ public extension TelegramEngine.Messages {
             // Only the first request uses a date. Pages can straddle a second with many messages.
             let offsetDate = before == 0 && timestamps.upperBound != Int32.max ? timestamps.upperBound : 0
             let request: Signal<Api.messages.Messages, MTRpcError>
+            let maxId = migratedThrough.map { $0.id == Int32.max ? 0 : $0.id + 1 } ?? 0
             if let topicId {
                 request = account.network.request(Api.functions.messages.getReplies(peer: peer, msgId: topicId, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0))
+            } else if onlyMine {
+                request = account.network.request(Api.functions.messages.search(flags: 1 << 0, peer: peer, q: "", fromId: .inputPeerSelf, savedPeerId: nil, savedReaction: nil, topMsgId: nil, filter: .inputMessagesFilterEmpty, minDate: 0, maxDate: offsetDate, offsetId: before, addOffset: 0, limit: 100, maxId: maxId, minId: 0, hash: 0))
             } else {
-                let maxId = migratedThrough.map { $0.id == Int32.max ? 0 : $0.id + 1 } ?? 0
                 request = account.network.request(Api.functions.messages.getHistory(peer: peer, offsetId: before, offsetDate: offsetDate, addOffset: 0, limit: 100, maxId: maxId, minId: 0, hash: 0))
             }
             return request
@@ -255,7 +257,9 @@ public extension TelegramEngine.Messages {
                 let raw: [Api.Message]
                 switch result {
                 case let .messages(page): raw = page.messages
-                case let .messagesSlice(page): raw = page.messages
+                case let .messagesSlice(page):
+                    guard page.searchFlood == nil else { return .single(nil) }
+                    raw = page.messages
                 case let .channelMessages(page): raw = page.messages
                 case .messagesNotModified: return .single(nil)
                 }
@@ -267,6 +271,7 @@ public extension TelegramEngine.Messages {
                     guard let page = mergedState(transaction: transaction, seedConfiguration: account.postbox.seedConfiguration, accountPeerId: account.peerId, state: nil, result: result) else { return nil }
                     let messages = page.messages.filter { message in
                         guard message.id.peerId == sourceId, before == 0 || message.id.id < before,
+                              !onlyMine || message.author?.id == account.peerId,
                               message.id.id <= (migratedThrough?.id ?? Int32.max),
                               timestamps.contains(message.timestamp) else { return false }
                         if let topicId { return message.threadId == Int64(topicId) }

@@ -5441,6 +5441,13 @@ extension SharedAccountContextImpl {
         return controller
     }
 
+    @MainActor public func makeSGAccountExportController(context: AccountContext) -> UIViewController? {
+        guard self.activeAccountsValue?.primary === context else { return nil }
+        return sgAccountExportController(context: context, valid: { [weak self] in
+            self?.activeAccountsValue?.primary === context
+        })
+    }
+
     public func makeSGPayWallController(context: AccountContext) -> ViewController? {
         guard let sgIAP = self.SGIAP else {
             return nil
