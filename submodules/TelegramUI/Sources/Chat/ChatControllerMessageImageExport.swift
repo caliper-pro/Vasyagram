@@ -111,22 +111,32 @@ extension ChatControllerImpl {
         self.present(shareController, in: .window(.root))
     }
 
-    private func sgImageMessages(_ messages: [EngineRawMessage]) -> SGImageSelection? {
-        guard (1 ... SGMessageImageExport.limit).contains(messages.count), let peerId = self.chatLocation.peerId,
-              peerId.namespace != Namespaces.Peer.SecretChat else { return nil }
+    /// A plain-text conversion must never reveal protected, ephemeral, hidden or restricted content.
+    func sgAllowsPlainMessageContent(_ message: EngineRawMessage) -> Bool {
+        guard let peerId = self.chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat,
+              message.id.peerId == peerId, message.id.namespace == Namespaces.Message.Cloud,
+              !self.presentationInterfaceState.copyProtectionEnabled, !self.presentationInterfaceState.myCopyProtectionEnabled,
+              !message.isCopyProtected(), !message.containsSecretMedia, !message.isSelfExpiring,
+              !message.isEphemeral, message.activeEphemeralReplacementMessage == nil, message.adAttribute == nil,
+              !message.flags.isSending, !message.flags.contains(.Failed), let peer = message.peers[peerId] else { return false }
         let settings = self.context.currentContentSettings.with { $0 }
+        guard peer.restrictionText(platform: "ios", contentSettings: settings) == nil,
+              !message.isRestricted(platform: "ios", contentSettings: settings),
+              !message.isSensitiveContent(platform: "ios", contentSettings: settings) else { return false }
+        for attribute in message.attributes {
+            if attribute is MediaSpoilerMessageAttribute || attribute is RichTextMessageAttribute { return false }
+            if let entities = attribute as? TextEntitiesMessageAttribute, entities.entities.contains(where: { $0.type == .Spoiler }) { return false }
+        }
+        return true
+    }
+
+    private func sgImageMessages(_ messages: [EngineRawMessage]) -> SGImageSelection? {
+        guard (1 ... SGMessageImageExport.limit).contains(messages.count) else { return nil }
         let formatter = DateFormatter()
         formatter.timeStyle = .short
         var result: [SGExportMessage] = []
         for message in messages {
-            guard message.id.peerId == peerId, message.id.namespace == Namespaces.Message.Cloud,
-                  let peer = message.peers[peerId], peer.restrictionText(platform: "ios", contentSettings: settings) == nil,
-                  !message.isRestricted(platform: "ios", contentSettings: settings), !message.isSensitiveContent(platform: "ios", contentSettings: settings),
-                  !message.isSelfExpiring, !message.isEphemeral, message.activeEphemeralReplacementMessage == nil, message.adAttribute == nil else { return nil }
-            for attribute in message.attributes {
-                if attribute is MediaSpoilerMessageAttribute || attribute is RichTextMessageAttribute { return nil }
-                if let entities = attribute as? TextEntitiesMessageAttribute, entities.entities.contains(where: { $0.type == .Spoiler }) { return nil }
-            }
+            guard self.sgAllowsPlainMessageContent(message), let peer = message.peers[message.id.peerId] else { return nil }
             var photo: URL?
             for media in message.media {
                 if media is TelegramMediaWebpage { continue }

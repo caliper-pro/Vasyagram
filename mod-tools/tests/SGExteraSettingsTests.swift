@@ -7,7 +7,7 @@ import Foundation
         let general = "telegramAiSummaries"
         let instant = "telegramAiInstantViewSummaries"
         let export = ["messageExportWatermark", "messageExportSource", "messageExportAuthors", "messageExportTime"]
-        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu"] + export).map { "sg.extera." + $0 }
+        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu", "showGenerateButton"] + export).map { "sg.extera." + $0 }
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
@@ -17,6 +17,9 @@ import Foundation
         precondition(SGExteraSettings.groupMessageMenu)
         SGExteraSettings.groupMessageMenu = false
         precondition(!SGExteraSettings.groupMessageMenu)
+        precondition(SGExteraSettings.showGenerateButton)
+        SGExteraSettings.showGenerateButton = false
+        precondition(!SGExteraSettings.showGenerateButton && SGExteraSettings.telegramAiEditor)
 
         precondition(SGExteraSettings.messageExportWatermark && SGExteraSettings.messageExportSource)
         precondition(!SGExteraSettings.messageExportAuthors && SGExteraSettings.messageExportTime)

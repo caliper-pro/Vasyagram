@@ -128,6 +128,51 @@ import UIKit
         await self.pause(350)
     }
 
+    private func testGeneration(host: UIViewController, dark: Bool) async {
+        let message = dark ? "See you at the pier at six." : "Встречаемся у пирса в шесть."
+        let result = dark ? "Pier, 6 pm." : "У пирса в 18:00."
+        var granted = true
+        var inserted: [String] = []
+        let screen = SGMessageGenerationController(message: message, russian: !dark, generate: { role, prompt, source in
+            guard prompt.isEmpty, source == message else { return "Unexpected input" }
+            if role == .reply {
+                // Simulate a request whose underlying service finishes even after cancellation.
+                await withCheckedContinuation { continuation in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { continuation.resume() }
+                }
+                return "Stale reply"
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+            return role == .summary ? result : "Unexpected role"
+        }, valid: { granted }, insert: { inserted.append($0); return true })
+        let navigation = UINavigationController(rootViewController: screen)
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: true)
+        await self.pause(900)
+        guard let button = screen.navigationItem.rightBarButtonItem, let action = button.action else {
+            self.failures.append("Missing Insert button")
+            host.dismiss(animated: false)
+            return
+        }
+        self.check(!button.isEnabled && screen.tableView.numberOfSections == 2, "Generation should require an explicit selection")
+        screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 0, section: 1))
+        await self.pause(140)
+        screen.tableView(screen.tableView, didSelectRowAt: IndexPath(row: 1, section: 1))
+        self.check(!button.isEnabled && inserted.isEmpty, "Pending response can be inserted")
+        await self.pause(800)
+        self.check(button.isEnabled && inserted.isEmpty, "Response was inserted without a tap or failed to appear")
+        granted = !dark
+        UIApplication.shared.sendAction(action, to: button.target, from: button, for: nil)
+        await self.pause(800)
+        if dark {
+            self.check(inserted.isEmpty && !button.isEnabled && screen.tableView.numberOfSections == 1, "Changed message allowed stale insertion")
+            host.dismiss(animated: true)
+            await self.pause(800)
+        } else {
+            self.check(inserted == [result] && host.presentedViewController == nil, "Latest generation was not inserted exactly once")
+        }
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -144,11 +189,15 @@ import UIKit
                 while !FileManager.default.fileExists(atPath: self.documents.appendingPathComponent("export-start").path) {
                     await self.pause(100)
                 }
-                await self.pause(450)
+                // The CI recorder can need two seconds to begin capturing changes after reporting readiness.
+                await self.pause(3500)
                 for dark in [false, true] {
                     try await self.testPreview(messages, dark: dark, host: host)
                 }
                 await self.testMenuBar(host: host)
+                for dark in [false, true] {
+                    await self.testGeneration(host: host, dark: dark)
+                }
             } catch {
                 self.failures.append(String(describing: error))
             }

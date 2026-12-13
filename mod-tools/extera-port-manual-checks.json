@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "message_generation",
+      "state": "not_run",
+      "steps": "On an iPhone with the local Apple Intelligence model available, open Generate on a text or caption in both themes. Try reply, summary, proofreading and a custom prompt. Switch tasks mid-request, close, reopen, edit the original elsewhere, then try Insert. Check a read-only channel, a protected chat, a secret chat, a spoiler, expiring media and an unavailable model. Disable Generate and restore a settings backup.",
+      "expected": "Only eligible messages expose the action. The native sheet rises and falls together over roughly half a second without clipped rows or separate bounce. Only the latest result appears. Insertion is explicit, preserves surrounding formatting and is undoable. Read-only chats omit Insert. Stale results cannot be inserted. The simulator uses synthetic responses for the UI and cancellation checks."
+    },
+    {
       "id": "group_message_menu",
       "state": "not_run",
       "steps": "Record the menu opening and closing on a long press in both themes with 5 and 6 or more commands, with grouping enabled and disabled. Test a photo with caption, a protected chat, an outgoing edit, timed deletion, VoiceOver, the Swiftgram submenu and double-tap copy and translate.",

@@ -1164,8 +1164,14 @@
     {
       "android_key": "showGenerateButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Enabled by default when the local Apple language model is available. Single eligible text messages and captions support reply, summary, proofreading and a custom prompt. Manual insertion rechecks the message and permissions. Image input, remote services and chat history are pending.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerMessageGeneration.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageGeneration.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageGenerationController.swift"
+      ]
     },
     {
       "android_key": "showDetailsButton",
@@ -1679,9 +1685,9 @@
   "additional_subsystems": [
     {
       "id": "ai",
-      "status": "pending",
+      "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/ai/AiConfig.kt",
-      "note": "Service endpoints/models, roles, history, text processing, summaries, on-device adapter."
+      "note": "On-device Foundation Models adapter with reply, summary, proofreading, custom prompt and draft insertion. Telegram editor and summary switches are independent. Custom service endpoints/models, editable roles, history, image input and additional processing are pending."
     },
     {
       "id": "feed",

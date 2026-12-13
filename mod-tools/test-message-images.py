@@ -59,6 +59,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-sdk', sdk,
                     '-target', f'{platform.machine()}-apple-ios15.0-simulator',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',
+                    chat / 'SGMessageGeneration.swift', chat / 'SGMessageGenerationController.swift',
                     tests / 'SimulatorTestSceneDelegate.swift', tests / 'MessageImageExportTests.swift',
                     '-o', app / 'MessageImages'], check=True)
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)

@@ -515,7 +515,7 @@ private func ephemeralReplacementContextMenuItems(chatPresentationInterfaceState
     }
 }
 
-func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, messages: [EngineRawMessage], controllerInteraction: ChatControllerInteraction?, selectAll: Bool, interfaceInteraction: ChatPanelInterfaceInteraction?, readStats: MessageReadStats? = nil, messageNode: ChatMessageItemView? = nil, explicitTranslation: Bool = false) -> Signal<ContextController.Items, NoError> {
+func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: ChatPresentationInterfaceState, context: AccountContext, messages: [EngineRawMessage], controllerInteraction: ChatControllerInteraction?, selectAll: Bool, interfaceInteraction: ChatPanelInterfaceInteraction?, readStats: MessageReadStats? = nil, messageNode: ChatMessageItemView? = nil, explicitTranslation: Bool = false, generationAction: ContextMenuItem? = nil) -> Signal<ContextController.Items, NoError> {
     guard let interfaceInteraction = interfaceInteraction, let controllerInteraction = controllerInteraction else {
         return .single(ContextController.Items(content: .list([])))
     }
@@ -2071,6 +2071,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
         }
 
+        if let generationAction, !data.messageActions.isCopyProtected, data.messageActions.options.contains([.forward, .externalShare]) {
+            actions.append(generationAction)
+        }
         if SGExteraSettings.showHistoryButton, messages.count == 1, !isReplyThreadHead, message.id.namespace == Namespaces.Message.Cloud, let author = message.author {
             let peer = chatPresentationInterfaceState.renderedPeer?.chatMainPeer
             var isGroup = peer is TelegramGroup

@@ -288,6 +288,10 @@ public enum SGExteraSettings {
         get { flag("groupMessageMenu", defaultValue: true) }
         set { set(newValue, "groupMessageMenu") }
     }
+    public static var showGenerateButton: Bool {
+        get { flag("showGenerateButton", defaultValue: true) }
+        set { set(newValue, "showGenerateButton") }
+    }
     public static var showCopyPhotoButton: Bool {
         get { flag("showCopyPhotoButton", defaultValue: true) }
         set { set(newValue, "showCopyPhotoButton") }
