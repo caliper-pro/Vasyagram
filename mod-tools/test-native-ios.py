@@ -1,4 +1,4 @@
-"""Exercise the player and widget tests on a clean ARM64 Mac CI checkout, with dummy application IDs."""
+"""Exercise the player, core and widget tests on a clean ARM64 Mac CI checkout with dummy IDs."""
 import json
 import os
 from pathlib import Path
@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "simulator.json"
     path.write_text(json.dumps(config))
     for target in ["//submodules/MediaPlayer:UniversalMediaPlayerTests", "//submodules/HLSPlayback:HLSPlaybackTests",
+                   "//submodules/TelegramCore:TelegramCoreTests",
                    "//Tests/WidgetHarness:WidgetHarnessTests", "//Tests/WidgetHarness:WidgetHarnessUITests"]:
         print(f"::group::{target}")
         if target.startswith("//submodules/HLSPlayback:"):
