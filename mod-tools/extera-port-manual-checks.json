@@ -345,6 +345,18 @@
       "expected": "Eligible main webpage media and unused alternative/thumbnail resources are evicted through native storage clearing. Actual removed IDs alone affect totals/status. Kept playback/download resources remain. Message/link text is retained; no paid/secret media clear action. Instant Page embedded photo/document resources are also collected; verify their local eviction on device."
     },
     {
+      "id": "voice_recognition_language",
+      "state": "not_run",
+      "steps": "In both themes open Voice transcription. Select a local language on a device with speech recognition enabled. Transcribe a downloaded voice note in airplane mode. Repeat after denying permission and with a missing file. Try Automatic with Telegram and Apple backends. Restore a backup with an unsupported language and then an invalid code.",
+      "expected": "The switch and rows travel together on push and pop. The checkmark moves without scrolling. Manual recognition stays on device and gives feedback on failure. Automatic restores the existing backend. A valid unavailable code remains marked, an unknown code rejects the import, and a backup missing the keys retains current choices. Temporary audio disappears on completion or cancellation."
+    },
+    {
+      "id": "voice_transcript_punctuation",
+      "state": "not_run",
+      "steps": "Enable AI punctuation on a supported device with a supported local language. Transcribe a voice note containing a time, names and negative decimal numbers. Repeat with Apple Intelligence disabled, a protected chat and an unsupported language. Play the voice note, then try replacing the recording, changing accounts or languages, deleting the message, or receiving a server transcription during processing.",
+      "expected": "The optional on-device pass preserves words, times and numbers. Unavailable or disallowed processing keeps the original. Listening alone does not discard recognition. A stale request never changes another chat, recording or newer transcription. The two settings survive a backup round trip."
+    },
+    {
       "id": "clear_local_voice_transcription",
       "state": "not_run",
       "steps": "Expand a completed server or local voice transcription and choose Clear transcription. Verify audio/text/message metadata and UI collapse. Open menu, replace/rate/retranscribe the attribute before choosing clear; also try deleted message, pending transcription and collapsed transcription.",

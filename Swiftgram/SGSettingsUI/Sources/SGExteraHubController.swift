@@ -30,6 +30,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private let sections: [(key: String, ru: String, en: String, icon: String)] = [
         ("appearance", "Оформление", "Appearance", "paintpalette"),
         ("chats", "Чаты", "Chats", "bubble.left.and.bubble.right"),
+        ("speech", "Расшифровка голосовых", "Voice transcription", "waveform"),
         ("profile", "Профили", "Profiles", "person.crop.circle"),
         ("media", "Медиа", "Media", "photo.on.rectangle"),
         ("menu", "Меню сообщений", "Message menu", "list.bullet"),
@@ -185,7 +186,13 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         switch mode {
         case let .root(context):
             switch indexPath.section {
-            case 0: navigationController?.pushViewController(SGExteraHubController(mode: .options(sections[indexPath.row].key), russian: ru), animated: true)
+            case 0:
+                let key = sections[indexPath.row].key
+                if key == "speech" {
+                    navigationController?.pushViewController(SGSpeechLanguageController(russian: ru), animated: true)
+                } else {
+                    navigationController?.pushViewController(SGExteraHubController(mode: .options(key), russian: ru), animated: true)
+                }
             case 1: navigationController?.pushViewController(SGExteraHubController(mode: indexPath.row == 0 ? .plugins : .tools, russian: ru), animated: true)
             case 2:
                 if indexPath.row == 0 { presets() }

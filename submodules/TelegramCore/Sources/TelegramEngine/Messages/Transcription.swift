@@ -9,6 +9,40 @@ public enum EngineAudioTranscriptionResult {
     case error
 }
 
+/// Recognition can outlive the cell, an edit, or a competing server transcription. Unrelated
+/// changes (e.g. marking the voice note played) should not discard a valid local result.
+public struct LocalAudioTranscriptionTarget {
+    public let messageId: EngineMessage.Id
+    public let resourceId: EngineMediaResource.Id
+    private let stableId: UInt32
+    private let fileId: MediaId
+    private let previous: AudioTranscriptionMessageAttribute?
+
+    public init?(message: Message, file: TelegramMediaFile) {
+        self.messageId = message.id
+        self.stableId = message.stableId
+        self.fileId = file.fileId
+        self.resourceId = EngineMediaResource.Id(file.resource.id)
+        self.previous = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute
+        guard self.matches(message) else { return nil }
+    }
+
+    public func containsAudio(in message: Message) -> Bool {
+        guard message.id == self.messageId, message.stableId == self.stableId,
+              message.id.namespace == Namespaces.Message.Cloud, message.id.peerId.namespace != Namespaces.Peer.SecretChat,
+              !message.containsSecretMedia, message.minAutoremoveOrClearTimeout != viewOnceTimeout else { return false }
+        return message.media.contains { media in
+            guard let file = media as? TelegramMediaFile, file.isVoice || file.isInstantVideo else { return false }
+            return file.fileId == self.fileId && EngineMediaResource.Id(file.resource.id) == self.resourceId
+        }
+    }
+
+    public func matches(_ message: Message) -> Bool {
+        let current = message.attributes.first(where: { $0 is AudioTranscriptionMessageAttribute }) as? AudioTranscriptionMessageAttribute
+        return self.containsAudio(in: message) && current == self.previous
+    }
+}
+
 private enum InternalAudioTranscriptionResult {
     case success(Api.messages.TranscribedAudio)
     case error(AudioTranscriptionMessageAttribute.TranscriptionError)

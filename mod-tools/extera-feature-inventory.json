@@ -1194,14 +1194,45 @@
     {
       "android_key": "recognitionLanguage",
       "android_type": "StringPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Automatic (none) preserves Swiftgram's backend and language prediction. An explicit selection uses on-device Apple Speech for fully downloaded voice messages. The picker shows available languages and marks an unavailable restored selection. Backups support all 24 exteraGram codes. The request is cancelled on account or recording change and the write compares the previous transcription inside the transaction.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGSpeechSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift",
+        "submodules/Media/LocalAudioTranscription/Sources/LocalAudioTranscription.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
+        "submodules/TelegramCore/Tests/LocalAudioTranscriptionTargetTests.swift",
+        "mod-tools/tests/SGSpeechSettingsTests.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "postprocessingWithAi",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Optional on-device Apple Intelligence punctuation, capitalization and paragraph breaks for final Apple Speech voice transcripts. Disabled by default, included in backups. Model, language, content protection and ios_disable_ai_chat gates apply. No spelling or word substitutions. Oversized input, model errors, timeout or a changed word or number keep the unprocessed text.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGSpeechSettings.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift",
+        "submodules/Media/LocalAudioTranscription/Sources/TranscriptPostprocessing.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift",
+        "mod-tools/tests/MessageImageExportTests.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "cameraType",

@@ -3,6 +3,9 @@ import UIKit
 import AVFoundation
 import Camera
 import ImageIO
+@testable import LocalAudioTranscription
+import SGSimpleSettings
+import SwiftSignalKit
 
 /// Standalone simulator host for the production renderer and preview. All inputs are synthetic.
 @main final class MessageImageExportTests: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
@@ -832,6 +835,94 @@ import ImageIO
         await self.pause(350)
     }
 
+    private func testTranscriptProcessing() async {
+        let source = "meet me at 12:30 it's -1.5 degrees"
+        let punctuated = "Meet me at 12:30.\nIt's -1.5 degrees!"
+        let accepted = await TranscriptPostprocessing.process(source) { _ in " \(punctuated) " }.get()
+        self.check(accepted == punctuated, "Punctuation or line break lost")
+        for response in ["", "okay", "Meet me at 12:30 it's -1.5 degrees now", "Meet me at 12:31 it's -1.5 degrees",
+                         "Meet me at 12:30 it's 1.5 degrees", "Meet me at 12:30 it's -1 5 degrees", "Meet me at 12 30 it's -1.5 degrees"] {
+            let result = await TranscriptPostprocessing.process(source) { _ in response }.get()
+            self.check(result == source, "Transcript words, time or amount changed")
+        }
+        let failed = await TranscriptPostprocessing.process(source) { _ in throw CancellationError() }.get()
+        self.check(failed == source, "Model error discarded the original")
+        let long = String(repeating: "т", count: 2049)
+        let bypassed = await TranscriptPostprocessing.process(long) { _ in fatalError("Oversized transcript sent to model") }.get()
+        self.check(bypassed == long, "Long transcript truncated")
+
+        let replies = Atomic(value: 0)
+        let pending = MetaDisposable()
+        await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
+            pending.set(TranscriptPostprocessing.process(source) { _ in
+                started.resume()
+                await withCheckedContinuation { done in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done.resume() }
+                }
+                return punctuated
+            }.start(next: { _ in _ = replies.modify { $0 + 1 } }))
+        }
+        pending.dispose()
+        await self.pause(200)
+        self.check(replies.with { $0 } == 0, "Cancelled transcript delivered a late result")
+    }
+
+    private func testSpeechSettings(host: UIViewController, dark: Bool) async {
+        SGSpeechSettings.recognitionLanguage = dark ? "kk" : "none"
+        SGSpeechSettings.postprocessingWithAi = dark
+        let screen = SGSpeechLanguageController(russian: !dark, supported: { ["en-US", "ru-RU", "fr-FR"].contains($0) })
+        let root = UIViewController()
+        root.view.backgroundColor = .systemGroupedBackground
+        root.title = dark ? "Vasyagram Features" : "Функции Vasyagram"
+        let navigation = UINavigationController(rootViewController: root)
+        navigation.modalPresentationStyle = .formSheet
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: false)
+        await self.pause(400)
+        navigation.pushViewController(screen, animated: true)
+        await self.pause(950)
+        let table = screen.tableView!
+        let rows = table.indexPathsForVisibleRows?.filter { $0.section == 1 } ?? []
+        func path(_ code: String) -> IndexPath? {
+            rows.first { table.cellForRow(at: $0)?.accessibilityIdentifier == "voice.language." + code }
+        }
+        func checked(_ code: String) -> Bool {
+            let checks = rows.filter { table.cellForRow(at: $0)?.accessoryType == .checkmark }
+            return checks.count == 1 && checks.first == path(code) && table.cellForRow(at: checks[0])?.accessibilityTraits.contains(.selected) == true
+        }
+        guard let toggle = table.cellForRow(at: IndexPath(row: 0, section: 0))?.accessoryView as? UISwitch,
+              let russian = path("ru"), let automatic = path("none") else {
+            self.failures.append("Speech controls missing")
+            host.dismiss(animated: false)
+            return
+        }
+        self.check(rows.count == (dark ? 5 : 4) && toggle.isOn == dark, "Incorrect supported languages or punctuation switch")
+        self.check(checked(dark ? "kk" : "none"), "Restored language lost")
+        let positions = rows.map { table.rectForRow(at: $0).minY - table.contentOffset.y }
+        if dark {
+            self.check(path("kk").flatMap { table.cellForRow(at: $0) }?.accessibilityTraits.contains(.notEnabled) == true, "Restored unsupported model appears available")
+        }
+        toggle.setOn(!dark, animated: true)
+        toggle.sendActions(for: .valueChanged)
+        await self.pause(550)
+        self.check(SGSpeechSettings.postprocessingWithAi == !dark, "Speech switch did not persist")
+        screen.tableView(table, didSelectRowAt: russian)
+        await self.pause(420)
+        self.check(checked("ru") && SGSpeechSettings.recognitionLanguage == "ru", "Manual language missing or multiple checkmarks")
+        if let unsupported = path("kk") {
+            screen.tableView(table, didSelectRowAt: unsupported)
+            self.check(checked("ru") && SGSpeechSettings.recognitionLanguage == "ru", "Unavailable model selectable")
+        }
+        screen.tableView(table, didSelectRowAt: automatic)
+        await self.pause(500)
+        self.check(checked("none") && SGSpeechSettings.recognitionLanguage == "none", "Automatic language was not restored")
+        self.check(positions == rows.map { table.rectForRow(at: $0).minY - table.contentOffset.y }, "Selection moved language rows")
+        navigation.popViewController(animated: true)
+        await self.pause(900)
+        host.dismiss(animated: false)
+        await self.pause(300)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -844,6 +935,7 @@ import ImageIO
             do {
                 let messages = try self.fixtures()
                 self.testCameraGeometry()
+                await self.testTranscriptProcessing()
                 try self.testPages(messages)
                 try await self.testHistoryFiles()
                 try Data().write(to: self.documents.appendingPathComponent("export-ready"))
@@ -867,6 +959,9 @@ import ImageIO
                 }
                 for compact in [false, true] {
                     await self.testCameraControl(host: host, compact: compact)
+                }
+                for dark in [false, true] {
+                    await self.testSpeechSettings(host: host, dark: dark)
                 }
             } catch {
                 self.failures.append(String(describing: error))
