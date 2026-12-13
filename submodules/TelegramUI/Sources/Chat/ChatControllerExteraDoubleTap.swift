@@ -19,7 +19,7 @@ extension ChatControllerImpl {
         self.sgMessageDoubleTapDisposable.set(nil)
         if action == .swiftgram { return false }
         if action == .disabled { return true }
-        guard self.isNodeLoaded,
+        guard self.isNodeLoaded, let interaction = self.controllerInteraction,
               self.presentationInterfaceState.interfaceState.selectionState == nil,
               let message = self.chatDisplayNode.historyNode.messageInCurrentHistoryView(initialMessage.id)?._asMessage(),
               message.adAttribute == nil, message.activeEphemeralReplacementMessage == nil,
@@ -33,13 +33,13 @@ extension ChatControllerImpl {
             break
         case .reaction:
             if canAddMessageReactions(message: EngineMessage(message)) {
-                self.controllerInteraction.updateMessageReaction(message, .default, false, nil)
+                interaction.updateMessageReaction(message, .default, false, nil)
             } else {
                 self.sgDoubleTapUnavailable(message.id)
             }
         case .reply:
-            if case .reply = self.controllerInteraction.canSetupReply(message) {
-                self.controllerInteraction.setupReply(message.id)
+            if case .reply = interaction.canSetupReply(message) {
+                interaction.setupReply(message.id)
             } else {
                 self.sgDoubleTapUnavailable(message.id)
             }
@@ -48,7 +48,7 @@ extension ChatControllerImpl {
                 self.sgDoubleTapUnavailable(message.id)
                 return true
             }
-            if !self.presentAccountFrozenInfoIfNeeded() { self.controllerInteraction.sgStartMessageEdit(message) }
+            if !self.presentAccountFrozenInfoIfNeeded() { interaction.sgStartMessageEdit(message) }
         case .copy, .translate:
             // Reuse the actual menu closures, including rich clipboard formats,
             // current translations/summaries, transcription and cached photos.
@@ -58,7 +58,7 @@ extension ChatControllerImpl {
                     messageNode = node
                 }
             }
-            let items = contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: self.presentationInterfaceState, context: self.context, messages: [message], controllerInteraction: self.controllerInteraction, selectAll: false, interfaceInteraction: self.interfaceInteraction, messageNode: messageNode, explicitTranslation: action == .translate)
+            let items = contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState: self.presentationInterfaceState, context: self.context, messages: [message], controllerInteraction: interaction, selectAll: false, interfaceInteraction: self.interfaceInteraction, messageNode: messageNode, explicitTranslation: action == .translate)
             let id = action == .copy ? "sg.message.copy" : "sg.message.translate"
             self.sgMessageDoubleTapDisposable.set((items |> take(1) |> deliverOnMainQueue).start(next: { [weak self] items in
                 guard let self, self.isNodeLoaded,
@@ -117,6 +117,6 @@ extension ChatControllerImpl {
 
     private func sgDoubleTapUnavailable(_ id: EngineMessage.Id) {
         let ru = self.presentationInterfaceState.strings.baseLanguageCode.hasPrefix("ru")
-        self.controllerInteraction.displayMessageTooltip(id, ru ? "Действие недоступно для этого сообщения" : "Action unavailable for this message", false, nil, nil)
+        self.controllerInteraction?.displayMessageTooltip(id, ru ? "Действие недоступно для этого сообщения" : "Action unavailable for this message", false, nil, nil)
     }
 }
