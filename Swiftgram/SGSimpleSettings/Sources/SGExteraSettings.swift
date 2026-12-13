@@ -284,6 +284,10 @@ public enum SGExteraSettings {
         get { flag("pauseOnMinimizeVideo", defaultValue: true) }
         set { set(newValue, "pauseOnMinimizeVideo") }
     }
+    public static var groupMessageMenu: Bool {
+        get { flag("groupMessageMenu", defaultValue: true) }
+        set { set(newValue, "groupMessageMenu") }
+    }
     public static var showCopyPhotoButton: Bool {
         get { flag("showCopyPhotoButton", defaultValue: true) }
         set { set(newValue, "showCopyPhotoButton") }

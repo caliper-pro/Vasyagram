@@ -97,6 +97,37 @@ import UIKit
         await self.pause(850)
     }
 
+    private func testMenuBar(host: UIViewController) async {
+        let ids: [AnyHashable?] = ["sg.message.copyPhoto", "sg.message.copy", "sg.message.edit", "sg.message.reply", "sg.message.copyLink", "sg.message.forward", nil, "sg.message.delete"]
+        self.check(SGMessageMenuBar.groupedIndices(Array(ids.prefix(5))).isEmpty, "Short menu should stay flat")
+        self.check(SGMessageMenuBar.groupedIndices(ids) == [3, 7, 1, 2], "Wrong action priority or duplicate copy")
+        self.check(SGMessageMenuBar.groupedIndices([nil, "sg.message.copyPhoto", nil, "sg.message.forward", nil, nil]) == [1, 3], "Photo fallback")
+        let titles = ["Reply", "Delete", "Copy", "Edit"]
+        var pressed: [Int] = []
+        let bar = SGMessageMenuBar(titles: titles, perform: { pressed.append($0) })
+        bar.frame = CGRect(x: 8, y: 10, width: 204, height: 48)
+        let panel = UIView(frame: CGRect(x: 0, y: 0, width: 220, height: 68))
+        panel.center = host.view.center
+        panel.layer.cornerRadius = 22
+        panel.backgroundColor = .systemBackground
+        panel.addSubview(bar)
+        host.view.addSubview(panel)
+        for dark in [false, true] {
+            panel.overrideUserInterfaceStyle = dark ? .dark : .light
+            bar.updateIcons(titles.map { UIImage(named: $0)?.withTintColor($0 == "Delete" ? .systemRed : (dark ? .white : .black)) })
+            await self.pause(600)
+            for (index, title) in titles.enumerated() {
+                let button = bar.arrangedSubviews[index] as! UIButton
+                self.check(button.accessibilityLabel == title && button.currentImage != nil, "Missing label or icon for \(title)")
+                self.check(button.bounds.width >= 44 && button.bounds.height >= 44 && bar.hitTest(button.center, with: nil) === button, "Invalid hit target for \(title)")
+                button.sendActions(for: .touchUpInside)
+            }
+        }
+        self.check(pressed == [0, 1, 2, 3, 0, 1, 2, 3], "Menu actions were lost or fired twice")
+        panel.removeFromSuperview()
+        await self.pause(350)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -117,6 +148,7 @@ import UIKit
                 for dark in [false, true] {
                     try await self.testPreview(messages, dark: dark, host: host)
                 }
+                await self.testMenuBar(host: host)
             } catch {
                 self.failures.append(String(describing: error))
             }

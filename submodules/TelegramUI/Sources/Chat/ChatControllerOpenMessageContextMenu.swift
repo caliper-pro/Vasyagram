@@ -18,6 +18,7 @@ import TopMessageReactions
 import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
+import SGSimpleSettings
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -67,6 +68,10 @@ extension ChatControllerImpl {
                 case let .list(itemList):
                     if itemList.isEmpty {
                         return
+                    }
+                    // Group only at presentation. Double taps and poll/todo menus consume the flat actions.
+                    if SGExteraSettings.groupMessageMenu {
+                        actions.content = .list(sgGroupedMessageMenu(itemList, presentationData: presentationData))
                     }
                 case .custom, .twoLists:
                     break

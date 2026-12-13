@@ -192,6 +192,9 @@ paths += [
     "Tests/WidgetHarness/Sources/AppDelegate.swift",
     "Tests/WidgetHarness/UITests/WidgetHarnessUITests.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerMessageImageExport.swift",
+    "submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift",
+    "submodules/TelegramUI/Sources/Chat/SGGroupedMessageMenu.swift",
+    "submodules/TelegramUI/Sources/Chat/SGMessageMenuBar.swift",
     "submodules/TelegramUI/Sources/Chat/SGMessageImageExport.swift",
     "submodules/TelegramUI/Sources/Chat/SGMessageImagePreview.swift",
 ]
@@ -209,8 +212,9 @@ ios_typecheck = ["xcrun", "--sdk", "iphoneos", "swiftc", "-typecheck", "-warning
 print("Checking standalone settings against the app's iOS 15 deployment target", flush=True)
 subprocess.run([*ios_typecheck, *sorted(settings.glob("SG*.swift"))], cwd=root, check=True)
 chat = root / "submodules/TelegramUI/Sources/Chat"
-print("Checking the PNG renderer and preview against iOS 15", flush=True)
-subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGMessageImagePreview.swift"], cwd=root, check=True)
+print("Checking the PNG renderer, preview and message action bar against iOS 15", flush=True)
+subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGMessageImagePreview.swift",
+                chat / "SGMessageMenuBar.swift"], cwd=root, check=True)
 
 tests = {
     "SGExteraSettings": [settings / source for source in (

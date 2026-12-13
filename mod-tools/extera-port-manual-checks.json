@@ -3,6 +3,12 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "group_message_menu",
+      "state": "not_run",
+      "steps": "Record the menu opening and closing on a long press in both themes with 5 and 6 or more commands, with grouping enabled and disabled. Test a photo with caption, a protected chat, an outgoing edit, timed deletion, VoiceOver, the Swiftgram submenu and double-tap copy and translate.",
+      "expected": "The compact row moves with the menu during the native transition without lag, clipping or a separate bounce. It has 2 to 4 labelled buttons with distinct hit targets. The isolated simulator fixture shows the same four icons centred in both themes without movement. Each command occurs once. Dragging over the row cannot delete anything. Restricted, timed and hidden actions keep their existing behaviour."
+    },
+    {
       "id": "message_image_export",
       "state": "not_run",
       "steps": "Record Share → Export as PNG in light and dark themes for a channel and a chat. Use a short message, a downloaded photo with caption, a long Unicode message and 100 messages. Toggle names, time, channel and watermark rapidly, cancel and reopen. Compare the preview with Files on iPhone and iPad. Review labelled frames with tools/animation_sheet.py.",

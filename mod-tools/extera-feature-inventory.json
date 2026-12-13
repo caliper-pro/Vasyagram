@@ -1176,8 +1176,14 @@
     {
       "android_key": "groupMessageMenu",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Enabled by default. The main chat menu groups up to four available commands when there are more than five actions. Only visible enabled commands are eligible. Timed deletion remains a labelled row. Double-tap gestures use the original actions.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift",
+        "submodules/TelegramUI/Sources/Chat/SGGroupedMessageMenu.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageMenuBar.swift"
+      ]
     },
     {
       "android_key": "recognitionLanguage",

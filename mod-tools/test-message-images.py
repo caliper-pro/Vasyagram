@@ -48,9 +48,17 @@ with tempfile.TemporaryDirectory() as work:
         CFBundlePackageType='APPL', CFBundleVersion=str(int(time.time())), CFBundleShortVersionString='1.0',
         LSRequiresIPhoneOS=True, UILaunchScreen={}, UIApplicationSceneManifest=manifest)))
     sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-path'], text=True).strip()
+    catalog = pathlib.Path(work) / 'Buttons.xcassets'
+    catalog.mkdir()
+    (catalog / 'Contents.json').write_text(json.dumps({'info': {'author': 'xcode', 'version': 1}}))
+    for name in ['Reply', 'Delete', 'Copy', 'Edit']:
+        source = root / 'submodules/TelegramUI/Images.xcassets/Chat/Context Menu' / f'{name}.imageset'
+        shutil.copytree(source, catalog / source.name)
+    subprocess.run(['xcrun', 'actool', catalog, '--platform', 'iphonesimulator', '--minimum-deployment-target',
+                    '15.0', '--target-device', 'iphone', '--compile', app], check=True)
     subprocess.run(['xcrun', '--sdk', 'iphonesimulator', 'swiftc', '-sdk', sdk,
                     '-target', f'{platform.machine()}-apple-ios15.0-simulator',
-                    chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift',
+                    chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',
                     tests / 'SimulatorTestSceneDelegate.swift', tests / 'MessageImageExportTests.swift',
                     '-o', app / 'MessageImages'], check=True)
     subprocess.run(['codesign', '--force', '--sign', '-', '--timestamp=none', app], check=True)
