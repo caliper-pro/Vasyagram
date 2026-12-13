@@ -815,6 +815,8 @@ import ImageIO
             self.check(abs(sample.scale(at: sample.progress) - sample.scale) < 0.001, "Zoom mapping did not round trip")
             control.update(zoom: sample)
             await self.pause(35)
+            let expected = String(format: "%.1f×", Double(sample.scale))
+            self.check(control.resetButton.titleLabel?.text == expected && control.resetButton.accessibilityValue == expected && control.slider.accessibilityValue == expected, "Zoom value lagged the lens")
         }
         self.check(control.frame == frame && control.slider.value == 0.25 && requested == 4, "Hardware ramp fed back into camera or moved the control")
         await self.pause(350)

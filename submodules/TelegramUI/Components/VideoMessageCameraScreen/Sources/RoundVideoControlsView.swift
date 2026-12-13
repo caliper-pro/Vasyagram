@@ -40,7 +40,8 @@ struct RoundVideoBrightness {
 
 final class RoundVideoZoomControl: UIView {
     let slider = UISlider()
-    let resetButton = UIButton(type: .system)
+    // System buttons crossfade every title change, leaving the number invisible during a zoom ramp.
+    let resetButton = UIButton(type: .custom)
     var setScale: ((CGFloat) -> Void)?
     var reset: (() -> Void)?
     private var zoom: RoundVideoZoom?
@@ -103,7 +104,9 @@ final class RoundVideoZoomControl: UIView {
 
     private func display(scale: CGFloat) {
         let value = String(format: "%.1f×", Double(scale))
+        guard self.resetButton.currentTitle != value else { return }
         self.resetButton.setTitle(value, for: .normal)
+        self.resetButton.accessibilityValue = value
         self.slider.accessibilityValue = value
     }
 
