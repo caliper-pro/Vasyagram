@@ -32,6 +32,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         ("profile", "Профили", "Profiles", "person.crop.circle"),
         ("media", "Медиа", "Media", "photo.on.rectangle"),
         ("menu", "Меню сообщений", "Message menu", "list.bullet"),
+        ("export", "Сообщения на изображении", "Messages as images", "photo.stack"),
         ("stories", "Истории", "Stories", "circle.dashed"),
         ("inline", "Вычисления при вводе", "Inline calculations", "function"),
         ("feed", "Лента каналов", "Channel feed", "newspaper"),
@@ -83,6 +84,8 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch mode {
+        case .options("export"):
+            return text("Выделите до 100 сообщений в чате и нажмите «Поделиться» → «Экспорт в PNG». Поддерживаются текст и загруженные фото. Параметры можно изменить в предпросмотре.", "Select up to 100 messages in a chat and choose Share → Export as PNG. Text and downloaded photos are supported. You can adjust these options in the preview.")
         case .options("feed"):
             return text("На вкладке новостей откройте «…» → «Каналы и категории». Лента показывает посты до 40 активных каналов. Счётчик учитывает загруженные посты. Категории и исключения хранятся на этом устройстве отдельно для каждого аккаунта.", "Open News → … → Channels and categories. The feed follows up to 40 active channels. The counter covers loaded posts. Categories and exclusions stay on this device, separately for each account.")
         case .root:

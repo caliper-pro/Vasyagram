@@ -13,6 +13,23 @@ public enum SGExteraSettings {
         }
     }
 
+    public static var messageExportWatermark: Bool {
+        get { flag("messageExportWatermark", defaultValue: true) }
+        set { set(newValue, "messageExportWatermark") }
+    }
+    public static var messageExportSource: Bool {
+        get { flag("messageExportSource", defaultValue: true) }
+        set { set(newValue, "messageExportSource") }
+    }
+    public static var messageExportAuthors: Bool {
+        get { flag("messageExportAuthors") }
+        set { set(newValue, "messageExportAuthors") }
+    }
+    public static var messageExportTime: Bool {
+        get { flag("messageExportTime", defaultValue: true) }
+        set { set(newValue, "messageExportTime") }
+    }
+
     public static var telegramAiEditor: Bool {
         get { flag("telegramAiEditor", defaultValue: true) }
         set { setTelegramAIOption(newValue, "telegramAiEditor") }

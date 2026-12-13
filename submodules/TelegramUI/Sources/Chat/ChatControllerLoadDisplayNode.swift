@@ -2066,26 +2066,7 @@ extension ChatControllerImpl {
             }
             self.presentSuggestPostOptions()
         }, shareSelectedMessages: { [weak self] in
-            if let strongSelf = self, let selectedIds = strongSelf.presentationInterfaceState.interfaceState.selectionState?.selectedIds, !selectedIds.isEmpty {
-                strongSelf.commitPurposefulAction()
-                let _ = (strongSelf.context.engine.data.get(EngineDataMap(
-                    selectedIds.map(TelegramEngine.EngineData.Item.Messages.Message.init)
-                ))
-                |> map { messages -> [EngineMessage] in
-                    return messages.values.compactMap { $0 }
-                }
-                |> deliverOnMainQueue).startStandalone(next: { messages in
-                    if let strongSelf = self, !messages.isEmpty {
-                        strongSelf.updateChatPresentationInterfaceState(animated: true, interactive: true, { $0.updatedInterfaceState({ $0.withoutSelectionState() }) })
-                        
-                        let shareController = strongSelf.context.sharedContext.makeShareScreen(context: strongSelf.context, params: ShareControllerParams(subject: .messages(messages.sorted(by: { lhs, rhs in
-                            return lhs.index < rhs.index
-                        }).map { $0._asMessage() }), externalShare: true, immediateExternalShare: true, updatedPresentationData: strongSelf.updatedPresentationData))
-                        strongSelf.chatDisplayNode.dismissInput()
-                        strongSelf.present(shareController, in: .window(.root))
-                    }
-                })
-            }
+            self?.sgShareSelectedMessages()
         }, updateTextInputStateAndMode: { [weak self] f in
             if let strongSelf = self {
                 // Every transform handed here is the USER's edit through the chat — autocomplete, the

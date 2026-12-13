@@ -6,12 +6,20 @@ import Foundation
         let editor = "telegramAiEditor"
         let general = "telegramAiSummaries"
         let instant = "telegramAiInstantViewSummaries"
-        let keys = [editor, general, instant, "autoRunWidgets"].map { "sg.extera." + $0 }
+        let export = ["messageExportWatermark", "messageExportSource", "messageExportAuthors", "messageExportTime"]
+        let keys = ([editor, general, instant, "autoRunWidgets"] + export).map { "sg.extera." + $0 }
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
         }
         for key in keys { defaults.removeObject(forKey: key) }
+
+        precondition(SGExteraSettings.messageExportWatermark && SGExteraSettings.messageExportSource)
+        precondition(!SGExteraSettings.messageExportAuthors && SGExteraSettings.messageExportTime)
+        SGExteraSettings.messageExportSource = false
+        SGExteraSettings.messageExportAuthors = true
+        precondition(!SGExteraSettings.messageExportSource && SGExteraSettings.messageExportAuthors)
+        precondition(SGExteraSettings.messageExportWatermark && SGExteraSettings.messageExportTime)
 
         precondition(!SGExteraSettings.autoRunWidgets)
         SGExteraSettings.autoRunWidgets = true

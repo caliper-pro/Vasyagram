@@ -1448,26 +1448,44 @@
     {
       "android_key": "messageExportWatermark",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "A Vasyagram footer on each locally rendered PNG defaults on. Preview changes persist in the hub and schema 3 backup.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageImageExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageImagePreview.swift"
+      ]
     },
     {
       "android_key": "messageExportSource",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Broadcast titles in PNGs default on and remain independent of author names. Avatars and source links are omitted.",
+      "implementation_paths": [
+        "submodules/TelegramUI/Sources/Chat/ChatControllerMessageImageExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageImageExport.swift"
+      ]
     },
     {
       "android_key": "messageExportAuthors",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Optional author names for non-broadcast messages default off and use the current display order. No avatars.",
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerMessageImageExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageImagePreview.swift"
+      ]
     },
     {
       "android_key": "messageExportTime",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Show the local time at the end of each exported message by default, once even when the message spans pages.",
+      "implementation_paths": [
+        "submodules/TelegramUI/Sources/Chat/ChatControllerMessageImageExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGMessageImageExport.swift"
+      ]
     },
     {
       "android_key": "useGoogleCrashlytics",
@@ -1673,9 +1691,9 @@
     },
     {
       "id": "export",
-      "status": "pending",
+      "status": "partial",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/export/ExportSettings.java",
-      "note": "Chat/media export and format options."
+      "note": "Selection → Share supports local PNGs for up to 100 eligible cloud messages with plain text or cached photos. Full chat history, media downloads and archive formats are pending."
     },
     {
       "id": "plugins",

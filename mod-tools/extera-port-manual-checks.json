@@ -3,6 +3,18 @@
   "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
   "checks": [
     {
+      "id": "message_image_export",
+      "state": "not_run",
+      "steps": "Record Share → Export as PNG in light and dark themes for a channel and a chat. Use a short message, a downloaded photo with caption, a long Unicode message and 100 messages. Toggle names, time, channel and watermark rapidly, cancel and reopen. Compare the preview with Files on iPhone and iPad. Review labelled frames with tools/animation_sheet.py.",
+      "expected": "The native sheet slides up and settles as a unit in roughly 0.5 s without a second bounce. Each toggle replaces only the preview, with no stale names, overlapped controls, clipped caption, empty page or share during rendering. Chronological pages match the shared PNGs. Settings persist in the hub and schema 3 backup. Cancel retains the selection."
+    },
+    {
+      "id": "message_image_export_restrictions",
+      "state": "not_run",
+      "steps": "Try a mixed selection with spoilers, expiring content, paid media, a missing photo or a file. Test a secret chat, copy protection on either side and more than 100 messages. Edit, delete or protect a selected message while the preview is open and press Share.",
+      "expected": "Telegram's sharing restrictions still apply. Only a complete supported selection offers PNG. Other shareable messages use normal sharing. A changed or protected selection cannot send stale PNGs, even after changing settings. No network fetch of missing photos."
+    },
+    {
       "id": "message_widget_manual_start",
       "state": "not_run",
       "steps": "Record WidgetHarness on K1 with -widget-manual-start -widget-posts fixture/double-tap.html,fixture/open-link.html and inspect time-labelled frames, then repeat without captions and in dark mode. Tap the date, scroll, long-press, then tap the start button and the live link separately. Also test auto-run toggles in an open chat, payload replacement, state-only edits, kill switch, invalid payload and backup import.",
