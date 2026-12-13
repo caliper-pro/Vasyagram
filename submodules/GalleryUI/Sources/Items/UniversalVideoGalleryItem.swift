@@ -964,9 +964,10 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     
     private(set) var item: UniversalVideoGalleryItem?
     private var playbackRate: Double?
-    private var videoQuality: UniversalVideoContentVideoQuality = .auto
+    private var qualitySelection = GalleryVideoQualitySelection()
+    private let videoQualityDisposable = MetaDisposable()
     private let playbackRatePromise = ValuePromise<Double>()
-    private let videoQualityPromise = ValuePromise<UniversalVideoContentVideoQuality>()
+    private let videoQualityPromise = ValuePromise<UniversalVideoContentVideoQuality>(.auto, ignoreRepeated: true)
     
     private var playerStatusValue: MediaPlayerStatus?
     private let statusDisposable = MetaDisposable()
@@ -1213,6 +1214,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         self.sgVolumeButtonsListener = nil
         self.statusDisposable.dispose()
         self.moreButtonStateDisposable.dispose()
+        self.videoQualityDisposable.dispose()
         self.mediaPlaybackStateDisposable.dispose()
         self.scrubbingFrameDisposable?.dispose()
         self.hideControlsDisposable?.dispose()
@@ -1604,6 +1606,8 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 videoNode.canAttachContent = false
                 videoNode.removeFromSupernode()
             }
+            self.qualitySelection = GalleryVideoQualitySelection()
+            self.videoQualityPromise.set(.auto)
             
             if isAnimated || disablePlayerControls {
                 self.footerContentNode.scrubberView = nil
@@ -1621,11 +1625,12 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             let videoSize = CGSize(width: item.content.dimensions.width * videoScale, height: item.content.dimensions.height * videoScale)
             let actualVideoSize = CGSize(width: item.content.dimensions.width, height: item.content.dimensions.height)
             videoNode.updateLayout(size: videoSize, actualSize: actualVideoSize, transition: .immediate)
-            videoNode.ownsContentNodeUpdated = { [weak self] value in
-                if let strongSelf = self {
+            videoNode.ownsContentNodeUpdated = { [weak self, weak videoNode] value in
+                if let strongSelf = self, let videoNode, strongSelf.videoNode === videoNode {
                     strongSelf.updateDisplayPlaceholder(!value)
+                    strongSelf.observeVideoQuality(videoNode)
                     
-                    if strongSelf.playOnContentOwnership {
+                    if value && strongSelf.playOnContentOwnership {
                         strongSelf.playOnContentOwnership = false
                         strongSelf.initiallyActivated = true
                         strongSelf.skipInitialPause = true
@@ -1776,7 +1781,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 }
                 
                 var qualityString: String?
-                if case let .quality(quality) = videoQuality {
+                if videoQuality == .original {
+                    qualityString = "ORIG"
+                } else if case let .quality(quality) = videoQuality {
                     if quality <= 360 {
                         qualityString = self.presentationData.strings.Gallery_VideoSettings_IconQualityLow
                     } else if quality <= 480 {
@@ -2135,7 +2142,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         }
 
         self.playbackRatePromise.set(self.playbackRate ?? 1.0)
-        self.videoQualityPromise.set(self.videoQuality)
+        self.applyVideoQuality()
         
         var isAd = false
         if let contentInfo = item.contentInfo {
@@ -2326,6 +2333,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         if self.isCentral != isCentral {
             self.isCentral = isCentral
             self.sgUpdateVolumeUnmuteEligibility()
+            self.applyVideoQuality()
             
             if let videoNode = self.videoNode {
                 if isCentral {
@@ -3696,35 +3704,27 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 if let videoQualityState, !videoQualityState.available.isEmpty {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_QualitySectionTitle), false))
                     
-                    do {
-                        let isSelected = videoQualityState.preferred == .auto
-                        let qualityText: String = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto
-                        let textLayout: ContextMenuActionItemTextLayout
-                        if videoQualityState.current != 0 {
-                            textLayout = .secondLineWithValue("\(videoQualityState.current)p")
-                        } else {
-                            textLayout = .singleLine
-                        }
-                        items.append(.action(ContextMenuActionItem(id: AnyHashable("q"), text: qualityText, textLayout: textLayout, icon: { _ in
-                            if isSelected {
-                                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white)
-                            } else {
-                                return UIImage()
-                            }
-                        }, action: { [weak strongSelf] _, f in
+                    func appendQuality(_ choice: UniversalVideoContentVideoQuality, title: String, detail: String?) {
+                        let selected = videoQualityState.preferred == choice
+                        items.append(.action(ContextMenuActionItem(text: title, textLayout: detail.map { .secondLineWithValue($0) } ?? .singleLine, icon: { _ in
+                            return selected ? generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white) : UIImage()
+                        }, action: { [weak self, weak videoNode] _, f in
                             f(.default)
-                            
-                            guard let strongSelf, let videoNode = strongSelf.videoNode else {
-                                return
-                            }
-                            videoNode.setVideoQuality(.auto)
-                            strongSelf.videoQualityPromise.set(.auto)
+                            guard let self, let videoNode, self.videoNode === videoNode, videoNode.ownsContentNode,
+                                  self.isCentral == true, !self.isAnimatingOut else { return }
+                            self.qualitySelection.manual = choice
+                            self.applyVideoQuality()
                         })))
                     }
-                    
-                    if videoQualityState.available.count > 1 {
+                    appendQuality(.auto, title: strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto,
+                                  detail: videoQualityState.current > 0 ? "\(videoQualityState.current)p" : nil)
+                    let originalSize = strongSelf.originalVideoSize
+                    if let originalSize {
+                        appendQuality(.original, title: strongSelf.presentationData.strings.PhotoEditor_Original,
+                                      detail: dataSizeString(originalSize, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)))
+                    }
+                    if videoQualityState.available.count > 1 || originalSize != nil {
                         for quality in videoQualityState.available {
-                            let isSelected = videoQualityState.preferred == .quality(quality)
                             let qualityTitle: String
                             if quality <= 360 {
                                 qualityTitle = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityLow
@@ -3759,25 +3759,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                                     qualityDebugText += ", \(dataSizeString(size, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)))"
                                 }
                             }
-                            items.append(.action(ContextMenuActionItem(text: qualityTitle, textLayout: .secondLineWithValue("\(quality)p\(qualityDebugText)"), icon: { _ in
-                                if isSelected {
-                                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white)
-                                } else {
-                                    return UIImage()
-                                }
-                            }, action: { [weak self] _, f in
-                                f(.default)
-                                
-                                guard let self, let videoNode = self.videoNode else {
-                                    return
-                                }
-                                videoNode.setVideoQuality(.quality(quality))
-                                self.videoQualityPromise.set(.quality(quality))
-                                
-                                /*if let controller = strongSelf.galleryController() as? GalleryController {
-                                 controller.updateSharedPlaybackRate(rate)
-                                 }*/
-                            })))
+                            appendQuality(.quality(quality), title: qualityTitle, detail: "\(quality)p\(qualityDebugText)")
                         }
                     }
                 }
@@ -4072,12 +4054,17 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             return (items: items, topItems: topItems)
         }
 
+        let quality = videoNode.videoQualityStateSignal()
+        |> distinctUntilChanged(isEqual: { lhs, rhs in
+            // A failed original or a rejected playlist changes the checkmark. Normal ABR changes must
+            // not reconstruct the speed slider under the user's finger.
+            return lhs?.preferred == rhs?.preferred && lhs?.available == rhs?.available
+        })
         return combineLatest(queue: Queue.mainQueue(),
             videoNode.status |> take(1),
-            peer,
-            videoNode.videoQualityStateSignal() |> take(1)
+            peer |> take(1),
+            isSettings ? quality : (quality |> take(1))
         )
-        |> take(1)
         |> map(mapMenu(values:))
     }
 
@@ -4188,11 +4175,37 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         self.playbackRatePromise.set(self.playbackRate ?? 1.0)
     }
     
-    func updateVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
-        self.videoQuality = videoQuality
-        self.videoQualityPromise.set(videoQuality)
-        
-        self.videoNode?.setVideoQuality(videoQuality)
+    private var originalVideoSize: Int64? {
+        guard let item = self.item, !item.isSecret, !item.peerIsCopyProtected,
+              let content = item.content as? HLSVideoContent, self.videoNode?.supportsOriginalVideoQuality == true,
+              case let .message(message, _) = item.contentInfo, message.id.namespace == Namespaces.Message.Cloud,
+              !message.isCopyProtected(), !message.containsSecretMedia, message.paidContent == nil,
+              message.minAutoremoveOrClearTimeout != viewOnceTimeout else { return nil }
+        return content.fileReference.media.size
+    }
+
+    private func applyVideoQuality() {
+        guard !self.isAnimatingOut, let videoNode = self.videoNode, videoNode.canAttachContent, videoNode.ownsContentNode,
+              let state = videoNode.videoQualityState(),
+              let choice = self.qualitySelection.resolved(isCentral: self.isCentral == true, ownsPlayer: videoNode.ownsContentNode,
+                                                          preferOriginal: SGExteraSettings.preferOriginalQuality,
+                                                          canPlayOriginal: self.originalVideoSize != nil, levels: state.available),
+              choice != state.preferred else { return }
+        videoNode.setVideoQuality(choice)
+    }
+
+    private func observeVideoQuality(_ videoNode: UniversalVideoNode) {
+        self.videoQualityDisposable.set(nil)
+        guard videoNode.ownsContentNode else { return }
+        self.applyVideoQuality()
+        var previous: UniversalVideoContentVideoQuality?
+        self.videoQualityDisposable.set((videoNode.videoQualityStateSignal()
+        |> deliverOnMainQueue).startStrict(next: { [weak self, weak videoNode] state in
+            guard let self, let videoNode, videoNode === self.videoNode, videoNode.canAttachContent, videoNode.ownsContentNode, let state else { return }
+            self.qualitySelection.playbackChanged(from: previous, to: state.preferred)
+            previous = state.preferred
+            self.videoQualityPromise.set(state.preferred)
+        }))
     }
     
     public func seekToStart() {

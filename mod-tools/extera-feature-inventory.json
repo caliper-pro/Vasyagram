@@ -1379,8 +1379,28 @@
     {
       "android_key": "preferOriginalQuality",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The pinned exteraGram settings expose this preference. Playback behavior has not been confirmed, and no original-quality override is implemented in Vasyagram."
+      "status": "adapted_iOS",
+      "ios_detail": "exteraGram VideoPlayer.getSavedQuality prefers q.original when enabled, with a false default. The iOS gallery offers the eligible base document and its size separately from HLS levels. It applies the preference only while central and owning the player. Each item keeps its own manual choice. Direct reads use bounded MediaBox ranges. Errors return to Auto with manual retry. The shared player resumes adaptive playback in chat. The preference is included in settings backups.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/AccountContext/Sources/UniversalVideoQuality.swift",
+        "submodules/AccountContext/Sources/UniversalVideoNode.swift",
+        "submodules/GalleryUI/Sources/Items/UniversalVideoGalleryItem.swift",
+        "submodules/TelegramUniversalVideoContent/Sources/HLSVideoContent.swift",
+        "submodules/TelegramUniversalVideoContent/Sources/HLSVideoNativeContentNode.swift",
+        "submodules/MediaPlayer/Sources/ChunkMediaPlayerV2.swift",
+        "submodules/MediaPlayer/Sources/ChunkMediaPlayerDirectFetchSourceImpl.swift",
+        "submodules/MediaPlayer/Sources/DirectVideoReadWindow.swift",
+        "submodules/MediaPlayer/Sources/FFMpegFileReader.swift",
+        "mod-tools/tests/VideoQualityTests.swift"
+      ],
+      "verification": {
+        "source_review": true,
+        "syntax_check": true,
+        "compiled": false,
+        "runtime_tested": false
+      }
     },
     {
       "android_key": "swipeToPip",

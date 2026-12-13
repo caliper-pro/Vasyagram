@@ -82,8 +82,10 @@ static enum AVPixelFormat getPreferredPixelFormat(__unused AVCodecContext *ctx, 
     int status = avcodec_receive_frame(_impl, (AVFrame *)[frame impl]);
     if (status == 0) {
         return FFMpegAVCodecContextReceiveResultSuccess;
-    } else if (status == -35) {
+    } else if (status == AVERROR(EAGAIN)) {
         return FFMpegAVCodecContextReceiveResultNotEnoughData;
+    } else if (status == AVERROR_EOF) {
+        return FFMpegAVCodecContextReceiveResultEndOfStream;
     } else {
         return FFMpegAVCodecContextReceiveResultError;
     }

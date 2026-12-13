@@ -218,7 +218,23 @@ paths += [
     "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift",
     "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift",
     "mod-tools/tests/MessageImageExportTests.swift",
+    "submodules/AccountContext/Sources/UniversalVideoNode.swift",
+    "submodules/GalleryUI/Sources/GalleryController.swift",
+    "submodules/TelegramUniversalVideoContent/Sources/HLSVideoContent.swift",
+    "submodules/TelegramUniversalVideoContent/Sources/HLSVideoNativeContentNode.swift",
+    "submodules/TelegramUniversalVideoContent/Sources/HLSNative/HLSNativePlayerSource.swift",
+    "submodules/MediaPlayer/Sources/ChunkMediaPlayerV2.swift",
+    "submodules/MediaPlayer/Sources/ChunkMediaPlayerDirectFetchSourceImpl.swift",
+    "submodules/MediaPlayer/Sources/FFMpegFileReader.swift",
+    "submodules/MediaPlayer/Sources/FFMpegMediaVideoFrameDecoder.swift",
+    "submodules/MediaPlayer/Sources/MediaDataReader.swift",
+    "submodules/MediaPlayer/Tests/FFMpegFileReaderStartTests.swift",
+    "submodules/MediaPlayer/Tests/ChunkMediaPlayerV2CustomSourceTests.swift",
+    "mod-tools/tests/VideoQualityTests.swift",
 ]
+video_quality = ["submodules/AccountContext/Sources/UniversalVideoQuality.swift",
+                 "submodules/MediaPlayer/Sources/DirectVideoReadWindow.swift"]
+paths += video_quality
 paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
@@ -232,6 +248,8 @@ ios_typecheck = ["xcrun", "--sdk", "iphoneos", "swiftc", "-typecheck", "-warning
                  "-sdk", ios_sdk, "-target", "arm64-apple-ios15.0"]
 print("Checking standalone settings against the app's iOS 15 deployment target", flush=True)
 subprocess.run([*ios_typecheck, *sorted(settings.glob("SG*.swift"))], cwd=root, check=True)
+print("Checking gallery video selection and direct read windows against iOS 15", flush=True)
+subprocess.run([*ios_typecheck, *video_quality], cwd=root, check=True)
 print("Checking Camera and video-message controls against iOS 15", flush=True)
 with tempfile.TemporaryDirectory(prefix="vasyagram-camera-") as directory:
     for module, folders in [
@@ -253,6 +271,7 @@ subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGM
                 chat / "SGHistoryExport.swift", chat / "SGHistoryExportController.swift"], cwd=root, check=True)
 
 tests = {
+    "VideoQuality": video_quality,
     "SGExteraSettings": [settings / source for source in (
         "SGExteraSettings.swift", "SGPrivacySettings.swift", "SGVoiceChanger.swift",
         "SGInlineResults.swift", "SGPollResultsPreview.swift",

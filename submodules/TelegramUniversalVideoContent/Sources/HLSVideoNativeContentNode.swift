@@ -19,6 +19,30 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         var preferred: UniversalVideoContentVideoQuality
         var available: [Int]
     }
+
+    // A stopped controller cannot be restarted. Keep all callbacks, downloads and temporary files of one
+    // adaptive run together, and create a fresh run at the player's clock when returning from the original.
+    private final class AdaptivePlayback {
+        let partStore: HLSNativePartStore
+        let environment: HLSNativeEnvironment
+        let playlistLoader: HLSNativePlaylistLoader
+        let controller: HLSPlaybackController
+        let source = HLSNativePlayerSource()
+
+        init(engine: TelegramEngine, userLocation: MediaResourceUserLocation, levels: [HLSLevel], files: [HLSNativeQualityFile], preloadLevel: Int) {
+            self.partStore = HLSNativePartStore(engine: engine, files: files)
+            self.environment = HLSNativeEnvironment(engine: engine, userLocation: userLocation, files: files, partStore: self.partStore)
+            self.playlistLoader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: files, startLevel: preloadLevel)
+            self.controller = HLSPlaybackController(levels: levels, preloadLevel: preloadLevel, environment: self.environment)
+        }
+
+        deinit {
+            self.controller.stop()
+            self.playlistLoader.cancel()
+            self.source.onSeek = nil
+            self.source.onPlaybackState = nil
+        }
+    }
     
     // The qualities of `file` in `HLSLevels.sorted` order, or nil when there is nothing to play adaptively.
     static func qualityFiles(file: FileMediaReference, codecConfiguration: HLSCodecConfiguration) -> (levels: [HLSLevel], files: [HLSNativeQualityFile])? {
@@ -86,7 +110,7 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     }
     
     private let imageNode: TransformImageNode
-    private let player: ChunkMediaPlayer
+    private let player: ChunkMediaPlayerV2
     private let playerNode: MediaPlayerNode
     
     private var dimensions: CGSize?
@@ -95,11 +119,12 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     
     private let levels: [HLSLevel]
     private let preloadLevel: Int
-    private let partStore: HLSNativePartStore
-    private let environment: HLSNativeEnvironment
-    private let playlistLoader: HLSNativePlaylistLoader
-    private let controller: HLSPlaybackController
-    private let playerSource: HLSNativePlayerSource
+    private let userLocation: MediaResourceUserLocation
+    private let qualityFiles: [HLSNativeQualityFile]
+    private let original: ChunkMediaPlayerV2.SourceDescription.ResourceDescription?
+    private var adaptive: AdaptivePlayback?
+    private var isNetworkAvailable = true
+    private var rejectedLevels = Set<Int>()
     
     private var preferredVideoQuality: UniversalVideoContentVideoQuality = .auto
     private var videoQualityStateValue: VideoQualityState?
@@ -115,7 +140,7 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     private let controllerInitTime = CACurrentMediaTime()
     private var startPlayTime: Double?
     private var didLogStart = false
-    private let stats = HLSPlaybackStats()
+    private var stats = HLSPlaybackStats()
     private var isEffectivelyPlaying = false
     private var isPlayRequested = false
 
@@ -129,8 +154,11 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     private var downloadPriorityDisposables: [Disposable]?
     private var networkClass = "unknown"
     
-    init(context: AccountContext, audioSessionManager: ManagedAudioSession, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, levels: [HLSLevel], qualityFiles: [HLSNativeQualityFile], loopVideo: Bool, enableSound: Bool, baseRate: Double, captureProtected: Bool, startTimestamp: Double?, thumbnail: Signal<(() -> CGSize?, (TransformImageArguments) -> DrawingContext?), NoError>) {
+    init(context: AccountContext, audioSessionManager: ManagedAudioSession, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, original: ChunkMediaPlayerV2.SourceDescription.ResourceDescription?, levels: [HLSLevel], qualityFiles: [HLSNativeQualityFile], loopVideo: Bool, enableSound: Bool, baseRate: Double, captureProtected: Bool, startTimestamp: Double?, thumbnail: Signal<(() -> CGSize?, (TransformImageArguments) -> DrawingContext?), NoError>) {
         self.fileReference = fileReference
+        self.original = original
+        self.userLocation = userLocation
+        self.qualityFiles = qualityFiles
         self.approximateDuration = fileReference.media.duration ?? 0.0
         self.captureProtected = captureProtected
         self.enableSound = enableSound
@@ -163,16 +191,13 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         let engine = context.engine
         self.engine = engine
         self.qualityResourceIds = qualityFiles.map { EngineMediaResource($0.file.media.resource).id.stringRepresentation }
-        self.partStore = HLSNativePartStore(engine: engine, files: qualityFiles)
-        self.environment = HLSNativeEnvironment(engine: engine, userLocation: userLocation, files: qualityFiles, partStore: self.partStore)
-        self.playlistLoader = HLSNativePlaylistLoader(engine: engine, userLocation: userLocation, files: qualityFiles, startLevel: self.preloadLevel)
-        self.controller = HLSPlaybackController(levels: levels, preloadLevel: self.preloadLevel, environment: self.environment)
-        self.playerSource = HLSNativePlayerSource()
+        let adaptive = AdaptivePlayback(engine: engine, userLocation: userLocation, levels: levels, files: qualityFiles, preloadLevel: self.preloadLevel)
+        self.adaptive = adaptive
         
         self.player = ChunkMediaPlayerV2(
             params: ChunkMediaPlayerV2.MediaDataReaderParams(context: context),
             audioSessionManager: audioSessionManager,
-            source: .custom(self.playerSource),
+            source: .custom(adaptive.source),
             video: true,
             enableSound: enableSound,
             baseRate: baseRate,
@@ -195,8 +220,10 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             }
             didProcessFramesToDisplay = true
             self.playerNode.isHidden = false
-            self.stats.noteFirstFrame(now: CACurrentMediaTime())
-            self.logStartIfNeeded()
+            if self.adaptive != nil {
+                self.stats.noteFirstFrame(now: CACurrentMediaTime())
+                self.logStartIfNeeded()
+            }
         }
         
         if captureProtected {
@@ -236,49 +263,6 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         })
         
         let fileId = fileReference.media.fileId.id
-        self.controller.onLog = { line in
-            Logger.shared.log("HLSNative", "\(fileId): \(line)")
-        }
-        self.controller.onBufferChanged = { [weak self] parts, duration in
-            self?.bufferChanged(parts: parts, duration: duration)
-        }
-        self.playlistLoader.onLog = { line in
-            Logger.shared.log("HLSNative", "\(fileId): \(line)")
-        }
-        self.playlistLoader.onPlaylist = { [weak self] level, playlist in
-            self?.controller.setPlaylist(playlist, level: level)
-        }
-        self.playlistLoader.onPlaylistUnavailable = { [weak self] level in
-            self?.controller.setPlaylistUnavailable(level: level)
-        }
-        self.playlistLoader.onPlaylistRejected = { [weak self] level in
-            self?.controller.setPlaylistRejected(level: level)
-            self?.updateVideoQualityState()
-        }
-        self.playerSource.onSeek = { [weak self] position in
-            guard let self else {
-                return
-            }
-            self.lastPosition = position
-            self.controller.seek(to: position)
-        }
-        self.playerSource.onPlaybackState = { [weak self] position, isPlaying in
-            guard let self else {
-                return
-            }
-            self.lastPosition = position
-            self.controller.updatePlayback(position: position, isPlaying: isPlaying, rate: self.requestedBaseRate)
-            self.stats.notePlayhead(level: self.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: CACurrentMediaTime())
-            self.updateVideoQualityState()
-            self.updateDownloadPriority()
-        }
-        self.environment.onDiskStateKnown = { [weak self] in
-            guard let self else {
-                return
-            }
-            Logger.shared.log("HLSNative", "\(fileId): disk state known ms=\(Int((CFAbsoluteTimeGetCurrent() - self.startInitTime) * 1000.0))")
-            self.controller.start()
-        }
         self.networkTypeDisposable = (context.account.networkType
         |> deliverOnMainQueue).startStrict(next: { [weak self] networkType in
             guard let self else {
@@ -291,16 +275,17 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             if networkType != .none, let estimate = self.engine.resources.downloadThroughputEstimate(isWifi: networkType == .wifi), HLSBandwidthStore.shared.seedPrior(bitsPerSecond: estimate, networkClass: networkClass) {
                 Logger.shared.log("HLSNative", "\(fileId): seeded estimate=\(Int(estimate)) from downloads")
             }
-            self.controller.setNetworkClass(networkClass)
+            self.adaptive?.controller.setNetworkClass(networkClass)
         })
         self.connectionStatusDisposable = (context.account.network.connectionStatus
         |> deliverOnMainQueue).startStrict(next: { [weak self] status in
             switch status {
             case .online, .updating:
-                self?.controller.setNetworkAvailable(true)
+                self?.isNetworkAvailable = true
             case .waitingForNetwork, .connecting:
-                self?.controller.setNetworkAvailable(false)
+                self?.isNetworkAvailable = false
             }
+            if let self { self.adaptive?.controller.setNetworkAvailable(self.isNetworkAvailable) }
         })
         
         // A start position known up front (a tapped timecode, a stored one) is where the controller starts, so a resumed open
@@ -308,23 +293,14 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         // take the controller back to 0 until the gallery's own seek arrives.
         if let startTimestamp, startTimestamp > 0.0 {
             self.lastPosition = startTimestamp
-            self.controller.seek(to: startTimestamp)
             self.player.seek(timestamp: startTimestamp, play: nil)
         }
-        
-        self.applyCap()
-        self.playlistLoader.start()
-        if self.environment.isDiskStateKnown {
-            self.controller.start()
-        }
+        self.startAdaptivePlayback(adaptive, manualLevel: nil)
         self.updateVideoQualityState()
     }
     
     deinit {
         self.logSession()
-        self.controller.stop()
-        self.playlistLoader.cancel()
-        self.partStore.removeAll()
         self.playerStatusDisposable?.dispose()
         self.connectionStatusDisposable?.dispose()
         self.networkTypeDisposable?.dispose()
@@ -333,10 +309,63 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     
     // MARK: Controller
     
-    private func bufferChanged(parts: [HLSBufferedPart], duration: Double?) {
-        let playerParts = self.partStore.parts(for: parts)
+    private func startAdaptivePlayback(_ adaptive: AdaptivePlayback, manualLevel: Int?) {
+        let fileId = self.fileReference.media.fileId.id
+        let controller = adaptive.controller
+        controller.onLog = { line in
+            Logger.shared.log("HLSNative", "\(fileId): \(line)")
+        }
+        controller.onBufferChanged = { [weak self, weak adaptive] parts, duration in
+            guard let self, let adaptive, self.adaptive === adaptive else { return }
+            self.bufferChanged(adaptive, parts: parts, duration: duration)
+        }
+        adaptive.playlistLoader.onLog = controller.onLog
+        adaptive.playlistLoader.onPlaylist = { [weak controller] level, playlist in
+            controller?.setPlaylist(playlist, level: level)
+        }
+        adaptive.playlistLoader.onPlaylistUnavailable = { [weak controller] level in
+            controller?.setPlaylistUnavailable(level: level)
+        }
+        adaptive.playlistLoader.onPlaylistRejected = { [weak self, weak adaptive] level in
+            guard let self, let adaptive, self.adaptive === adaptive else { return }
+            self.rejectedLevels.insert(level)
+            adaptive.controller.setPlaylistRejected(level: level)
+            if self.preferredVideoQuality == .quality(self.levels[level].key) {
+                self.setVideoQuality(.auto)
+            }
+            self.updateVideoQualityState()
+        }
+        adaptive.source.onSeek = { [weak self, weak adaptive] position in
+            guard let self, let adaptive, self.adaptive === adaptive else { return }
+            self.lastPosition = position
+            adaptive.controller.seek(to: position)
+        }
+        adaptive.source.onPlaybackState = { [weak self, weak adaptive] position, isPlaying in
+            guard let self, let adaptive, self.adaptive === adaptive else { return }
+            self.lastPosition = position
+            adaptive.controller.updatePlayback(position: position, isPlaying: isPlaying, rate: self.requestedBaseRate)
+            self.stats.notePlayhead(level: adaptive.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: CACurrentMediaTime())
+            self.updateVideoQualityState()
+            self.updateDownloadPriority()
+        }
+        adaptive.environment.onDiskStateKnown = { [weak self, weak adaptive] in
+            guard let self, let adaptive, self.adaptive === adaptive else { return }
+            Logger.shared.log("HLSNative", "\(fileId): disk state known ms=\(Int((CFAbsoluteTimeGetCurrent() - self.startInitTime) * 1000.0))")
+            adaptive.controller.start()
+        }
+        controller.setNetworkClass(HLSNetworkClass(self.networkClass))
+        controller.setNetworkAvailable(self.isNetworkAvailable)
+        if self.lastPosition > 0.0 { controller.seek(to: self.lastPosition) }
+        controller.setManualLevel(manualLevel)
+        self.applyCap()
+        adaptive.playlistLoader.start()
+        if adaptive.environment.isDiskStateKnown { controller.start() }
+    }
+
+    private func bufferChanged(_ adaptive: AdaptivePlayback, parts: [HLSBufferedPart], duration: Double?) {
+        let playerParts = adaptive.partStore.parts(for: parts)
         // The controller's clock is the player's (`CACurrentMediaTime`).
-        self.playerSource.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, content: .parts(playerParts), startNotBefore: self.controller.startNotBefore)))
+        adaptive.source.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, content: .parts(playerParts), startNotBefore: adaptive.controller.startNotBefore)))
         
         if let duration, duration > 0.0 {
             // Widened by 0.2 s each way, as the JavaScript player reported it; the scrubber reads only the ratio.
@@ -355,13 +384,18 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     }
 
     private func updateDownloadPriority() {
+        guard let controller = self.adaptive?.controller else {
+            self.downloadPriorityDisposables?.forEach { $0.dispose() }
+            self.downloadPriorityDisposables = nil
+            return
+        }
         let isOn: Bool
         if !self.enableSound || !self.isPlayRequested {
             isOn = false
         } else if self.downloadPriorityDisposables != nil {
-            isOn = self.controller.forwardBufferLength < HLSVideoNativeContentNode.priorityBufferHigh
+            isOn = controller.forwardBufferLength < HLSVideoNativeContentNode.priorityBufferHigh
         } else {
-            isOn = self.controller.forwardBufferLength < HLSVideoNativeContentNode.priorityBufferLow
+            isOn = controller.forwardBufferLength < HLSVideoNativeContentNode.priorityBufferLow
         }
         if isOn == (self.downloadPriorityDisposables != nil) {
             return
@@ -374,12 +408,12 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             self.downloadPriorityDisposables?.forEach { $0.dispose() }
             self.downloadPriorityDisposables = nil
         }
-        Logger.shared.log("HLSNative", "\(self.fileReference.media.fileId.id): download priority \(isOn ? "on" : "off") buffered=\(String(format: "%.1f", self.controller.forwardBufferLength))")
+        Logger.shared.log("HLSNative", "\(self.fileReference.media.fileId.id): download priority \(isOn ? "on" : "off") buffered=\(String(format: "%.1f", controller.forwardBufferLength))")
     }
     
     // Without sound the video plays at most at the preload quality.
     private func applyCap() {
-        self.controller.setCap(self.enableSound ? nil : self.preloadLevel)
+        self.adaptive?.controller.setCap(self.enableSound ? nil : self.preloadLevel)
     }
     
     // The bandwidth estimate is kept per kind of network (`HLSBandwidthStore`). Cellular is one class: the radio
@@ -404,17 +438,18 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         case let .buffering(_, whilePlaying, _, _):
             self.isEffectivelyPlaying = false
             self.isPlayRequested = whilePlaying
-            self.stats.noteStatus(isBuffering: true, isPlayRequested: whilePlaying, now: now)
+            if self.adaptive != nil { self.stats.noteStatus(isBuffering: true, isPlayRequested: whilePlaying, now: now) }
         case .playing:
             self.isEffectivelyPlaying = true
             self.isPlayRequested = true
-            self.stats.noteStatus(isBuffering: false, isPlayRequested: true, now: now)
+            if self.adaptive != nil { self.stats.noteStatus(isBuffering: false, isPlayRequested: true, now: now) }
         case .paused:
             self.isEffectivelyPlaying = false
             self.isPlayRequested = false
-            self.stats.noteStatus(isBuffering: false, isPlayRequested: false, now: now)
+            if self.adaptive != nil { self.stats.noteStatus(isBuffering: false, isPlayRequested: false, now: now) }
         }
-        self.stats.notePlayhead(level: self.controller.level(at: self.lastPosition), isPlaying: self.isEffectivelyPlaying, now: now)
+        guard let adaptive = self.adaptive else { return }
+        self.stats.notePlayhead(level: adaptive.controller.level(at: self.lastPosition), isPlaying: self.isEffectivelyPlaying, now: now)
         self.updateDownloadPriority()
     }
     
@@ -424,6 +459,7 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     }
     
     private func logSession() {
+        guard let controller = self.adaptive?.controller else { return }
         let summary = self.stats.summary
         let levels = summary.secondsPerLevel.sorted(by: { $0.key < $1.key }).compactMap { level, seconds -> String? in
             guard level >= 0 && level < self.levels.count else {
@@ -431,8 +467,8 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             }
             return "\(self.levels[level].key):\(String(format: "%.1f", seconds))"
         }.joined(separator: ",")
-        let estimate = self.controller.estimate.map { "\(Int($0))" } ?? "none"
-        Logger.shared.log("HLSSession", "HLSSession file=\(self.fileReference.media.fileId.id) network=\(self.networkClass) stalls=\(summary.stallCount) stallMs=\(Int(summary.stallTime * 1000.0)) seekWaits=\(summary.seekWaitCount) seekWaitMs=\(Int(summary.seekWaitTime * 1000.0)) playedMs=\(Int(summary.playedTime * 1000.0)) levels=\(levels.isEmpty ? "none" : levels) switches=\(summary.levelSwitches) networkBytes=\(self.controller.networkBytesLoaded) diskBytes=\(self.controller.diskBytesAppended) abandons=\(self.controller.abandonCount) estimate=\(estimate)")
+        let estimate = controller.estimate.map { "\(Int($0))" } ?? "none"
+        Logger.shared.log("HLSSession", "HLSSession file=\(self.fileReference.media.fileId.id) network=\(self.networkClass) stalls=\(summary.stallCount) stallMs=\(Int(summary.stallTime * 1000.0)) seekWaits=\(summary.seekWaitCount) seekWaitMs=\(Int(summary.seekWaitTime * 1000.0)) playedMs=\(Int(summary.playedTime * 1000.0)) levels=\(levels.isEmpty ? "none" : levels) switches=\(summary.levelSwitches) networkBytes=\(controller.networkBytesLoaded) diskBytes=\(controller.diskBytesAppended) abandons=\(controller.abandonCount) estimate=\(estimate)")
     }
     
     // MARK: Start time
@@ -444,18 +480,16 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     }
     
     private func logStartIfNeeded() {
-        if self.didLogStart {
-            return
-        }
+        guard !self.didLogStart, let controller = self.adaptive?.controller else { return }
         self.didLogStart = true
         
         let firstFrameTime = CFAbsoluteTimeGetCurrent()
         let initToPlayMs = self.startPlayTime.map { Int(($0 - self.startInitTime) * 1000.0) } ?? -1
         let playToFirstFrameMs = self.startPlayTime.map { Int((firstFrameTime - $0) * 1000.0) } ?? -1
         let initToFirstFrameMs = Int((firstFrameTime - self.startInitTime) * 1000.0)
-        let startQuality = self.controller.firstSegmentLevel.map { "\(self.levels[$0].key)" } ?? "unknown"
+        let startQuality = controller.firstSegmentLevel.map { "\(self.levels[$0].key)" } ?? "unknown"
         let firstSegment: String
-        switch self.controller.firstSegmentSource {
+        switch controller.firstSegmentSource {
         case .disk:
             firstSegment = "disk"
         case .network:
@@ -463,7 +497,7 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         case .none:
             firstSegment = "unknown"
         }
-        let timeline = self.controller.timeline
+        let timeline = controller.timeline
         let line = "HLSStart file=\(self.fileReference.media.fileId.id) engine=native initToPlayMs=\(initToPlayMs) playToFirstFrameMs=\(playToFirstFrameMs) initToFirstFrameMs=\(initToFirstFrameMs) startQuality=\(startQuality) firstSegment=\(firstSegment) sound=\(self.enableSound ? 1 : 0) startedMs=\(self.sinceInitMs(timeline.started)) firstLoadMs=\(self.sinceInitMs(timeline.firstLoadIssued)) firstLoadDoneMs=\(self.sinceInitMs(timeline.firstLoadCompleted)) firstAppendMs=\(self.sinceInitMs(timeline.firstAppendRequested)) firstAppendDoneMs=\(self.sinceInitMs(timeline.firstAppendCompleted))"
         Logger.shared.log("HLSStart", line)
         #if DEBUG
@@ -615,13 +649,45 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         self.player.setBaseRate(baseRate)
     }
     
+    var supportsOriginalVideoQuality: Bool {
+        return self.original != nil && !self.captureProtected
+    }
+
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
-        self.preferredVideoQuality = videoQuality
-        switch videoQuality {
-        case .auto:
-            self.controller.setManualLevel(nil)
-        case let .quality(quality):
-            self.controller.setManualLevel(self.levels.firstIndex(where: { $0.key == quality }))
+        assert(Queue.mainQueue().isCurrent())
+        guard videoQuality != self.preferredVideoQuality else { return }
+        if videoQuality == .original {
+            guard self.supportsOriginalVideoQuality, let original = self.original else { return }
+            self.logSession()
+            self.preferredVideoQuality = .original
+            self.adaptive = nil
+            self.updateDownloadPriority()
+            self._bufferingStatus.set(self.engine.resources.resourceRangesStatus(resource: EngineMediaResource(self.fileReference.media.resource))
+            |> map { ranges -> (RangeSet<Int64>, Int64)? in (ranges, original.size) })
+            self.lastPosition = self.player.replaceSource(.directFetch(original), onVideoFailure: { [weak self] in
+                guard let self, self.preferredVideoQuality == .original else { return }
+                self.setVideoQuality(.auto)
+            })
+        } else {
+            let manualLevel: Int?
+            if case let .quality(key) = videoQuality {
+                manualLevel = self.levels.indices.first { self.levels[$0].key == key && !self.rejectedLevels.contains($0) }
+            } else {
+                manualLevel = nil
+            }
+            self.preferredVideoQuality = manualLevel == nil ? .auto : videoQuality
+            if let adaptive = self.adaptive {
+                adaptive.controller.setManualLevel(manualLevel)
+            } else {
+                self._bufferingStatus.set(.single(nil))
+                self.stats = HLSPlaybackStats()
+                if !self.playerNode.isHidden { self.stats.noteFirstFrame(now: CACurrentMediaTime()) }
+                let adaptive = AdaptivePlayback(engine: self.engine, userLocation: self.userLocation, levels: self.levels, files: self.qualityFiles, preloadLevel: self.preloadLevel)
+                self.adaptive = adaptive
+                self.lastPosition = self.player.replaceSource(.custom(adaptive.source))
+                self.startAdaptivePlayback(adaptive, manualLevel: manualLevel)
+                self.updateDownloadPriority()
+            }
         }
         self.updateVideoQualityState()
     }
@@ -641,13 +707,14 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         if self.levels.isEmpty {
             return nil
         }
-        let currentLevel = self.controller.level(at: self.lastPosition) ?? self.controller.startLevel ?? self.preloadLevel
         // Rejected levels are left out, unless every level is.
-        var keys = self.levels.indices.filter({ !self.controller.isPlaylistRejected(level: $0) }).map({ self.levels[$0].key })
+        var keys = self.levels.indices.filter({ !self.rejectedLevels.contains($0) }).map({ self.levels[$0].key })
         if keys.isEmpty {
             keys = self.levels.map(\.key)
         }
         let available = Array(Set(keys)).sorted(by: { $0 > $1 })
+        guard let controller = self.adaptive?.controller else { return (0, .original, available) }
+        let currentLevel = controller.level(at: self.lastPosition) ?? controller.startLevel ?? self.preloadLevel
         return (self.levels[currentLevel].key, self.preferredVideoQuality, available)
     }
     

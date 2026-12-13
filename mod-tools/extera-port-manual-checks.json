@@ -219,6 +219,18 @@
       "expected": "Saved Messages tags remain visible and interactive; all three Boolean preferences round-trip independently. Server reaction state is unchanged. Existing global Swiftgram hideReactions preference keeps its previous behavior."
     },
     {
+      "id": "gallery_original_quality_and_handoff",
+      "state": "not_run",
+      "steps": "In both themes record opening an inline HLS video at a timecode, opening and closing settings and returning to chat. Use one video with a single rendition and another matching the original resolution. Enable Prefer original, back up and restore it. Switch Original, Auto and a fixed level during playback at 1.75x, paused, while seeking backwards and near the end. Swipe to a second video and back. Repeat with rotated and silent clips, a protected chat, paid media and a view-once message.",
+      "expected": "Default is Auto. Only eligible gallery items show Original with its file size. The checkmark and ORIG badge follow the selected source together. Controls settle within the normal 0.4 s footer transition without clipping or duplicate labels. No seek to zero, change of speed, orientation error, pause loss or extra end action. Explicit Auto survives reattachment. Adjacent items and inline chat do not start original downloads."
+    },
+    {
+      "id": "gallery_original_quality_recovery",
+      "state": "not_run",
+      "steps": "With Prefer original enabled and a working HLS ladder, use a corrupt base video and a range fetch that completes short. Record the menu while each fails, swipe away and back, then manually retry Original. Switch rapidly between sources while waiting for data and scrub to the last frames. Change networks during original playback and select a fixed HLS level.",
+      "expected": "Failure restores Auto once at the current playhead and clears ORIG with the checkmark change. The item stays on Auto until an explicit retry. Obsolete downloads and decoder callbacks cannot change the current selection. A fresh adaptive controller uses the current network and selected level. Preview and final frames remain available."
+    },
+    {
       "id": "ordinary_video_background_pause_resume",
       "state": "not_run",
       "steps": "Enable Pause videos in background. Play cached native video, streaming HLS, system/platform video and supported web embeds in gallery/overlay; background and reopen the app. Repeat while buffering; separately background with a manually paused video and with a native PiP video.",

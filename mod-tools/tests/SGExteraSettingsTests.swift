@@ -8,12 +8,19 @@ import Foundation
         let instant = "telegramAiInstantViewSummaries"
         let export = ["messageExportWatermark", "messageExportSource", "messageExportAuthors", "messageExportTime"]
         let camera = ["cameraMirrorMode", "zoomSlider", "staticZoom", "flashWarmth", "flashIntensity"]
-        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu", "showGenerateButton"] + export + camera).map { "sg.extera." + $0 }
+        let keys = ([editor, general, instant, "autoRunWidgets", "groupMessageMenu", "showGenerateButton", "preferOriginalQuality"] + export + camera).map { "sg.extera." + $0 }
         let previous = keys.map { defaults.object(forKey: $0) }
         defer {
             for (key, value) in zip(keys, previous) { defaults.set(value, forKey: key) }
         }
         for key in keys { defaults.removeObject(forKey: key) }
+
+        precondition(!SGExteraSettings.preferOriginalQuality)
+        SGExteraSettings.preferOriginalQuality = true
+        precondition(defaults.bool(forKey: "sg.extera.preferOriginalQuality"))
+        precondition(SGExteraSettings.migratedOptions(["preferOriginalQuality": true]) == ["preferOriginalQuality": true])
+        SGExteraSettings.preferOriginalQuality = false
+        precondition(!SGExteraSettings.preferOriginalQuality)
 
         precondition(SGExteraSettings.cameraMirrorMode && SGExteraSettings.zoomSlider && !SGExteraSettings.staticZoom)
         precondition(SGExteraSettings.flashWarmth == 50 && SGExteraSettings.flashIntensity == 100)

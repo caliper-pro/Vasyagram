@@ -36,6 +36,10 @@ public final class FFMpegMediaDataReaderV2: MediaDataReader {
     private let isVideo: Bool
     private let videoSource: FFMpegFileReader?
     private let audioSource: FFMpegFileReader?
+
+    func enableVideoErrorReporting() {
+        self.videoSource?.reportVideoErrors = true
+    }
     
     public var videoRotationAngle: Double {
         return self.videoSource?.videoRotationAngle ?? 0.0

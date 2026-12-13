@@ -97,6 +97,10 @@ public final class FFMpegMediaVideoFrameDecoder: MediaTrackFrameDecoder {
     }
     
     public func receiveFromDecoder(ptsOffset: CMTime?, displayImmediately: Bool = true) -> ReceiveResult {
+        return self.receiveFrame(ptsOffset: ptsOffset, forceARGB: false, unpremultiplyAlpha: true, displayImmediately: displayImmediately, useFrameDuration: true)
+    }
+
+    func receiveFrame(ptsOffset: CMTime?, forceARGB: Bool, unpremultiplyAlpha: Bool, displayImmediately: Bool, useFrameDuration: Bool = false) -> ReceiveResult {
         guard let videoFrame = self.videoFrame else {
             return .error
         }
@@ -104,13 +108,14 @@ public final class FFMpegMediaVideoFrameDecoder: MediaTrackFrameDecoder {
             return .error
         }
         guard let defaultTimescale = self.defaultTimescale, let defaultDuration = self.defaultDuration else {
-            return .error
+            // The reader tries to drain the decoder before sending its first packet.
+            return .moreDataNeeded
         }
         
         let receiveResult = self.codecContext.receive(into: videoFrame)
         switch receiveResult {
         case .success:
-            if videoFrame.width * videoFrame.height > 4 * 1024 * 4 * 1024 {
+            if Int64(videoFrame.width) * Int64(videoFrame.height) > 4 * 1024 * 4 * 1024 {
                 self.isError = true
                 return .error
             }
@@ -119,12 +124,13 @@ public final class FFMpegMediaVideoFrameDecoder: MediaTrackFrameDecoder {
             if let ptsOffset = ptsOffset {
                 pts = CMTimeAdd(pts, ptsOffset)
             }
-            if let convertedFrame = convertVideoFrame(videoFrame, pts: pts, dts: pts, duration: videoFrame.duration > 0 ? CMTimeMake(value: videoFrame.duration, timescale: defaultTimescale) : defaultDuration, displayImmediately: displayImmediately) {
+            let duration = useFrameDuration && videoFrame.duration > 0 ? CMTimeMake(value: videoFrame.duration, timescale: defaultTimescale) : defaultDuration
+            if let convertedFrame = convertVideoFrame(videoFrame, pts: pts, dts: pts, duration: duration, forceARGB: forceARGB, unpremultiplyAlpha: unpremultiplyAlpha, displayImmediately: displayImmediately) {
                 return .result(convertedFrame)
             } else {
                 return .error
             }
-        case .notEnoughData:
+        case .notEnoughData, .endOfStream:
             return .moreDataNeeded
         case .error:
             return .error
@@ -145,29 +151,9 @@ public final class FFMpegMediaVideoFrameDecoder: MediaTrackFrameDecoder {
     }
     
     public func decode(ptsOffset: CMTime?, forceARGB: Bool = false, unpremultiplyAlpha: Bool = true, displayImmediately: Bool = true) -> MediaTrackFrame? {
-        guard let videoFrame = self.videoFrame else {
-            return nil
+        if case let .result(frame) = self.receiveFrame(ptsOffset: ptsOffset, forceARGB: forceARGB, unpremultiplyAlpha: unpremultiplyAlpha, displayImmediately: displayImmediately) {
+            return frame
         }
-        if self.isError {
-            return nil
-        }
-        guard let defaultDuration = self.defaultDuration, let defaultTimescale = self.defaultTimescale else {
-            return nil
-        }
-        
-        if self.codecContext.receive(into: videoFrame) == .success {
-            if videoFrame.width * videoFrame.height > 4 * 1024 * 4 * 1024 {
-                self.isError = true
-                return nil
-            }
-            
-            var pts = CMTimeMake(value: videoFrame.pts, timescale: defaultTimescale)
-            if let ptsOffset = ptsOffset {
-                pts = CMTimeAdd(pts, ptsOffset)
-            }
-            return convertVideoFrame(videoFrame, pts: pts, dts: pts, duration: defaultDuration, forceARGB: forceARGB, unpremultiplyAlpha: unpremultiplyAlpha, displayImmediately: displayImmediately)
-        }
-        
         return nil
     }
     

@@ -9,51 +9,37 @@ import CoreMedia
 private func FFMpegLookaheadReader_readPacketCallback(userData: UnsafeMutableRawPointer?, buffer: UnsafeMutablePointer<UInt8>?, bufferSize: Int32) -> Int32 {
     let context = Unmanaged<FFMpegLookaheadReader>.fromOpaque(userData!).takeUnretainedValue()
     
-    let readCount = min(256 * 1024, Int64(bufferSize))
+    guard !context.isCancelled, context.readingOffset >= 0, context.readingOffset < context.params.size, bufferSize > 0 else {
+        return FFMPEG_CONSTANT_AVERROR_EOF
+    }
+    let readCount = min(256 * 1024, Int64(bufferSize), context.params.size - context.readingOffset)
     let requestRange: Range<Int64> = context.readingOffset ..< (context.readingOffset + readCount)
     
-    var fetchedData: Data?
-    let fetchDisposable = MetaDisposable()
-    
+    // Cancellation and the MediaBox response arrive on different queues.
+    let fetched = Atomic<Data?>(value: nil)
+    let cancelled = Atomic(value: false)
     let semaphore = DispatchSemaphore(value: 0)
     let disposable = context.params.getDataInRange(requestRange, { data in
         if let data {
-            fetchedData = data
+            let _ = fetched.swap(data)
             semaphore.signal()
         }
     })
-    var isCancelled = false
     let cancelDisposable = context.params.cancel.start(next: { _ in
-        isCancelled = true
+        let _ = cancelled.swap(true)
         semaphore.signal()
     })
     semaphore.wait()
-    
-    if isCancelled {
-        context.isCancelled = true
-    }
-    
     disposable.dispose()
     cancelDisposable.dispose()
-    fetchDisposable.dispose()
-    
-    if let fetchedData = fetchedData {
-        fetchedData.withUnsafeBytes { byteBuffer -> Void in
-            guard let bytes = byteBuffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
-                return
-            }
-            memcpy(buffer, bytes, fetchedData.count)
-        }
-        let fetchedCount = Int32(fetchedData.count)
-        //print("Fetched from \(context.readingOffset) (\(fetchedCount) bytes)")
-        context.setReadingOffset(offset: context.readingOffset + Int64(fetchedCount))
-        if fetchedCount == 0 {
-            return FFMPEG_CONSTANT_AVERROR_EOF
-        }
-        return fetchedCount
-    } else {
+
+    context.isCancelled = cancelled.with { $0 }
+    guard !context.isCancelled, let buffer, let data = fetched.with({ $0 }), !data.isEmpty, data.count <= Int(readCount) else {
         return FFMPEG_CONSTANT_AVERROR_EOF
     }
+    data.copyBytes(to: buffer, count: data.count)
+    context.setReadingOffset(offset: context.readingOffset + Int64(data.count))
+    return Int32(data.count)
 }
 
 private func FFMpegLookaheadReader_seekCallback(userData: UnsafeMutableRawPointer?, offset: Int64, whence: Int32) -> Int64 {
@@ -61,14 +47,11 @@ private func FFMpegLookaheadReader_seekCallback(userData: UnsafeMutableRawPointe
     if (whence & FFMPEG_AVSEEK_SIZE) != 0 {
         return context.params.size
     } else {
+        guard offset >= 0, offset <= context.params.size else { return -1 }
         context.setReadingOffset(offset: offset)
         
         return offset
     }
-}
-
-private func range(_ outer: Range<Int64>, fullyContains inner: Range<Int64>) -> Bool {
-    return inner.lowerBound >= outer.lowerBound && inner.upperBound <= outer.upperBound
 }
 
 private final class FFMpegLookaheadReader {
@@ -165,6 +148,8 @@ private final class FFMpegLookaheadReader {
                 } else {
                     audioStream = stream
                 }
+                // The decoders select the first usable track of each kind.
+                break
             }
         }
         
@@ -175,6 +160,8 @@ private final class FFMpegLookaheadReader {
             let pts = CMTimeMakeWithSeconds(params.seekToTimestamp, preferredTimescale: preferredStream.timeScale)
             self.seekInfo = FFMpegLookahead.State.Seek(streamIndex: preferredStream.index, pts: pts.value)
             avFormatContext.seekFrame(forStreamIndex: Int32(preferredStream.index), pts: pts.value, positionOnKeyframe: true)
+        } else {
+            return nil
         }
         
         self.updateCurrentTimestamp()
@@ -186,30 +173,11 @@ private final class FFMpegLookaheadReader {
     
     func setReadingOffset(offset: Int64) {
         self.readingOffset = offset
-        
-        let readRange: Range<Int64> = offset ..< (offset + 512 * 1024)
-        if !self.params.isDataCachedInRange(readRange) {
-            if let currentFetchRange = self.currentFetchRange {
-                if currentFetchRange.overlaps(readRange) {
-                    if !range(currentFetchRange, fullyContains: readRange) {
-                        self.setFetchRange(range: currentFetchRange.lowerBound ..< max(currentFetchRange.upperBound, readRange.upperBound + 2 * 1024 * 1024))
-                    }
-                } else {
-                    self.setFetchRange(range: offset ..< (offset + 2 * 1024 * 1024))
-                }
-            } else {
-                self.setFetchRange(range: offset ..< (offset + 2 * 1024 * 1024))
-            }
-        }
-    }
-    
-    private func setFetchRange(range: Range<Int64>) {
-        if self.currentFetchRange != range {
-            self.currentFetchRange = range
-            
-            self.currentFetchDisposable?.dispose()
-            self.currentFetchDisposable = self.params.fetchInRange(range)
-        }
+        guard !self.isCancelled, let window = DirectVideoReadWindow(offset: offset, size: self.params.size),
+              !window.isCovered(by: self.currentFetchRange), !self.params.isDataCachedInRange(window.probe) else { return }
+        self.currentFetchRange = window.fetch
+        self.currentFetchDisposable?.dispose()
+        self.currentFetchDisposable = self.params.fetchInRange(window.fetch)
     }
     
     func updateCurrentTimestamp() {
@@ -228,8 +196,9 @@ private final class FFMpegLookaheadReader {
         
         let maxPtsSeconds = max(self.params.seekToTimestamp, currentTimestamp) + self.params.lookaheadDuration
         
-        var currentAudioPtsSecondsAdvanced: Double = 0.0
-        var currentVideoPtsSecondsAdvanced: Double = 0.0
+        // A missing track must not hold back the present one until the entire lookahead is read.
+        var audioProgress = self.audioStream == nil ? Double.infinity : 0.0
+        var videoProgress = self.videoStream == nil ? Double.infinity : 0.0
         
         let packet = FFMpegPacket()
         while !self.isCancelled && !self.isEnded {
@@ -258,6 +227,9 @@ private final class FFMpegLookaheadReader {
             
             if !avFormatContext.readFrame(into: packet) {
                 self.isEnded = true
+                if !self.isCancelled && avFormatContext.lastReadFailed {
+                    self.params.onOpenFailed?()
+                }
                 break
             }
             
@@ -266,7 +238,7 @@ private final class FFMpegLookaheadReader {
             if let audioStream = self.audioStream, Int(packet.streamIndex) == audioStream.index {
                 let pts = CMTimeMake(value: packet.pts, timescale: audioStream.timeScale)
                 if let audioStreamState = self.audioStreamState {
-                    currentAudioPtsSecondsAdvanced += pts.seconds - audioStreamState.readableToTime.seconds
+                    audioProgress += pts.seconds - audioStreamState.readableToTime.seconds
                 }
                 self.audioStreamState = FFMpegLookahead.StreamState(
                     info: audioStream,
@@ -275,7 +247,7 @@ private final class FFMpegLookaheadReader {
             } else if let videoStream = self.videoStream, Int(packet.streamIndex) == videoStream.index {
                 let pts = CMTimeMake(value: packet.pts, timescale: videoStream.timeScale)
                 if let videoStreamState = self.videoStreamState {
-                    currentVideoPtsSecondsAdvanced += pts.seconds - videoStreamState.readableToTime.seconds
+                    videoProgress += pts.seconds - videoStreamState.readableToTime.seconds
                 }
                 self.videoStreamState = FFMpegLookahead.StreamState(
                     info: videoStream,
@@ -283,8 +255,10 @@ private final class FFMpegLookaheadReader {
                 )
             }
             
-            if min(currentAudioPtsSecondsAdvanced, currentVideoPtsSecondsAdvanced) >= 0.1 {
+            if min(audioProgress, videoProgress) >= 0.1 {
                 self.reportStateIfNeeded()
+                if self.audioStream != nil { audioProgress = 0.0 }
+                if self.videoStream != nil { videoProgress = 0.0 }
             }
         }
         
@@ -322,6 +296,7 @@ private final class FFMpegLookaheadThread: NSObject {
         let seekToTimestamp: Double
         let lookaheadDuration: Double
         let updateState: (FFMpegLookahead.State) -> Void
+        let onOpenFailed: (() -> Void)?
         let fetchInRange: (Range<Int64>) -> Disposable
         let getDataInRange: (Range<Int64>, @escaping (Data?) -> Void) -> Disposable
         let isDataCachedInRange: (Range<Int64>) -> Bool
@@ -333,6 +308,7 @@ private final class FFMpegLookaheadThread: NSObject {
             seekToTimestamp: Double,
             lookaheadDuration: Double,
             updateState: @escaping (FFMpegLookahead.State) -> Void,
+            onOpenFailed: (() -> Void)?,
             fetchInRange: @escaping (Range<Int64>) -> Disposable,
             getDataInRange: @escaping (Range<Int64>, @escaping (Data?) -> Void) -> Disposable,
             isDataCachedInRange: @escaping (Range<Int64>) -> Bool,
@@ -343,6 +319,7 @@ private final class FFMpegLookaheadThread: NSObject {
             self.seekToTimestamp = seekToTimestamp
             self.lookaheadDuration = lookaheadDuration
             self.updateState = updateState
+            self.onOpenFailed = onOpenFailed
             self.fetchInRange = fetchInRange
             self.getDataInRange = getDataInRange
             self.isDataCachedInRange = isDataCachedInRange
@@ -358,7 +335,11 @@ private final class FFMpegLookaheadThread: NSObject {
         let timer = Timer(fireAt: .distantFuture, interval: 0.0, target: FFMpegLookaheadThread.self, selector: #selector(FFMpegLookaheadThread.none), userInfo: nil, repeats: false)
         runLoop.add(timer, forMode: .common)
         
-        Thread.current.threadDictionary["FFMpegLookaheadThread_reader"] = FFMpegLookaheadReader(params: params)
+        if let reader = FFMpegLookaheadReader(params: params) {
+            Thread.current.threadDictionary["FFMpegLookaheadThread_reader"] = reader
+        } else {
+            params.onOpenFailed?()
+        }
         
         while true {
             runLoop.run(mode: .default, before: .distantFuture)
@@ -367,7 +348,7 @@ private final class FFMpegLookaheadThread: NSObject {
             }
         }
         
-        Thread.current.threadDictionary.removeObject(forKey: "FFMpegLookaheadThread_params")
+        Thread.current.threadDictionary.removeObject(forKey: "FFMpegLookaheadThread_reader")
     }
     
     @objc static func none() {
@@ -429,6 +410,7 @@ final class FFMpegLookahead {
         seekToTimestamp: Double,
         lookaheadDuration: Double,
         updateState: @escaping (FFMpegLookahead.State) -> Void,
+        onOpenFailed: (() -> Void)? = nil,
         fetchInRange: @escaping (Range<Int64>) -> Disposable,
         getDataInRange: @escaping (Range<Int64>, @escaping (Data?) -> Void) -> Disposable,
         isDataCachedInRange: @escaping (Range<Int64>) -> Bool,
@@ -441,6 +423,7 @@ final class FFMpegLookahead {
                 seekToTimestamp: seekToTimestamp,
                 lookaheadDuration: lookaheadDuration,
                 updateState: updateState,
+                onOpenFailed: onOpenFailed,
                 fetchInRange: fetchInRange,
                 getDataInRange: getDataInRange,
                 isDataCachedInRange: isDataCachedInRange,
@@ -466,6 +449,7 @@ final class FFMpegLookahead {
 
 final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
     private let resource: ChunkMediaPlayerV2.SourceDescription.ResourceDescription
+    private let onVideoFailure: (() -> Void)?
     
     private let partsStateValue = Promise<ChunkMediaPlayerPartsState>()
     var partsState: Signal<ChunkMediaPlayerPartsState, NoError> {
@@ -482,8 +466,9 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
     private var resolvedResourceSize: Int64?
     private var pendingSeek: (id: Int, position: Double)?
     
-    init(resource: ChunkMediaPlayerV2.SourceDescription.ResourceDescription) {
+    init(resource: ChunkMediaPlayerV2.SourceDescription.ResourceDescription, onVideoFailure: (() -> Void)? = nil) {
         self.resource = resource
+        self.onVideoFailure = onVideoFailure
         
         if resource.fetchAutomatically {
             self.completeFetchDisposable = fetchedMediaResource(
@@ -534,6 +519,14 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
         
         let resource = self.resource
         let resourceSize = self.resolvedResourceSize ?? Int64(resource.size)
+        // A cancelled reader may finish opening or fetching after another seek, including at the same timecode.
+        let failed: () -> Void = { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.currentLookaheadId == lookaheadId else { return }
+                self.onVideoFailure?()
+            }
+        }
+        let checkVideo = self.onVideoFailure != nil
         
         let updateState: (FFMpegLookahead.State) -> Void = { [weak self] state in
             Queue.mainQueue().async {
@@ -542,6 +535,13 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
                 }
                 if self.currentLookaheadId != lookaheadId {
                     return
+                }
+                if checkVideo {
+                    guard let video = state.video, state.maxReadablePts != nil,
+                          video.info.duration.seconds.isFinite, video.info.duration.seconds > 0.0 else {
+                        failed()
+                        return
+                    }
                 }
                 guard let mainTrack = state.video ?? state.audio else {
                     self.partsStateValue.set(.single(ChunkMediaPlayerPartsState(
@@ -604,7 +604,7 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
                                 return ChunkMediaPlayerPartsState.DirectReader.Stream(
                                     mediaBox: resource.postbox.mediaBox,
                                     resource: resource.reference.resource,
-                                    size: resource.size,
+                                    size: resourceSize,
                                     index: media.info.index,
                                     seek: (streamIndex: state.seek.streamIndex, pts: state.seek.pts),
                                     maxReadablePts: (streamIndex: maxReadablePts.streamIndex, pts: maxReadablePts.pts, isEnded: state.isEnded),
@@ -621,8 +621,9 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
             seekToTimestamp: position,
             lookaheadDuration: 10.0,
             updateState: updateState,
+            onOpenFailed: failed,
             fetchInRange: { range in
-                return fetchedMediaResource(
+                let fetch = fetchedMediaResource(
                     mediaBox: resource.postbox.mediaBox,
                     userLocation: resource.userLocation,
                     userContentType: resource.userContentType,
@@ -630,11 +631,26 @@ final class ChunkMediaPlayerDirectFetchSourceImpl: ChunkMediaPlayerSourceImpl {
                     range: (range, .elevated),
                     statsCategory: resource.statsCategory,
                     preferBackgroundReferenceRevalidation: true
-                ).startStrict()
+                )
+                guard checkVideo else { return fetch.startStrict() }
+                // Range fetches can complete with missing bytes. Read the final ranges on MediaBox's queue.
+                let onDisk: Signal<Never, EngineFetchResourceError> = resource.postbox.mediaBox.resourceRangesStatus(resource.reference.resource)
+                |> map { $0.isSuperset(of: RangeSet(range)) }
+                |> then(.single(false))
+                |> take(1)
+                |> castError(EngineFetchResourceError.self)
+                |> mapToSignal { available -> Signal<Never, EngineFetchResourceError> in
+                    return available ? .complete() : .fail(.generic)
+                }
+                return (fetch |> ignoreValues |> then(onDisk)).startStrict(error: { _ in failed() })
             },
             getDataInRange: { range, completion in
-                return resource.postbox.mediaBox.resourceData(resource.reference.resource, size: resourceSize, in: range, mode: .complete).start(next: { result, isComplete in
-                    completion(isComplete ? result : nil)
+                // A missing file context can complete without a value. Always release the waiting reader.
+                return (resource.postbox.mediaBox.resourceData(resource.reference.resource, size: resourceSize, in: range, mode: .complete)
+                |> then(.single((Data(), false)))
+                |> take(1)).start(next: { result, isComplete in
+                    if checkVideo && (!isComplete || result.count != range.count) { failed() }
+                    completion(isComplete ? result : Data())
                 })
             },
             isDataCachedInRange: { range in

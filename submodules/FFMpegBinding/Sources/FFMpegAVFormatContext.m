@@ -118,6 +118,7 @@ static int get_stream_rotation(const AVStream *stream) {
 - (bool)readFrameIntoPacket:(FFMpegPacket *)packet {
     [packet reuse];
     int result = av_read_frame(_impl, (AVPacket *)[packet impl]);
+    _lastReadFailed = result < 0 && result != AVERROR_EOF;
     return result >= 0;
 }
 

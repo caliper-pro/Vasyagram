@@ -9,6 +9,7 @@ typedef NS_ENUM(NSUInteger, FFMpegAVCodecContextReceiveResult)
     FFMpegAVCodecContextReceiveResultError,
     FFMpegAVCodecContextReceiveResultNotEnoughData,
     FFMpegAVCodecContextReceiveResultSuccess,
+    FFMpegAVCodecContextReceiveResultEndOfStream,
 };
 
 @class FFMpegAVCodec;

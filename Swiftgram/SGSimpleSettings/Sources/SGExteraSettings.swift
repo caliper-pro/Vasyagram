@@ -179,6 +179,11 @@ public enum SGExteraSettings {
     public static var recentStickerLocalLimit: Int? {
         return unlimitedRecentStickers ? nil : 20
     }
+    public static var preferOriginalQuality: Bool {
+        get { flag("preferOriginalQuality") }
+        set { set(newValue, "preferOriginalQuality") }
+    }
+
     public static let alwaysSendInHDDefaultsKey = "sg.extera.alwaysSendInHD"
     public static var alwaysSendInHD: Bool {
         get { flag("alwaysSendInHD", defaultValue: true) }

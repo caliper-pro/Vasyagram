@@ -59,6 +59,7 @@ private func FFMpegFileReader_readPacketCallback(userData: UnsafeMutableRawPoint
             
             mappedRangePosition += mappedRangeSize
         }
+        resource.missingBytes = bufferOffset == 0 && resource.readingPosition < resource.size
         if bufferOffset != 0 {
             return Int32(bufferOffset)
         } else {
@@ -81,7 +82,9 @@ private func FFMpegFileReader_seekCallback(userData: UnsafeMutableRawPointer?, o
         case let .file(file):
             let _ = file.seek(position: offset)
         case let .resource(resource):
+            guard offset >= 0, offset <= resource.size else { return -1 }
             resource.readingPosition = offset
+            resource.missingBytes = false
         }
         return offset
     }
@@ -146,6 +149,7 @@ public final class FFMpegFileReader {
             let mappedRanges: [Range<Int64>]
             let size: Int64
             var readingPosition: Int64 = 0
+            var missingBytes = false
             
             init(mediaBox: MediaBox, resource: MediaResource, resourceSize: Int64, mappedRanges: [Range<Int64>]) {
                 self.mediaBox = mediaBox
@@ -228,6 +232,8 @@ public final class FFMpegFileReader {
     public private(set) var videoRotationAngle: Double = 0.0
 
     private(set) var readingError = false
+    // Only the gallery's original has an alternate source to fall back to on a bad packet.
+    var reportVideoErrors = false
     private var stream: Stream?
     private var avIoContext: FFMpegAVIOContext?
     private var avFormatContext: FFMpegAVFormatContext?
@@ -476,6 +482,15 @@ public final class FFMpegFileReader {
             self.lastReadPts = (Int(packet.streamIndex), packet.pts)
             return packet
         } else {
+            if self.reportVideoErrors {
+                if case let .resource(resource) = self.source, resource.missingBytes {
+                    self.readingError = true
+                }
+                if avFormatContext.lastReadFailed || self.maxReadablePts?.isEnded == false {
+                    self.readingError = true
+                }
+                if self.readingError { return nil }
+            }
             self.hasReadToEnd = true
             return nil
         }
@@ -519,16 +534,20 @@ public final class FFMpegFileReader {
             var result: MediaTrackFrame?
             switch stream.decoder {
             case let .video(decoder):
-                result = decoder.decode(ptsOffset: nil, forceARGB: argb, unpremultiplyAlpha: false, displayImmediately: false)
+                switch decoder.receiveFrame(ptsOffset: nil, forceARGB: argb, unpremultiplyAlpha: false, displayImmediately: false) {
+                case let .result(frame):
+                    result = frame
+                case .moreDataNeeded:
+                    break
+                case .error:
+                    if self.reportVideoErrors { return .error }
+                }
             case let .videoPassthrough(decoder):
                 result = decoder.decode()
             case let .audio(decoder):
                 result = decoder.decode()
             }
             if let result {
-                if self.didSendEndToDecoder {
-                    assert(true)
-                }
                 return .frame(result)
             }
             
@@ -540,17 +559,19 @@ public final class FFMpegFileReader {
                         skip.codecContext.setSkipNonReferenceFrames(false)
                         self.skipNonReferenceFrames = nil
                     }
-                    let _ = stream.decoder.send(frame: decodableFrame)
+                    if !stream.decoder.send(frame: decodableFrame), self.reportVideoErrors { return .error }
                 }
             } else if self.hasReadToEnd && !self.didSendEndToDecoder {
                 self.didSendEndToDecoder = true
-                let _ = stream.decoder.sendEnd()
+                if !stream.decoder.sendEnd(), self.reportVideoErrors { return .error }
             } else {
                 break
             }
         }
         
-        if self.isWaitingForMoreData {
+        if self.readingError {
+            return .error
+        } else if self.isWaitingForMoreData {
             return .waitingForMoreData
         } else {
             return .endOfStream
@@ -558,20 +579,9 @@ public final class FFMpegFileReader {
     }
     
     public func updateMaxReadablePts(pts: (streamIndex: Int, pts: Int64, isEnded: Bool)?) {
-        if self.maxReadablePts?.streamIndex != pts?.streamIndex || self.maxReadablePts?.pts != pts?.pts {
-            self.maxReadablePts = pts
-            
-            if let pts {
-                if pts.isEnded {
-                    self.isWaitingForMoreData = false
-                } else {
-                    if self.lastReadPts?.streamIndex != pts.streamIndex || self.lastReadPts?.pts != pts.pts {
-                        self.isWaitingForMoreData = false
-                    }
-                }
-            } else {
-                self.isWaitingForMoreData = false
-            }
+        self.maxReadablePts = pts
+        if pts?.isEnded != false || self.lastReadPts?.streamIndex != pts?.streamIndex || self.lastReadPts?.pts != pts?.pts {
+            self.isWaitingForMoreData = false
         }
     }
 }

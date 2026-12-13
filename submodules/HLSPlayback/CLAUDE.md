@@ -13,8 +13,9 @@ from hls.js (D1–D14), the failure policy, the logs and the measurements are in
 - **One preload-quality rule** (`HLSLevels.preloadQualityKey`) serves the chat preload, the inline gate, the player's
   start and the inline cap. The bubble thumbnail follows it only when the chat preload runs. A start with no opening
   on disk takes the level the class's estimate picks instead, when that level is above 480p (D12, owner decision).
-- **The chat prefetchers skip an HLS video's original file** (`PrefetchManager`, `InChatPrefetchManager`;
-  `NativeVideoContent.isHLSVideo`): the player never reads it. A new prefetcher of video files must skip it too.
+- **The chat prefetchers skip an HLS video's original file** (`PrefetchManager`, `InChatPrefetchManager`,
+  `NativeVideoContent.isHLSVideo`). Only the gallery can select the original. Returning to the embedded player
+  restores capped Auto. A new chat prefetcher of video files must skip the original too.
 - **A part is the level's init plus one segment**, never the bytes between them (a `sidx` there makes FFmpeg report the
   whole video's duration). A part ends at the later of its tracks' ends (`HLSPartTiming`): a stream's audio can stop
   before its video, and a part cut at the audio's end leaves a hole the player waits at.

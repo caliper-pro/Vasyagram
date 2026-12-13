@@ -107,9 +107,19 @@ bytes still missing.
   - The bubble thumbnail uses it only when the chat preload runs for that bubble (auto-download on). Otherwise it keeps
     PhotoResources' cheaper rule (longer side ≥ 600).
   - Scrubbing previews keep the lowest quality.
-- **The chat prefetchers skip an HLS video's original file** (`PrefetchManager`, `InChatPrefetchManager`). The
-  player never reads it, yet they fetched its first 4 s (`preloadVideoResource`), or all of it under auto-download:
-  measured 2.5 MB of the 3-hour test video's original, and 21 MB of a shorter one's, on opening Saved Messages.
+- **The chat prefetchers skip an HLS video's original file** (`PrefetchManager`, `InChatPrefetchManager`). Inline
+  playback uses the renditions. Before the exclusion, opening Saved Messages fetched 2.5 MB of the 3-hour test
+  video's original and 21 MB of a shorter one's through `preloadVideoResource` or auto-download.
+- **Original is the base cloud document.** The gallery lists its size separately even when a rendition has the same
+  resolution. Only the central item owning the player can select it. Protected, paid, secret and view-once messages
+  are ineligible. `preferOriginalQuality` defaults to false. An explicit selection, including Auto, belongs to that
+  gallery item. The embedded owner resets the shared node to Auto on handoff.
+- **Changing between Original and HLS keeps the player clock.** `ChunkMediaPlayerV2.replaceSource` seeks the new
+  input to a pending seek or the current position and flushes old readers even at the same timestamp. The direct
+  reader checks 512 KiB ahead and requests up to 2 MiB at a time through MediaBox. Opening, demuxing or decoding
+  failures and missing bytes after a completed fetch return the item to Auto until a manual retry. Returning to HLS
+  creates a fresh `AdaptivePlayback` with the current network state, position and requested level. A stopped
+  `HLSPlaybackController` cannot restart.
 - **Disk reads never sample.** The controller asks the environment for `missingBytes` before a load, and samples only
   what the network delivered.
 - **Fetches go through MediaBox's own file context** (`fetch`, `rangeData`, `resourceRangesStatus`, `status`), never

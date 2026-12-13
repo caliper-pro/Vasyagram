@@ -242,6 +242,25 @@ public final class HLSVideoContent: UniversalVideoContent {
         self.storeAfterDownload = storeAfterDownload
     }
     
+    private func originalVideoResource(postbox: Postbox) -> ChunkMediaPlayerV2.SourceDescription.ResourceDescription? {
+        let file = self.fileReference.media
+        guard case .message = self.nativeId, !self.captureProtected, !file.isInstantVideo, !file.isAnimated,
+              file.resource is CloudDocumentMediaResource, let size = file.size, size > 0 else { return nil }
+        for attribute in file.attributes {
+            guard case let .Video(_, dimensions, _, _, _, codec) = attribute else { continue }
+            guard dimensions.width > 0, dimensions.height > 0 else { return nil }
+            // Older video attributes omit the codec. In that case let the direct reader probe the document.
+            if let codec, !NativeVideoContent.isVideoCodecSupported(videoCodec: codec.lowercased(), isHardwareAv1Supported: self.codecConfiguration.isHardwareAv1Supported, isSoftwareAv1Supported: self.codecConfiguration.isSoftwareAv1Supported) {
+                return nil
+            }
+            return ChunkMediaPlayerV2.SourceDescription.ResourceDescription(
+                postbox: postbox, size: size, reference: self.fileReference.resourceReference(file.resource),
+                userLocation: self.userLocation, userContentType: .video, statsCategory: .video, fetchAutomatically: false
+            )
+        }
+        return nil
+    }
+
     public func makeContentNode(context: AccountContext, postbox: Postbox, audioSession: ManagedAudioSession) -> UniversalVideoContentNode & ASDisplayNode {
         guard let qualities = HLSVideoNativeContentNode.qualityFiles(file: self.fileReference, codecConfiguration: self.codecConfiguration) else {
             // Nothing to play adaptively: play the base file rather than nothing.
@@ -249,7 +268,7 @@ public final class HLSVideoContent: UniversalVideoContent {
         }
         let thumbnailVideoReference = HLSVideoContent.minimizedHLSQuality(file: self.fileReference, codecConfiguration: self.codecConfiguration)?.file ?? self.fileReference
         let thumbnail = internalMediaGridMessageVideo(postbox: postbox, userLocation: self.userLocation, videoReference: thumbnailVideoReference, previewSourceFileReference: self.fileReference, imageReference: nil, onlyFullSize: self.onlyFullSizeThumbnail, useLargeThumbnail: self.useLargeThumbnail, autoFetchFullSizeThumbnail: self.autoFetchFullSizeThumbnail || self.fileReference.media.isInstantVideo)
-        return HLSVideoNativeContentNode(context: context, audioSessionManager: audioSession, userLocation: self.userLocation, fileReference: self.fileReference, levels: qualities.levels, qualityFiles: qualities.files, loopVideo: self.loopVideo, enableSound: self.enableSound, baseRate: self.baseRate, captureProtected: self.captureProtected, startTimestamp: self.startTimestamp, thumbnail: thumbnail)
+        return HLSVideoNativeContentNode(context: context, audioSessionManager: audioSession, userLocation: self.userLocation, fileReference: self.fileReference, original: self.originalVideoResource(postbox: postbox), levels: qualities.levels, qualityFiles: qualities.files, loopVideo: self.loopVideo, enableSound: self.enableSound, baseRate: self.baseRate, captureProtected: self.captureProtected, startTimestamp: self.startTimestamp, thumbnail: thumbnail)
     }
     
     public func isEqual(to other: UniversalVideoContent) -> Bool {

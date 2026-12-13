@@ -10,11 +10,6 @@ import UniversalMediaPlayer
 import AVFoundation
 import RangeSet
 
-public enum UniversalVideoContentVideoQuality: Equatable {
-    case auto
-    case quality(Int)
-}
-
 public protocol UniversalVideoContentNode: AnyObject {
     var ready: Signal<Void, NoError> { get }
     var status: Signal<MediaPlayerStatus, NoError> { get }
@@ -35,6 +30,7 @@ public protocol UniversalVideoContentNode: AnyObject {
     func continuePlayingWithoutSound(actionAtEnd: MediaPlayerPlayOnceWithSoundActionAtEnd)
     func setContinuePlayingWithoutSoundOnLostAudioSession(_ value: Bool)
     func setBaseRate(_ baseRate: Double)
+    var supportsOriginalVideoQuality: Bool { get }
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality)
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
     func videoQualityStateSignal() -> Signal<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?, NoError>
@@ -46,6 +42,10 @@ public protocol UniversalVideoContentNode: AnyObject {
     func enterNativePictureInPicture() -> Bool
     func exitNativePictureInPicture()
     func setNativePictureInPictureIsActive(_ value: Bool)
+}
+
+public extension UniversalVideoContentNode {
+    var supportsOriginalVideoQuality: Bool { false }
 }
 
 public protocol UniversalVideoContent {
@@ -237,6 +237,10 @@ public final class UniversalVideoNode: ASDisplayNode {
             if let (contentNode, initiatedCreation) = contentNode {
                 contentNode.layer.removeAllAnimations()
                 self._ready.set(contentNode.ready)
+                // A gallery quality belongs to its item. The inline owner always uses capped Auto.
+                if self.priority == .embedded, !initiatedCreation, let quality = contentNode.videoQualityState(), quality.preferred != .auto {
+                    contentNode.setVideoQuality(.auto)
+                }
                 if initiatedCreation && self.autoplay {
                     self.play()
                 }
@@ -350,6 +354,10 @@ public final class UniversalVideoNode: ASDisplayNode {
         })
     }
     
+    public var supportsOriginalVideoQuality: Bool {
+        return self.contentNode?.supportsOriginalVideoQuality == true
+    }
+
     public func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality) {
         self.manager.withUniversalVideoContent(id: self.content.id, { contentNode in
             if let contentNode = contentNode {

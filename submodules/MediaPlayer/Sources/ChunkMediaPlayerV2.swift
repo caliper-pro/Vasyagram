@@ -58,6 +58,17 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         case externalParts(Signal<ChunkMediaPlayerPartsState, NoError>)
         case directFetch(ResourceDescription)
         case custom(ChunkMediaPlayerSourceImpl)
+
+        fileprivate func makeSource(onVideoFailure: (() -> Void)? = nil) -> ChunkMediaPlayerSourceImpl {
+            switch self {
+            case let .externalParts(partsState):
+                return ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
+            case let .directFetch(resource):
+                return ChunkMediaPlayerDirectFetchSourceImpl(resource: resource, onVideoFailure: onVideoFailure)
+            case let .custom(source):
+                return source
+            }
+        }
     }
     
     public struct MediaDataReaderParams {
@@ -87,6 +98,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
             private(set) var reader: MediaDataReader?
             
             var didBeginReading: Bool = false
+            var didReadFrame = false
             var isFinished: Bool = false
             
             init(queue: Queue, content: Content, mediaType: AVMediaType, codecName: String?, offset: Double, ignoreEditList: Bool = false, startAt: Double? = nil) {
@@ -105,7 +117,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                 assert(self.queue.isCurrent())
             }
             
-            func load(params: MediaDataReaderParams) {
+            func load(params: MediaDataReaderParams, reportVideoErrors: Bool = false) {
                 let reader: MediaDataReader
                 switch self.content {
                 case let .tempFile(tempFile):
@@ -119,7 +131,9 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                         }
                     }
                 case let .directStream(directStream):
-                    reader = FFMpegMediaDataReaderV2(content: .directStream(directStream), isVideo: self.mediaType == .video, codecName: self.codecName)
+                    let directReader = FFMpegMediaDataReaderV2(content: .directStream(directStream), isVideo: self.mediaType == .video, codecName: self.codecName)
+                    if reportVideoErrors { directReader.enableVideoErrorReporting() }
+                    reader = directReader
                 }
                 if self.mediaType == .video {
                     if reader.hasVideo {
@@ -241,7 +255,8 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
     private var videoStarvationBackoff: Double = 0.0
     private var audioStarvationBackoff: Double = 0.0
 
-    private let source: ChunkMediaPlayerSourceImpl
+    private var source: ChunkMediaPlayerSourceImpl
+    private var onVideoFailure: (() -> Void)?
     private var didSetSourceSeek: Bool = false
     private var partsStateDisposable: Disposable?
     private var updateTimer: Foundation.Timer?
@@ -294,26 +309,9 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         }
         self.videoRenderer = playerNode.videoLayer ?? AVSampleBufferDisplayLayer()
         
-        switch source {
-        case let .externalParts(partsState):
-            self.source = ChunkMediaPlayerExternalSourceImpl(partsState: partsState)
-        case let .directFetch(resource):
-            self.source = ChunkMediaPlayerDirectFetchSourceImpl(resource: resource)
-        case let .custom(source):
-            self.source = source
-        }
-        
+        self.source = source.makeSource()
         self.updateTimerState()
-
-        self.partsStateDisposable = (self.source.partsState
-        |> deliverOnMainQueue).startStrict(next: { [weak self] partsState in
-            guard let self else {
-                return
-            }
-            self.partsState = partsState
-            self.resetMediaDataStarvation()
-            self.updateInternalState()
-        })
+        self.subscribeToSource()
         
         if #available(iOS 17.0, *) {
             self.renderSynchronizer.addRenderer(self.videoRenderer.sampleBufferRenderer)
@@ -342,6 +340,34 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         if let audioRenderer = self.audioRenderer {
             audioRenderer.stopRequestingMediaData()
         }
+    }
+
+    private func subscribeToSource() {
+        let source = self.source
+        self.partsStateDisposable = (source.partsState
+        |> deliverOnMainQueue).startStrict(next: { [weak self, weak source] partsState in
+            guard let self, self.source === source else { return }
+            self.partsState = partsState
+            self.resetMediaDataStarvation()
+            self.updateInternalState()
+        })
+    }
+
+    /// Switch the input of the same renderer and clock. A pending user seek takes precedence over the clock.
+    @discardableResult
+    public func replaceSource(_ description: SourceDescription, onVideoFailure: (() -> Void)? = nil) -> Double {
+        assert(Queue.mainQueue().isCurrent())
+        let current = self.pendingSeekTimestamp ?? self.renderSynchronizer.currentTime().seconds
+        let position = current.isFinite ? max(0.0, current) : self.seekTimestamp
+        self.partsStateDisposable?.dispose()
+        self.partsStateDisposable = nil
+        self.onVideoFailure = onVideoFailure
+        self.source = description.makeSource(onVideoFailure: onVideoFailure)
+        self.partsState = ChunkMediaPlayerPartsState(duration: self.partsState.duration, content: .parts([]))
+        self.loadedParts.removeAll()
+        self.seek(timestamp: position, play: nil, notify: false, replacingSource: true)
+        self.subscribeToSource()
+        return position
     }
     
     private func updateTimerState() {
@@ -448,7 +474,6 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         }
         
         if !self.didSeekOnce {
-            self.didSeekOnce = true
             self.seek(timestamp: 0.0, play: nil)
             return
         }
@@ -479,6 +504,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         let isBuffering: Bool
         
         let mediaDataReaderParams = self.mediaDataReaderParams
+        let seekId = self.seekId
         
         switch self.partsState.content {
         case let .parts(partsStateParts):
@@ -661,7 +687,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                     loadedPartsMediaData.notifiedHasSound = true
                     let hasSound = part.audio?.reader != nil
                     Queue.mainQueue().async {
-                        guard let self else {
+                        guard let self, self.seekId == seekId else {
                             return
                         }
                         if self.hasSound != hasSound {
@@ -683,6 +709,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
             var readerImpl: ChunkMediaPlayerPartsState.DirectReader.Impl?
             var playableDuration: Double = 0.0
             let directReaderSeekPosition = directReader.seekPosition
+            let reportVideoErrors = self.onVideoFailure != nil
             if directReader.id == self.seekId {
                 readerImpl = directReader.impl
                 playableDuration = max(0.0, directReader.availableUntilPosition - timestampSeconds)
@@ -723,7 +750,13 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                                 offset: 0.0
                             )
                         }
-                        video?.load(params: mediaDataReaderParams)
+                        video?.load(params: mediaDataReaderParams, reportVideoErrors: reportVideoErrors)
+                        if reportVideoErrors && video?.reader == nil {
+                            Queue.mainQueue().async {
+                                guard let self, self.seekId == seekId else { return }
+                                self.onVideoFailure?()
+                            }
+                        }
                         
                         let audio = readerImpl.audio.flatMap { media in
                             return LoadedPart.Media(
@@ -745,9 +778,9 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                     
                     if !loadedPartsMediaData.notifiedHasSound {
                         loadedPartsMediaData.notifiedHasSound = true
-                        let hasSound = readerImpl.audio != nil
+                        let hasSound = loadedPartsMediaData.directMediaData?.audio?.reader != nil
                         Queue.mainQueue().async {
-                            guard let self else {
+                            guard let self, self.seekId == seekId else {
                                 return
                             }
                             if self.hasSound != hasSound {
@@ -974,7 +1007,9 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         self.seek(timestamp: timestamp, play: play, notify: true)
     }
         
-    private func seek(timestamp: Double, play: Bool?, notify: Bool) {
+    private func seek(timestamp: Double, play: Bool?, notify: Bool, replacingSource: Bool = false) {
+        // A user seek can precede the first parts emission. Its own state update must not seek back to zero.
+        self.didSeekOnce = true
         let currentTimestamp: CMTime
         if let pendingSeekTimestamp = self.pendingSeekTimestamp {
             currentTimestamp = CMTimeMakeWithSeconds(pendingSeekTimestamp, preferredTimescale: 44000)
@@ -982,7 +1017,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
             currentTimestamp = self.renderSynchronizer.currentTime()
         }
         let currentTimestampSeconds = currentTimestamp.seconds
-        if currentTimestampSeconds == timestamp {
+        if !replacingSource && currentTimestampSeconds == timestamp {
             if let play {
                 self.isPlaying = play
             }
@@ -999,6 +1034,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         }
         
         self.seekId += 1
+        let keepStoppedAtEnd = replacingSource && self.stoppedAtEnd
         self.hasClockMovedSinceSeek = false
         self.seekTimestamp = timestamp
         let seekId = self.seekId
@@ -1033,7 +1069,10 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         self.source.seek(id: self.seekId, position: timestamp)
         
         self.loadedPartsMediaData.with { [weak self] loadedPartsMediaData in
+            loadedPartsMediaData.ids.removeAll()
             loadedPartsMediaData.parts.removeAll()
+            // A seek can overtake a queued sound notification. Re-probe without dropping a live audio session.
+            loadedPartsMediaData.notifiedHasSound = false
             loadedPartsMediaData.seekFromMinTimestamp = timestamp
             loadedPartsMediaData.directMediaData = nil
             loadedPartsMediaData.directReaderId = nil
@@ -1055,7 +1094,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                     }
                     
                     self.pendingSeekTimestamp = nil
-                    self.stoppedAtEnd = false
+                    self.stoppedAtEnd = keepStoppedAtEnd
                     self.updateInternalState()
                 }
             }
@@ -1115,6 +1154,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
 
     private func triggerRequestMediaData(now: Double) {
         let loadedPartsMediaData = self.loadedPartsMediaData
+        let seekId = self.seekId
 
         if !self.videoIsRequestingMediaData, now >= self.videoRearmNotBefore {
             self.videoIsRequestingMediaData = true
@@ -1127,11 +1167,15 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
             }
         
             let didNotifySentVideoFrames = self.didNotifySentVideoFrames
-            let seekId = self.seekId
             videoTarget.stopRequestingMediaData()
             videoTarget.requestMediaDataWhenReady(on: self.dataQueue.queue, using: { [weak self] in
                 if let loadedPartsMediaData = loadedPartsMediaData.unsafeGet() {
-                    let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: videoTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: true)
+                    let bufferFillResult = ChunkMediaPlayerV2.fillRendererBuffer(bufferTarget: videoTarget, loadedPartsMediaData: loadedPartsMediaData, isVideo: true, onVideoFailure: {
+                        Queue.mainQueue().async {
+                            guard let self, self.seekId == seekId else { return }
+                            self.onVideoFailure?()
+                        }
+                    })
                     if let rotationAngle = bufferFillResult.videoRotationAngle {
                         videoTarget.stopRequestingMediaData()
                         Queue.mainQueue().async { [weak self] in
@@ -1154,16 +1198,16 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                         videoTarget.stopRequestingMediaData()
                         let didEnqueue = bufferFillResult.didEnqueue
                         Queue.mainQueue().async {
-                            guard let self else {
+                            guard let self, self.seekId == seekId else {
                                 return
                             }
                             self.videoIsRequestingMediaData = false
                             self.noteVideoStarvation(didEnqueue: didEnqueue)
                         }
                     }
-                    if !didNotifySentVideoFrames {
+                    if !didNotifySentVideoFrames && bufferFillResult.didEnqueue {
                         Queue.mainQueue().async {
-                            guard let self else {
+                            guard let self, self.seekId == seekId else {
                                 return
                             }
                             if self.didNotifySentVideoFrames {
@@ -1192,7 +1236,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                         audioTarget.stopRequestingMediaData()
                         let didEnqueue = bufferFillResult.didEnqueue
                         Queue.mainQueue().async {
-                            guard let self else {
+                            guard let self, self.seekId == seekId else {
                                 return
                             }
                             self.audioIsRequestingMediaData = false
@@ -1204,7 +1248,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
         }
     }
     
-    private static func fillRendererBuffer(bufferTarget: AVQueuedSampleBufferRendering, loadedPartsMediaData: LoadedPartsMediaData, isVideo: Bool) -> (bufferIsReadyForMoreData: Bool, didEnqueue: Bool, videoRotationAngle: Double?) {
+    private static func fillRendererBuffer(bufferTarget: AVQueuedSampleBufferRendering, loadedPartsMediaData: LoadedPartsMediaData, isVideo: Bool, onVideoFailure: (() -> Void)? = nil) -> (bufferIsReadyForMoreData: Bool, didEnqueue: Bool, videoRotationAngle: Double?) {
         var bufferIsReadyForMoreData = true
         var didEnqueue = false
         outer: while true {
@@ -1292,6 +1336,7 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                 media.didBeginReading = true
                 switch reader.readSampleBuffer() {
                 case let .frame(sampleBuffer):
+                    media.didReadFrame = true
                     var sampleBuffer = sampleBuffer
                     if let seekFromMinTimestamp = loadedPartsMediaData.seekFromMinTimestamp, CMSampleBufferGetPresentationTimeStamp(sampleBuffer).seconds < seekFromMinTimestamp {
                         if isVideo {
@@ -1329,7 +1374,11 @@ public final class ChunkMediaPlayerV2: ChunkMediaPlayer {
                     continue outer
                 case .waitingForMoreData:
                     break outer
-                case .endOfStream, .error:
+                case .endOfStream:
+                    if !media.didReadFrame { onVideoFailure?() }
+                    media.isFinished = true
+                case .error:
+                    onVideoFailure?()
                     media.isFinished = true
                 }
             }
