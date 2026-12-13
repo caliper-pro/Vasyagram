@@ -491,6 +491,16 @@ import UIKit
         } catch Export.Failure.unavailable {}
         self.check(events == ["part 0", "verify", "cancel"], "Revoked Takeout was marked successful")
         allowed = true
+        source.takeout = { .init(part: takeout.part, finish: {
+            events.append("rejected")
+            throw Export.Failure.unavailable
+        }, cancel: takeout.cancel) }
+        events.removeAll()
+        do {
+            _ = try await build()
+            self.failures.append("Unconfirmed Takeout became shareable")
+        } catch Export.Failure.unavailable {}
+        self.check(events == ["part 0", "verify", "rejected", "cancel"], "Failed finish didn't release the Takeout")
         let fullChunk = Data(repeating: 32, count: 128 * 1024)
         source.takeout = { .init(part: { offset, _ in
             offset < Export.Takeout.maxBytes ? fullChunk : Data([32])
@@ -639,11 +649,13 @@ import UIKit
         select(1, 6)
         self.check(button.isEnabled && table.numberOfSections == 4 && SGHistoryExportOptions.current.exportTypes == 0x18, "Details require unrelated chat or attachment selection")
         await self.pause(500)
+        let beforeDelay = table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y
         tap()
         await self.pause(650)
         let labels = table.cellForRow(at: IndexPath(row: 0, section: 0))?.contentView.subviews.compactMap { $0 as? UILabel }
         let delay = labels?.first(where: { !$0.isHidden })?.text ?? ""
         self.check(delay.contains(dark ? "Retry after" : "Повторите после") && delay.contains(":"), "Missing Takeout retry time")
+        self.check(abs(table.rectForRow(at: IndexPath(row: 0, section: 1)).minY - table.contentOffset.y - beforeDelay) < 1, "Takeout delay moved the account rows")
         self.check(takeoutRequests == 1 && sessionRequests == 0 && verified == 0 && button.title == (dark ? "Start" : "Начать"), "Delayed export requested other categories or enabled Save")
         await self.pause(400)
         select(1, 2)

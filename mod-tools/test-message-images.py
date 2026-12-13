@@ -14,14 +14,14 @@ import zipfile
 root = pathlib.Path(__file__).resolve().parents[1]
 chat = root / 'submodules/TelegramUI/Sources/Chat'
 tests = root / 'mod-tools/tests'
-device, out = sys.argv[1:]
+simulator_udid, out = sys.argv[1:]
 report = pathlib.Path(out).resolve()
 report.mkdir(exist_ok=True, parents=True)
 bundle = 'app.vasyagram.image-export-tests'
 
 
 def simctl(command, *args):
-    return subprocess.check_output(['xcrun', 'simctl', command, device, *args], text=True, timeout=150).strip()
+    return subprocess.check_output(['xcrun', 'simctl', command, simulator_udid, *args], text=True, timeout=150).strip()
 
 
 def wait_for(path, seconds, recorder=None):
@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as work:
         wait_for(documents / 'export-ready', 90)
         log = report / 'export-video.log'
         with log.open('w') as output:
-            recorder = subprocess.Popen(['xcrun', 'simctl', 'io', device, 'recordVideo', '--codec=h264', '--force',
+            recorder = subprocess.Popen(['xcrun', 'simctl', 'io', simulator_udid, 'recordVideo', '--codec=h264', '--force',
                                          report / 'export-preview.mp4'], stdout=output, stderr=subprocess.STDOUT)
             try:
                 wait_for(log, 30, recorder)

@@ -71,13 +71,16 @@ public final class AccountExportTakeout {
                 return EmptyDisposable
             }
             let query = self.wrapped(Api.functions.account.finishTakeoutSession(flags: 1))
+            // The handle is already closed to callers. If Telegram didn't acknowledge success,
+            // make one best-effort abort even if the export task has since been cancelled.
+            let complete: (Bool) -> Void = { success in
+                if !success { self.abortSession() }
+                subscriber.putNext(success)
+                subscriber.putCompletion()
+            }
             let _ = self.network.request(query, automaticFloodWait: false).startStandalone(next: { result in
-                if case .boolTrue = result { subscriber.putNext(true) } else { subscriber.putNext(false) }
-                subscriber.putCompletion()
-            }, error: { _ in
-                subscriber.putNext(false)
-                subscriber.putCompletion()
-            })
+                if case .boolTrue = result { complete(true) } else { complete(false) }
+            }, error: { _ in complete(false) })
             return EmptyDisposable
         }
     }
@@ -85,6 +88,10 @@ public final class AccountExportTakeout {
     /// Also used if cancellation races with delivery of a newly opened session.
     public func cancel() {
         guard !self.closed.swap(true) else { return }
+        self.abortSession()
+    }
+
+    private func abortSession() {
         let query = self.wrapped(Api.functions.account.finishTakeoutSession(flags: 0))
         let _ = self.network.request(query, automaticFloodWait: false).startStandalone()
     }
