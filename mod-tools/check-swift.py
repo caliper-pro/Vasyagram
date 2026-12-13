@@ -9,6 +9,12 @@ paths = [
     "submodules/TelegramUI/Sources/Chat/ChatControllerMediaRecording.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
+    "submodules/TelegramCore/Tests/LocalAudioTranscriptionTargetTests.swift",
+    "submodules/Media/ConvertOpusToAAC/Sources/ConvertOpusToAAC.swift",
+    "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
+    "submodules/MediaPlayer/Sources/SoftwareVideoSource.swift",
+    "submodules/MediaPlayer/Tests/VoiceConversionTests.swift",
+    "Telegram/NotificationService/Sources/NotificationService.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Sources/ChatMessageStickerTimeLayout.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageItemCommon/Tests/StickerTimeLayoutTests.swift",
@@ -231,6 +237,11 @@ paths += [
     "submodules/MediaPlayer/Tests/FFMpegFileReaderStartTests.swift",
     "submodules/MediaPlayer/Tests/ChunkMediaPlayerV2CustomSourceTests.swift",
     "mod-tools/tests/VideoQualityTests.swift",
+    "mod-tools/tests/SGSpeechSettingsTests.swift",
+    "Swiftgram/SGSimpleSettings/Sources/SGSpeechSettings.swift",
+    "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift",
+    "submodules/Media/LocalAudioTranscription/Sources/LocalAudioTranscription.swift",
+    "submodules/Media/LocalAudioTranscription/Sources/TranscriptPostprocessing.swift",
 ]
 video_quality = ["submodules/AccountContext/Sources/UniversalVideoQuality.swift",
                  "submodules/MediaPlayer/Sources/DirectVideoReadWindow.swift"]
@@ -252,17 +263,23 @@ print("Checking gallery video selection and direct read windows against iOS 15",
 subprocess.run([*ios_typecheck, *video_quality], cwd=root, check=True)
 print("Checking Camera and video-message controls against iOS 15", flush=True)
 with tempfile.TemporaryDirectory(prefix="vasyagram-camera-") as directory:
-    for module, folders in [
-        ("SwiftSignalKit", ["submodules/SSignalKit/SwiftSignalKit/Source", "Swiftgram/SGSwiftSignalKit/Sources"]),
-        ("DeviceModel", ["submodules/Utils/DeviceModel/Sources"]),
-        ("Camera", ["submodules/Camera/Sources"]),
+    for module, sources in [
+        ("SwiftSignalKit", sorted((root / "submodules/SSignalKit/SwiftSignalKit/Source").rglob("*.swift")) +
+                           sorted((root / "Swiftgram/SGSwiftSignalKit/Sources").rglob("*.swift"))),
+        ("DeviceModel", sorted((root / "submodules/Utils/DeviceModel/Sources").rglob("*.swift"))),
+        ("Camera", sorted((root / "submodules/Camera/Sources").rglob("*.swift"))),
+        ("LocalAudioTranscription", sorted((root / "submodules/Media/LocalAudioTranscription/Sources").glob("*.swift"))),
+        ("SGSimpleSettings", [settings / "SGSpeechSettings.swift"]),
     ]:
-        sources = [source for folder in folders for source in sorted((root / folder).rglob("*.swift"))]
         subprocess.run(["xcrun", "--sdk", "iphoneos", "swiftc", "-sdk", ios_sdk, "-target", "arm64-apple-ios15.0",
                         "-warnings-as-errors", "-I", directory, "-module-name", module, "-emit-module",
                         "-emit-module-path", Path(directory) / f"{module}.swiftmodule", *sources], cwd=root, check=True)
     subprocess.run([*ios_typecheck, "-I", directory,
                     root / "submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift"], cwd=root, check=True)
+    print("Checking on-device transcription and language selection against iOS 15", flush=True)
+    subprocess.run([*ios_typecheck, "-I", directory,
+                    root / "submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift",
+                    root / "Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift"], cwd=root, check=True)
 chat = root / "submodules/TelegramUI/Sources/Chat"
 print("Checking exports, message actions and local generation against iOS 15", flush=True)
 subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGMessageImagePreview.swift",
@@ -272,6 +289,7 @@ subprocess.run([*ios_typecheck, chat / "SGMessageImageExport.swift", chat / "SGM
 
 tests = {
     "VideoQuality": video_quality,
+    "SGSpeechSettings": [settings / "SGSpeechSettings.swift"],
     "SGExteraSettings": [settings / source for source in (
         "SGExteraSettings.swift", "SGPrivacySettings.swift", "SGVoiceChanger.swift",
         "SGInlineResults.swift", "SGPollResultsPreview.swift",

@@ -447,7 +447,7 @@ public final class SoftwareAudioSource {
     private var avFormatContext: FFMpegAVFormatContext?
     private let path: String
     fileprivate let fd: Int32?
-    fileprivate let size: Int32
+    fileprivate let size: Int64
     
     private var hasReadToEnd: Bool = false
     
@@ -466,7 +466,7 @@ public final class SoftwareAudioSource {
         
         var s = stat()
         stat(path, &s)
-        self.size = Int32(s.st_size)
+        self.size = s.st_size
         
         let fd = open(path, O_RDONLY, S_IRUSR)
         if fd >= 0 {

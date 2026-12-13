@@ -81,6 +81,7 @@ struct SGExteraStringChoice {
     }
     func accepts(_ value: String) -> Bool { values.contains(value) }
     static let all: [SGExteraStringChoice] = [
+        .init(key: "recognitionLanguage", section: "speech", ru: "Язык распознавания", en: "Recognition language", values: SGSpeechSettings.languages, read: { SGSpeechSettings.recognitionLanguage }, write: { SGSpeechSettings.recognitionLanguage = $0 }),
         .init(key: "inlineTargetCurrency", section: "inline", ru: "Целевая валюта", en: "Target currency", values: SGExteraSettings.inlineTargetCurrencyChoices, read: { SGExteraSettings.inlineTargetCurrency }, write: { SGExteraSettings.inlineTargetCurrency = $0 })
     ]
 }
@@ -93,6 +94,7 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        .init(key: "postprocessingWithAi", section: "speech", ru: "Пунктуация с Apple Intelligence", en: "Punctuation with Apple Intelligence", read: { SGSpeechSettings.postprocessingWithAi }, write: { SGSpeechSettings.postprocessingWithAi = $0 }),
         .init(key: "telegramAiEditor", section: "chats", ru: "ИИ-редактор Telegram", en: "Telegram AI editor", read: { SGExteraSettings.telegramAiEditor }, write: { SGExteraSettings.telegramAiEditor = $0 }),
         .init(key: "telegramAiSummaries", section: "chats", ru: "Пересказ сообщений", en: "Message summaries", read: { SGExteraSettings.telegramAiSummaries }, write: { SGExteraSettings.telegramAiSummaries = $0 }),
         .init(key: "telegramAiInstantViewSummaries", section: "chats", ru: "Пересказ постов с Instant View", en: "Summaries of posts with Instant View", read: { SGExteraSettings.telegramAiInstantViewSummaries }, write: { SGExteraSettings.telegramAiInstantViewSummaries = $0 }),

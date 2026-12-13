@@ -2061,15 +2061,23 @@ private final class NotificationServiceHandler {
                                                         }
                                                         if let storedPath = stateManager.postbox.mediaBox.completedResourcePath(file.resource, pathExtension: nil) {
                                                             let semaphore = DispatchSemaphore(value: 0)
-                                                            let tempFile = TempBox.shared.tempFile(fileName: "audio.m4a")
+                                                            let converted = Atomic<AACOutputFile?>(value: nil)
+                                                            let attached = Atomic(value: false)
                                                             let _ = (convertOpusToAAC(sourcePath: storedPath, allocateTempFile: {
-                                                                return tempFile.path
+                                                                let tempFile = TempBox.shared.tempFile(fileName: "audio.m4a")
+                                                                return AACOutputFile(path: tempFile.path) {
+                                                                    // The system consumes successful attachments after delivery.
+                                                                    if !attached.with({ $0 }) { TempBox.shared.dispose(tempFile) }
+                                                                }
                                                             })
-                                                            |> timeout(5.0, queue: .concurrentDefaultQueue(), alternate: .single(nil))).startStandalone(next: { _ in
+                                                            |> timeout(5.0, queue: .concurrentDefaultQueue(), alternate: .single(nil))
+                                                            |> take(1)).startStandalone(next: { file in
+                                                                _ = converted.swap(file)
                                                                 semaphore.signal()
                                                             })
                                                             semaphore.wait()
-                                                            if let attachment = try? UNNotificationAttachment(identifier: "audio", url: URL(fileURLWithPath: tempFile.path), options: nil) {
+                                                            if let file = converted.with({ $0 }), let attachment = try? UNNotificationAttachment(identifier: "audio", url: URL(fileURLWithPath: file.path), options: nil) {
+                                                                _ = attached.swap(true)
                                                                 content.attachments.append(attachment)
                                                             }
                                                         }

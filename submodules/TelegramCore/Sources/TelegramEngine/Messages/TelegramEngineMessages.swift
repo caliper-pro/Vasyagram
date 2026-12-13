@@ -900,18 +900,18 @@ public extension TelegramEngine {
             return _internal_clearLocallyStoredAudioTranscription(postbox: self.account.postbox, messageId: messageId, expected: expected)
         }
                 
-        public func storeLocallyTranscribedAudio(messageId: MessageId, text: String, isFinal: Bool, error: AudioTranscriptionMessageAttribute.TranscriptionError?) -> Signal<Never, NoError> {
-            return self.account.postbox.transaction { transaction -> Void in
-                transaction.updateMessage(messageId, update: { currentMessage in
-                    let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
-                    var attributes = currentMessage.attributes.filter { !($0 is AudioTranscriptionMessageAttribute) }
-                    
-                    attributes.append(AudioTranscriptionMessageAttribute(id: 0, text: text, isPending: !isFinal, didRate: false, error: error))
-                    
-                    return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: currentMessage.tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: storeForwardInfo, authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
+        public func storeLocallyTranscribedAudio(target: LocalAudioTranscriptionTarget, text: String) -> Signal<Bool, NoError> {
+            return self.account.postbox.transaction { transaction -> Bool in
+                var stored = false
+                transaction.updateMessage(target.messageId, update: { message in
+                    guard target.matches(message), !text.isEmpty else { return .skip }
+                    var attributes = message.attributes.filter { !($0 is AudioTranscriptionMessageAttribute) }
+                    attributes.append(AudioTranscriptionMessageAttribute(id: 0, text: text, isPending: false, didRate: false, error: nil))
+                    stored = true
+                    return .update(StoreMessage(updating: message, attributes: attributes, tags: message.tags))
                 })
+                return stored
             }
-            |> ignoreValues
         }
         
         public func storeLocallyDerivedData(messageId: MessageId, data: [String: CodableEntry]) -> Signal<Never, NoError> {

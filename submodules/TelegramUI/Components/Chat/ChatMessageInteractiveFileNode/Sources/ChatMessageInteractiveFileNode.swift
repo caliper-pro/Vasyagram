@@ -212,6 +212,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
     public var audioTranscriptionState: AudioTranscriptionButtonComponent.TranscriptionState = .collapsed
     public var forcedAudioTranscriptionText: TranscribedText?
     private var transcribeDisposable: Disposable?
+    private var localTranscriptionTarget: LocalAudioTranscriptionTarget?
     /// The size the preview was drawn for without bubbles (a 44pt row icon), so that it is drawn as master draws it again
     /// once bubbles come back.
     private var drawnCompactThumbnailSize: CGSize?
@@ -436,61 +437,9 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                 self.audioTranscriptionState = .inProgress
                 self.requestUpdateLayout(true)
                 
-                if context.sharedContext.immediateExperimentalUISettings.localTranscription || !arguments.associatedData.isPremium || SGSimpleSettings.shared.transcriptionBackend == SGSimpleSettings.TranscriptionBackend.apple.rawValue {
-                    let appLocale = presentationData.strings.baseLanguageCode
-                    
-                    let signal: Signal<LocallyTranscribedAudio?, NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message.id))
-                    |> mapToSignal { message -> Signal<String?, NoError> in
-                        guard let message = message else {
-                            return .single(nil)
-                        }
-                        guard let file = message.media.first(where: { $0 is TelegramMediaFile }) as? TelegramMediaFile else {
-                            return .single(nil)
-                        }
-                        return context.engine.resources.data(id: EngineMediaResource.Id(file.resource.id))
-                        |> take(1)
-                        |> mapToSignal { data -> Signal<String?, NoError> in
-                            if !data.isComplete {
-                                return .single(nil)
-                            }
-                            return .single(data.path)
-                        }
-                    }
-                    |> mapToSignal { result -> Signal<String?, NoError> in
-                        guard let result = result else {
-                            return .single(nil)
-                        }
-                        return convertOpusToAAC(sourcePath: result, allocateTempFile: {
-                            return EngineTempBox.shared.tempFile(fileName: "audio.m4a").path
-                        })
-                    }
-                    |> mapToSignal { result -> Signal<LocallyTranscribedAudio?, NoError> in
-                        guard let result = result else {
-                            return .single(nil)
-                        }
-                        
-                        return transcribeAudio(path: result, appLocale: arguments.controllerInteraction.sgGetChatPredictedLang() ?? appLocale)
-                    }
-                    
-                    self.transcribeDisposable = (signal
-                    |> deliverOnMainQueue).startStrict(next: { [weak self] result in
-                        guard let strongSelf = self, let arguments = strongSelf.arguments else {
-                            return
-                        }
-                        
-                        if let result = result {
-                            let _ = arguments.context.engine.messages.storeLocallyTranscribedAudio(messageId: arguments.message.id, text: result.text, isFinal: result.isFinal, error: nil).startStandalone()
-                        } else {
-                            strongSelf.audioTranscriptionState = .collapsed
-                            strongSelf.requestUpdateLayout(true)
-                        }
-                    }, completed: { [weak self] in
-                        guard let strongSelf = self else {
-                            return
-                        }
-                        strongSelf.transcribeDisposable?.dispose()
-                        strongSelf.transcribeDisposable = nil
-                    })
+                let usesApple = context.sharedContext.immediateExperimentalUISettings.localTranscription || !arguments.associatedData.isPremium || SGSimpleSettings.shared.transcriptionBackend == SGSimpleSettings.TranscriptionBackend.apple.rawValue
+                if let request = SGSpeechSettings.localRequest(isVoice: arguments.file.isVoice, usesApple: usesApple, predicted: arguments.controllerInteraction.sgGetChatPredictedLang(), appLocale: presentationData.strings.baseLanguageCode) {
+                    self.transcribeLocally(arguments, locale: request.locale, explicit: request.explicit)
                 } else {
                     self.transcribeDisposable = (context.engine.messages.transcribeAudio(messageId: message.id)
                     |> deliverOnMainQueue).startStrict(next: { [weak self] result in
@@ -526,6 +475,99 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         }
     }
     
+    private func transcribeLocally(_ arguments: Arguments, locale: String, explicit: Bool) {
+        guard let target = LocalAudioTranscriptionTarget(message: arguments.message, file: arguments.file) else {
+            self.audioTranscriptionState = .collapsed
+            self.requestUpdateLayout(true)
+            return
+        }
+        let context = arguments.context
+        let language = SGSpeechSettings.recognitionLanguage
+        let enabled = arguments.file.isVoice && SGSpeechSettings.postprocessingWithAi
+        let currentRequest: () -> Arguments? = { [weak self] in
+            guard let current = self?.arguments, current.context === context, target.matches(current.message),
+                  target.matches(file: current.file),
+                  SGSpeechSettings.recognitionLanguage == language else { return nil }
+            return current
+        }
+        func canPunctuate(_ current: Arguments) -> Bool {
+            return enabled && SGSpeechSettings.postprocessingWithAi && !current.associatedData.isCopyProtectionEnabled && !current.message.isCopyProtected()
+                && (context.currentAppConfiguration.with({ $0 }).data?["ios_disable_ai_chat"] as? Double) != 1.0
+        }
+        let recognition = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: target.messageId))
+        |> mapToSignal { message -> Signal<String?, NoError> in
+            guard let message, target.matches(message._asMessage()) else { return .single(nil) }
+            return context.engine.resources.data(id: target.resourceId)
+            |> take(1)
+            |> mapToSignal { data -> Signal<String?, NoError> in
+                guard data.isComplete, data.availableSize > 0, data.availableSize <= Int64(Int32.max) else { return .single(nil) }
+                return convertOpusToAAC(sourcePath: data.path, allocateTempFile: {
+                    let audio = EngineTempBox.shared.tempFile(fileName: "audio.m4a")
+                    return AACOutputFile(path: audio.path) { EngineTempBox.shared.dispose(audio) }
+                })
+                |> mapToSignal { audio -> Signal<String?, NoError> in
+                    guard let audio else { return .single(nil) }
+                    return transcribeAudio(path: audio.path, appLocale: locale)
+                    |> afterDisposed { withExtendedLifetime(audio) {} }
+                }
+            }
+        }
+        |> then(.single(nil))
+        |> take(1)
+        |> timeout(120.0, queue: .mainQueue(), alternate: .single(nil))
+        |> deliverOnMainQueue
+
+        let request = DisposableSet()
+        self.transcribeDisposable = request
+        self.localTranscriptionTarget = target
+        request.add((context.sharedContext.activeAccountContexts
+        |> deliverOnMainQueue).start(next: { [weak self, weak request] accounts in
+            guard let self, let request, self.transcribeDisposable === request, accounts.primary !== context else { return }
+            self.cancelLocalTranscription()
+            self.requestUpdateLayout(true)
+        }))
+        guard self.transcribeDisposable === request else { return }
+        request.add((recognition
+        |> mapToSignal { original -> Signal<Bool, NoError> in
+            guard let original, let current = currentRequest() else { return .single(false) }
+            let text = canPunctuate(current) ? TranscriptPostprocessing.punctuate(original, locale: locale) : .single(original)
+            return text
+            |> deliverOnMainQueue
+            |> mapToSignal { processed -> Signal<Bool, NoError> in
+                guard let current = currentRequest() else { return .single(false) }
+                return context.engine.messages.storeLocallyTranscribedAudio(target: target, text: canPunctuate(current) ? processed : original)
+            }
+        }
+        |> then(.single(false))
+        |> take(1)
+        |> deliverOnMainQueue).startStrict(next: { [weak self, weak request] stored in
+            guard let self, let request, self.transcribeDisposable === request else { return }
+            self.transcribeDisposable = nil
+            self.localTranscriptionTarget = nil
+            request.dispose()
+            guard !stored else { return }
+            // A replacement transcript may already be visible. A removed or pending
+            // attribute has no text to expand and must leave the button tappable.
+            if let current = self.arguments, !target.matches(current.message), target.containsAudio(in: current.message),
+               transcribedText(message: EngineMessage(current.message)) != nil { return }
+            self.audioTranscriptionState = .collapsed
+            self.requestUpdateLayout(true)
+            if explicit, let current = currentRequest() {
+                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                let text = presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Не удалось расшифровать голосовое. Проверьте загрузку аудио, язык и доступ к распознаванию речи." : "Could not transcribe this voice message. Check that the audio is downloaded, the language is available and speech recognition is allowed."
+                let tip = UndoOverlayController(presentationData: presentationData, content: .universal(animation: "Transcribe", scale: 0.06, colors: [:], title: nil, text: text, customUndoText: nil, timeout: 5.0), elevatedLayout: false, position: .top, animateInAsReplacement: false, action: { _ in false })
+                current.controllerInteraction.presentControllerInCurrent(tip, nil)
+            }
+        }))
+    }
+
+    private func cancelLocalTranscription(collapse: Bool = true) {
+        self.localTranscriptionTarget = nil
+        self.transcribeDisposable?.dispose()
+        self.transcribeDisposable = nil
+        if collapse { self.audioTranscriptionState = .collapsed }
+    }
+
     private func presentAudioTranscriptionTooltip(finished: Bool) -> Bool {
         guard let arguments = self.arguments, !arguments.associatedData.isPremium else {
             return false
@@ -588,10 +630,18 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
         let statusLayout = self.dateAndStatusNode.asyncLayout()
         
         let currentMessage = self.message
-        let audioTranscriptionState = self.audioTranscriptionState
+        let previousTranscriptionState = self.audioTranscriptionState
+        let localTarget = self.localTranscriptionTarget
+        let currentContext = self.context
         let forcedAudioTranscriptionText = self.forcedAudioTranscriptionText
         
         return { [weak self] arguments in
+            let transcribedText = forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(arguments.message))
+            let collapseTranscription = localTarget.map { target in
+                currentContext !== arguments.context || !target.matches(file: arguments.file) || !target.containsAudio(in: arguments.message)
+                    || (transcribedText == nil && !target.matches(arguments.message))
+            } ?? false
+            let audioTranscriptionState: AudioTranscriptionButtonComponent.TranscriptionState = collapseTranscription ? .collapsed : previousTranscriptionState
             return (CGFloat.greatestFiniteMagnitude, { [weak self] constrainedSize in
                 let titleFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 16.0 / 17.0))
                 let descriptionFont = Font.with(size: floor(arguments.presentationData.fontSize.baseDisplaySize * 13.0 / 17.0), design: .regular, weight: .regular, traits: [.monospacedNumbers])
@@ -809,8 +859,6 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                         }
                     }
                 }
-                
-                let transcribedText = forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(arguments.message))
                 
                 switch audioTranscriptionState {
                 case .expanded where transcribedText == nil:
@@ -1104,6 +1152,12 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
                     
                     return (fittedLayoutSize, { [weak self] synchronousLoads, animation, info in
                         if let strongSelf = self {
+                            if let target = strongSelf.localTranscriptionTarget {
+                                let sameAudio = strongSelf.context === arguments.context && target.matches(file: arguments.file) && target.containsAudio(in: arguments.message)
+                                if !sameAudio || !target.matches(arguments.message) {
+                                    strongSelf.cancelLocalTranscription(collapse: !sameAudio || transcribedText == nil)
+                                }
+                            }
                             strongSelf.context = arguments.context
                             strongSelf.presentationData = arguments.presentationData
                             strongSelf.message = arguments.message

@@ -44,6 +44,7 @@ swift_library(
     deps = [
         ":UniversalMediaPlayer",
         "//submodules/HLSPlayback:HLSPlayback",
+        "//submodules/Media/ConvertOpusToAAC:ConvertOpusToAAC",
         "//submodules/Postbox:Postbox",
         "//submodules/TelegramAudio:TelegramAudio",
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
@@ -65,6 +66,7 @@ ios_unit_test(
         "Tests/Fixtures/fragment720.mp4",
         "Tests/Fixtures/fragment-edit.mp4",
         "Tests/Fixtures/fragment-videoedit.mp4",
+        "Tests/Fixtures/voice.ogg",
     ],
     deps = [
         ":UniversalMediaPlayerTestsLib",

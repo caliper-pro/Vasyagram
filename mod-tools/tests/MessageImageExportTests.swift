@@ -3,6 +3,9 @@ import UIKit
 import AVFoundation
 import Camera
 import ImageIO
+@testable import LocalAudioTranscription
+import SGSimpleSettings
+import SwiftSignalKit
 
 /// Standalone simulator host for the production renderer and preview. All inputs are synthetic.
 @main final class MessageImageExportTests: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
@@ -832,6 +835,177 @@ import ImageIO
         await self.pause(350)
     }
 
+    private func testVoiceConversion() async throws {
+        let url = self.documents.appendingPathComponent("voice.m4a")
+        let releases = Atomic(value: 0)
+        let allocate = {
+            AACOutputFile(path: url.path) {
+                try? FileManager.default.removeItem(at: url)
+                _ = releases.modify { $0 + 1 }
+            }
+        }
+        func waitForRelease(_ count: Int) async {
+            for _ in 0 ..< 150 where releases.with({ $0 }) < count { await self.pause(20) }
+            self.check(releases.with { $0 } == count && !FileManager.default.fileExists(atPath: url.path), "Temporary M4A cleanup \(count)")
+        }
+        try? FileManager.default.removeItem(at: url)
+        guard let fixture = Bundle.main.url(forResource: "fragment720", withExtension: "mp4") else {
+            self.failures.append("Missing audio fixture")
+            return
+        }
+        let asset = AVURLAsset(url: fixture)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let track = tracks.first else {
+            self.failures.append("Fixture has no audio track")
+            return
+        }
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16])
+        reader.add(output)
+        self.check(reader.startReading(), "Fixture audio could not be decoded")
+        var file = await (writeAAC(allocateTempFile: allocate) { { output.copyNextSampleBuffer() } }
+            |> timeout(10, queue: .mainQueue(), alternate: .single(nil))).get()
+        self.check(reader.status == .completed && file?.path == url.path, "No finalized audio file")
+        if let file {
+            let audio = try AVAudioFile(forReading: URL(fileURLWithPath: file.path))
+            self.check(audio.length > 40000 && audio.fileFormat.channelCount == 1 && audio.fileFormat.sampleRate == 48000, "Truncated or invalid AAC")
+        }
+        file = nil
+        await waitForRelease(1)
+
+        let rejected = await (writeAAC(allocateTempFile: allocate) { { nil } }
+            |> map { $0 == nil }
+            |> timeout(5, queue: .mainQueue(), alternate: .single(false))).get()
+        self.check(rejected, "Empty audio accepted or conversion stalled")
+        await waitForRelease(2)
+
+        let replies = Atomic(value: 0)
+        let unblock = DispatchSemaphore(value: 0)
+        let started = Atomic(value: false)
+        let pending = writeAAC(allocateTempFile: allocate) {
+            return {
+                _ = started.swap(true)
+                _ = unblock.wait(timeout: .now() + 5)
+                return nil
+            }
+        }.start(next: { _ in _ = replies.modify { $0 + 1 } })
+        for _ in 0 ..< 150 where !started.with({ $0 }) { await self.pause(20) }
+        self.check(started.with { $0 }, "Decoder did not start")
+        pending.dispose()
+        self.check(releases.with { $0 } == 2, "Cancellation removed the file while the decoder was active")
+        unblock.signal()
+        await waitForRelease(3)
+        self.check(replies.with { $0 } == 0, "Cancelled converter returned a partial file")
+
+        // A pre-existing destination must fail before the first read and remain intact.
+        let sentinel = Data("occupied".utf8)
+        try sentinel.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let attemptedRead = Atomic(value: false)
+        let failed = await (writeAAC(allocateTempFile: {
+            AACOutputFile(path: url.path) { _ = releases.modify { $0 + 1 } }
+        }) {
+            return { _ = attemptedRead.swap(true); return nil }
+        } |> map { $0 == nil }
+          |> timeout(5, queue: .mainQueue(), alternate: .single(false))).get()
+        for _ in 0 ..< 150 where releases.with({ $0 }) < 4 { await self.pause(20) }
+        let contents = try Data(contentsOf: url)
+        self.check(failed && !attemptedRead.with { $0 } && releases.with { $0 } == 4 && contents == sentinel, "Writer failure read input, lost the destination or leaked its lease")
+    }
+
+    private func testTranscriptProcessing() async {
+        let source = "meet me at 12:30 it's -1.5 degrees"
+        let punctuated = "Meet me at 12:30.\nIt's -1.5 degrees!"
+        let accepted = await TranscriptPostprocessing.process(source) { _ in " \(punctuated) " }.get()
+        self.check(accepted == punctuated, "Punctuation or line break lost")
+        for response in ["", "okay", "Meet me at 12:30 it's -1.5 degrees now", "Meet me at 12:31 it's -1.5 degrees",
+                         "Meet me at 12:30 it's 1.5 degrees", "Meet me at 12:30 it's -1 5 degrees", "Meet me at 12 30 it's -1.5 degrees"] {
+            let result = await TranscriptPostprocessing.process(source) { _ in response }.get()
+            self.check(result == source, "Transcript words, time or amount changed")
+        }
+        let failed = await TranscriptPostprocessing.process(source) { _ in throw CancellationError() }.get()
+        self.check(failed == source, "Model error discarded the original")
+        let timedOut = await TranscriptPostprocessing.process(source, timeLimit: 0.05) { _ in
+            try await Task.sleep(nanoseconds: 1_000_000_000)
+            return punctuated
+        }.get()
+        self.check(timedOut == source, "Model timeout discarded the original")
+        let long = String(repeating: "т", count: 2049)
+        let bypassed = await TranscriptPostprocessing.process(long) { _ in fatalError("Oversized transcript sent to model") }.get()
+        self.check(bypassed == long, "Long transcript truncated")
+
+        let replies = Atomic(value: 0)
+        let pending = MetaDisposable()
+        await withCheckedContinuation { (started: CheckedContinuation<Void, Never>) in
+            pending.set(TranscriptPostprocessing.process(source) { _ in
+                started.resume()
+                await withCheckedContinuation { done in
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done.resume() }
+                }
+                return punctuated
+            }.start(next: { _ in _ = replies.modify { $0 + 1 } }))
+        }
+        pending.dispose()
+        await self.pause(200)
+        self.check(replies.with { $0 } == 0, "Cancelled transcript delivered a late result")
+    }
+
+    private func testSpeechSettings(host: UIViewController, dark: Bool) async {
+        SGSpeechSettings.recognitionLanguage = dark ? "kk" : "none"
+        SGSpeechSettings.postprocessingWithAi = dark
+        let screen = SGSpeechLanguageController(russian: !dark, supported: { ["en-US", "ru-RU", "fr-FR"].contains($0) })
+        let root = UIViewController()
+        root.view.backgroundColor = .systemGroupedBackground
+        root.title = dark ? "Vasyagram Features" : "Функции Vasyagram"
+        let navigation = UINavigationController(rootViewController: root)
+        navigation.modalPresentationStyle = .formSheet
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: false)
+        await self.pause(400)
+        navigation.pushViewController(screen, animated: true)
+        await self.pause(950)
+        let table = screen.tableView!
+        let rows = table.indexPathsForVisibleRows?.filter { $0.section == 1 } ?? []
+        func path(_ code: String) -> IndexPath? {
+            rows.first { table.cellForRow(at: $0)?.accessibilityIdentifier == "voice.language." + code }
+        }
+        func checked(_ code: String) -> Bool {
+            let checks = rows.filter { table.cellForRow(at: $0)?.accessoryType == .checkmark }
+            return checks.count == 1 && checks.first == path(code) && table.cellForRow(at: checks[0])?.accessibilityTraits.contains(.selected) == true
+        }
+        guard let toggle = table.cellForRow(at: IndexPath(row: 0, section: 0))?.accessoryView as? UISwitch,
+              let russian = path("ru"), let automatic = path("none") else {
+            self.failures.append("Speech controls missing")
+            host.dismiss(animated: false)
+            return
+        }
+        self.check(rows.count == (dark ? 5 : 4) && toggle.isOn == dark, "Incorrect supported languages or punctuation switch")
+        self.check(checked(dark ? "kk" : "none"), "Restored language lost")
+        let positions = rows.map { table.rectForRow(at: $0).minY - table.contentOffset.y }
+        if dark {
+            self.check(path("kk").flatMap { table.cellForRow(at: $0) }?.accessibilityTraits.contains(.notEnabled) == true, "Restored unsupported model appears available")
+        }
+        toggle.setOn(!dark, animated: true)
+        toggle.sendActions(for: .valueChanged)
+        await self.pause(550)
+        self.check(SGSpeechSettings.postprocessingWithAi == !dark, "Speech switch did not persist")
+        screen.tableView(table, didSelectRowAt: russian)
+        await self.pause(420)
+        self.check(checked("ru") && SGSpeechSettings.recognitionLanguage == "ru", "Manual language missing or multiple checkmarks")
+        if let unsupported = path("kk") {
+            screen.tableView(table, didSelectRowAt: unsupported)
+            self.check(checked("ru") && SGSpeechSettings.recognitionLanguage == "ru", "Unavailable model selectable")
+        }
+        screen.tableView(table, didSelectRowAt: automatic)
+        await self.pause(500)
+        self.check(checked("none") && SGSpeechSettings.recognitionLanguage == "none", "Automatic language was not restored")
+        self.check(positions == rows.map { table.rectForRow(at: $0).minY - table.contentOffset.y }, "Selection moved language rows")
+        navigation.popViewController(animated: true)
+        await self.pause(900)
+        host.dismiss(animated: false)
+        await self.pause(300)
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -844,6 +1018,8 @@ import ImageIO
             do {
                 let messages = try self.fixtures()
                 self.testCameraGeometry()
+                try await self.testVoiceConversion()
+                await self.testTranscriptProcessing()
                 try self.testPages(messages)
                 try await self.testHistoryFiles()
                 try Data().write(to: self.documents.appendingPathComponent("export-ready"))
@@ -867,6 +1043,9 @@ import ImageIO
                 }
                 for compact in [false, true] {
                     await self.testCameraControl(host: host, compact: compact)
+                }
+                for dark in [false, true] {
+                    await self.testSpeechSettings(host: host, dark: dark)
                 }
             } catch {
                 self.failures.append(String(describing: error))
