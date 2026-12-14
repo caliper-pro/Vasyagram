@@ -17,8 +17,8 @@ sh_binary(
 ios_test_runner(
     name = "WidgetHarnessTestRunner",
     pre_action = ":UninstallWidgetHarnessFromTestSims",
-    device_type = "iPhone 17",
-    os_version = "26.5",
+    device_type = "iPhone 18 Pro",
+    os_version = "27.0",
 )
 
 ios_test_runner(
