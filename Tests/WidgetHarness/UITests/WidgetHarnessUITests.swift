@@ -30,14 +30,40 @@ final class WidgetHarnessUITests: XCTestCase {
         return value
     }
 
-    /// The centre of the first bubble whose line contains `path`, in the app's coordinates.
-    private func centre(of path: String, in readout: String) -> CGVector? {
-        guard let line = readout.split(separator: "\n").first(where: { $0.hasPrefix("bubble ") && $0.contains(path) }),
-              let at = line.split(separator: " ").first(where: { $0.hasPrefix("@") }) else {
-            return nil
+    private struct Bubble {
+        let size: CGSize
+        let centre: CGVector
+        let state: String
+
+        var frame: CGRect {
+            return CGRect(x: self.centre.dx - self.size.width / 2.0, y: self.centre.dy - self.size.height / 2.0, width: self.size.width, height: self.size.height)
         }
-        let numbers = at.dropFirst().split(separator: ",").compactMap { Double($0) }
-        return numbers.count == 2 ? CGVector(dx: numbers[0], dy: numbers[1]) : nil
+    }
+
+    /// Read geometry and state from the same bubble, even when another widget has already started.
+    private func bubble(_ path: String, in readout: String) -> Bubble? {
+        let fullPath = path.contains("/") ? path : "fixture/" + path
+        for line in readout.split(separator: "\n") where line.hasPrefix("bubble ") {
+            let fields = line.split(separator: " ")
+            guard fields.count >= 6, fields[2] == fullPath, fields[4].hasPrefix("@") else { continue }
+            let size = fields[3].split(separator: "x").compactMap { Double($0) }
+            let point = fields[4].dropFirst().split(separator: ",").compactMap { Double($0) }
+            guard size.count == 2, size[0] > 0, size[1] > 0, point.count == 2 else { return nil }
+            return Bubble(size: CGSize(width: size[0], height: size[1]), centre: CGVector(dx: point[0], dy: point[1]), state: String(fields[5]))
+        }
+        return nil
+    }
+
+    /// A live view can still have its 160 pt boot height. Never aim a gesture at a timed-out placeholder.
+    private func waitForWidget(_ path: String, in app: XCUIApplication, height: CGFloat? = nil, until condition: (String) -> Bool = { _ in true }) throws -> (String, Bubble) {
+        var target: Bubble?
+        let ready = self.waitForReadout(app) { value in
+            guard let bubble = self.bubble(path, in: value), bubble.state == "widget",
+                  height.map({ bubble.size.height == $0 }) ?? (bubble.size.height != 160.0), condition(value) else { return false }
+            target = bubble
+            return true
+        }
+        return (ready, try XCTUnwrap(target, "Waiting for \(path) to lay out: \(ready)"))
     }
 
     private func attachScreenshot(_ app: XCUIApplication, _ name: String) {
@@ -49,30 +75,30 @@ final class WidgetHarnessUITests: XCTestCase {
 
     func testATapOnAWidgetButtonOpensTheLinkPrompt() throws {
         let app = self.launch(["-widget-set", "fixture", "-widget-post", "open-link"])
-        let ready = self.waitForReadout(app) { $0.contains("open-link.html") && $0.contains(" widget") }
-        let point = try XCTUnwrap(self.centre(of: "open-link", in: ready), ready)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(point).press(forDuration: 0.1)
+        let (_, widget) = try self.waitForWidget("open-link.html", in: app, height: 64)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(widget.centre).press(forDuration: 0.1)
         let after = self.waitForReadout(app, timeout: 5.0) { $0.contains("openLink https://example.org/harness") }
         XCTAssertTrue(after.contains("openLink https://example.org/harness"), after)
         XCTAssertFalse(after.contains("(not concealed)"), after)
     }
 
     func testFirstTapStartsOnlyTheSelectedWidgetWithoutClickingItsLink() throws {
-        let app = self.launch(["-widget-manual-start", "-widget-posts", "fixture/double-tap.html,fixture/open-link.html", "-widget-anchors", "0x96"])
-        let initial = self.waitForReadout(app) { $0.components(separatedBy: " placeholder").count == 3 }
+        let app = self.launch(["-widget-set", "fixture", "-widget-manual-start", "-widget-posts", "fixture/double-tap.html,fixture/open-link.html", "-widget-anchors", "0x96"])
+        func startButton(in value: String) -> CGVector? {
+            guard self.bubble("double-tap.html", in: value)?.state == "placeholder",
+                  let link = self.bubble("open-link.html", in: value), link.state == "placeholder" else { return nil }
+            return link.centre
+        }
+        let initial = self.waitForReadout(app) { startButton(in: $0) != nil }
         XCTAssertFalse(initial.contains(" widget"), initial)
         self.attachScreenshot(app, "Two widgets waiting for a tap")
-        let start = try XCTUnwrap(self.centre(of: "open-link", in: initial), initial)
+        let start = try XCTUnwrap(startButton(in: initial), initial)
         app.coordinate(withNormalizedOffset: .zero).withOffset(start).press(forDuration: 0.1)
-        let running = self.waitForReadout(app) { value in
-            value.split(separator: "\n").contains { $0.contains("open-link.html") && $0.contains(" widget") }
-        }
-        XCTAssertTrue(running.split(separator: "\n").contains { $0.contains("double-tap.html") && $0.contains(" placeholder") }, running)
-        XCTAssertEqual(self.bubble("open-link", in: running)?.size.split(separator: "x").last, "96", running)
+        let (running, link) = try self.waitForWidget("open-link.html", in: app, height: 96)
+        XCTAssertEqual(self.bubble("double-tap.html", in: running)?.state, "placeholder", running)
         XCTAssertFalse(running.contains("openLink"), running)
         self.attachScreenshot(app, "Only the selected widget running")
-        let link = try XCTUnwrap(self.centre(of: "open-link", in: running), running)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(link).press(forDuration: 0.1)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(link.centre).press(forDuration: 0.1)
         let after = self.waitForReadout(app, timeout: 5.0) { $0.contains("openLink https://example.org/harness") }
         XCTAssertEqual(after.components(separatedBy: "openLink https://example.org/harness").count, 2, after)
     }
@@ -89,16 +115,6 @@ final class WidgetHarnessUITests: XCTestCase {
         XCTAssertFalse(after.contains("openLink"), after)
     }
 
-    /// A bubble line's size (`<w>x<h>`) and centre for `path`.
-    private func bubble(_ path: String, in readout: String) -> (size: String, centre: CGVector)? {
-        guard let line = readout.split(separator: "\n").first(where: { $0.hasPrefix("bubble ") && $0.contains(path) }),
-              let centre = self.centre(of: path, in: readout) else {
-            return nil
-        }
-        let fields = line.split(separator: " ")
-        return fields.count > 3 ? (String(fields[3]), centre) : nil
-    }
-
     /// The drag fixture (the last post, so on screen at the chat's newest end) laid out with its widget running: #free is
     /// its top 100 pt, #claim (touch-action: none) the next 100 pt, #pany (touch-action: pan-y) the last 100 pt.
     private struct DragFixture {
@@ -110,11 +126,11 @@ final class WidgetHarnessUITests: XCTestCase {
     }
 
     private func launchDrag() throws -> DragFixture {
-        let app = self.launch(["-widget-set", "fixture"])
-        let ready = self.waitForReadout(app) { $0.contains("touch-drag.html") && $0.contains(" widget") }
-        let widget = try XCTUnwrap(self.bubble("touch-drag.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let top = widget.centre.dy - (size.count == 2 ? size[1] : 300.0) / 2.0
+        let app = self.launch(["-widget-set", "fixture", "-widget-posts", "fixture/tall-box.html,fixture/text.html,fixture/touch-drag.html"])
+        let (ready, widget) = try self.waitForWidget("touch-drag.html", in: app, height: 300) { value in
+            self.bubble("text.html", in: value)?.state == "widget"
+        }
+        let top = widget.frame.minY
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let point = { (offset: Double) in origin.withOffset(CGVector(dx: widget.centre.dx, dy: top + offset)) }
         return DragFixture(app: app, ready: ready, free: point(50.0), claim: point(150.0), pany: point(250.0))
@@ -131,7 +147,7 @@ final class WidgetHarnessUITests: XCTestCase {
 
     /// How far the bubble above the drag fixture's (text.html) moved between two readouts: the list's scroll.
     private func listMovement(from before: String, to after: String) -> Double? {
-        guard let a = self.centre(of: "fixture/text.html", in: before), let b = self.centre(of: "fixture/text.html", in: after) else {
+        guard let a = self.bubble("text.html", in: before)?.centre, let b = self.bubble("text.html", in: after)?.centre else {
             return nil
         }
         return abs(Double(b.dy - a.dy))
@@ -221,11 +237,9 @@ final class WidgetHarnessUITests: XCTestCase {
         let afterHorizontal = self.waitForDragFixtureToGrow(fixture.app, from: fixture.ready)
         XCTAssertNotEqual(self.bubble("touch-drag.html", in: afterHorizontal)?.size, self.bubble("touch-drag.html", in: fixture.ready)?.size, afterHorizontal)
         Thread.sleep(forTimeInterval: 1.0)
-        let settled = self.readout(fixture.app)
+        let (settled, pany) = try self.waitForWidget("touch-drag.html", in: fixture.app, height: 310)
         XCTAssertFalse(settled.contains("reply fixture/touch-drag.html"), settled)
-        let pany = try XCTUnwrap(self.bubble("touch-drag.html", in: settled), settled)
-        let size = pany.size.split(separator: "x").compactMap { Double($0) }
-        let point = fixture.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: pany.centre.dx, dy: pany.centre.dy - (size.count == 2 ? size[1] : 310.0) / 2.0 + 250.0))
+        let point = fixture.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: pany.centre.dx, dy: pany.frame.minY + 250.0))
         point.press(forDuration: 0.05, thenDragTo: point.withOffset(CGVector(dx: 0.0, dy: 200.0)))
         let after = self.waitForReadout(fixture.app, timeout: 5.0) { value in
             (self.listMovement(from: settled, to: value) ?? 1000.0) > 50.0
@@ -250,9 +264,7 @@ final class WidgetHarnessUITests: XCTestCase {
     func testAHoldThenAVerticalDragOnNoneScrollsTheChat() throws {
         let fixture = try self.launchDrag()
         let widget = try XCTUnwrap(self.bubble("touch-drag.html", in: fixture.ready), fixture.ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let top = widget.centre.dy - (size.count == 2 ? size[1] : 300.0) / 2.0
-        let claim = CGPoint(x: widget.centre.dx, y: top + 150.0)
+        let claim = CGPoint(x: widget.centre.dx, y: widget.frame.minY + 150.0)
         // The synthesizer moves a finger along its path between offsets: a point at 0.7 s where it went down holds it still.
         let moves = [(claim, 0.7)] + (1 ... 10).map { step in (CGPoint(x: claim.x, y: claim.y + 20.0 * Double(step)), 0.7 + 0.03 * Double(step)) }
         try performFingers([Finger(at: claim, down: 0.0, moves: moves, up: 1.2)], in: fixture.app)
@@ -278,9 +290,7 @@ final class WidgetHarnessUITests: XCTestCase {
     func testAHoldOnPanYAfterASmallSidewaysDriftOpensTheMenu() throws {
         let fixture = try self.launchDrag()
         let widget = try XCTUnwrap(self.bubble("touch-drag.html", in: fixture.ready), fixture.ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let top = widget.centre.dy - (size.count == 2 ? size[1] : 300.0) / 2.0
-        let from = CGPoint(x: widget.centre.dx, y: top + 250.0)
+        let from = CGPoint(x: widget.centre.dx, y: widget.frame.minY + 250.0)
         // 7 pt to the right over 0.2 s, then still: the synthesizer moves a finger along its path between points, so a
         // last point at the same place holds it there.
         let moves = (1 ... 7).map { step in (CGPoint(x: from.x + Double(step), y: from.y), 0.05 + 0.03 * Double(step)) } + [(CGPoint(x: from.x + 7.0, y: from.y), 1.4)]
@@ -296,7 +306,7 @@ final class WidgetHarnessUITests: XCTestCase {
     func testADragFromTheLeadingStripSwipesBack() throws {
         let fixture = try self.launchDrag()
         let widget = try XCTUnwrap(self.bubble("touch-drag.html", in: fixture.ready), fixture.ready)
-        let width = widget.size.split(separator: "x").first.flatMap { Double($0) } ?? 300.0
+        let width = widget.size.width
         let strip = fixture.claim.withOffset(CGVector(dx: -width / 2.0 + 10.0, dy: 0.0))
         strip.press(forDuration: 0.05, thenDragTo: strip.withOffset(CGVector(dx: 160.0, dy: 0.0)))
         let after = self.waitForReadout(fixture.app, timeout: 5.0) { $0.split(separator: "\n").contains("back") }
@@ -308,17 +318,14 @@ final class WidgetHarnessUITests: XCTestCase {
     /// bubble's: a hold there opens the menu.
     func testAHoldOnTheCaptionOpensTheMenu() throws {
         let app = self.launch(["-widget-set", "fixture", "-widget-post", "hold-none"])
-        let ready = self.waitForReadout(app) { $0.contains("hold-none.html") && $0.contains(" widget") && !$0.contains("x160 ") }
-        let widget = try XCTUnwrap(self.bubble("hold-none.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let height = size.count == 2 ? size[1] : 120.0
+        let (_, widget) = try self.waitForWidget("hold-none.html", in: app, height: 120)
         let origin = app.coordinate(withNormalizedOffset: .zero)
         origin.withOffset(widget.centre).press(forDuration: 1.2)
         let held = self.waitForReadout(app, timeout: 5.0) { self.pointerLog("hold-none", in: $0).contains("contextmenu") }
         XCTAssertEqual(self.pointerLog("hold-none", in: held), "contextmenu:surface", held)
         XCTAssertFalse(held.contains("contextMenu"), held)
         // The caption ("fixture/hold-none.html") is the text under the widget.
-        origin.withOffset(CGVector(dx: widget.centre.dx - 60.0, dy: widget.centre.dy + height / 2.0 + 14.0)).press(forDuration: 1.2)
+        origin.withOffset(CGVector(dx: widget.centre.dx - 60.0, dy: widget.frame.maxY + 14.0)).press(forDuration: 1.2)
         let after = self.waitForReadout(app, timeout: 5.0) { $0.contains("contextMenuEnded") }
         self.attachScreenshot(app, "after the hold on the caption")
         XCTAssertTrue(after.contains("contextMenu fixture/hold-none.html"), after)
@@ -327,10 +334,8 @@ final class WidgetHarnessUITests: XCTestCase {
     /// The double-tap fixture laid out with its widget running: #button is its top 100 pt, #empty the next 100 pt.
     private func launchDoubleTap() throws -> (app: XCUIApplication, button: XCUICoordinate, empty: XCUICoordinate) {
         let app = self.launch(["-widget-set", "fixture", "-widget-post", "double-tap"])
-        let ready = self.waitForReadout(app) { $0.contains("double-tap.html") && $0.contains(" widget") }
-        let widget = try XCTUnwrap(self.bubble("double-tap.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let top = widget.centre.dy - (size.count == 2 ? size[1] : 200.0) / 2.0
+        let (_, widget) = try self.waitForWidget("double-tap.html", in: app, height: 200)
+        let top = widget.frame.minY
         let origin = app.coordinate(withNormalizedOffset: .zero)
         return (app, origin.withOffset(CGVector(dx: widget.centre.dx, dy: top + 50.0)),
                 origin.withOffset(CGVector(dx: widget.centre.dx, dy: top + 150.0)))
@@ -380,13 +385,9 @@ final class WidgetHarnessUITests: XCTestCase {
     /// coordinates (each of its rows is 40 px tall, its 20 px line at the top; `#empty` starts at 200).
     private func launchSelection(_ extra: [String] = [], caption: Bool = false) throws -> (app: XCUIApplication, origin: XCUICoordinate) {
         let app = self.launch(["-widget-set", "fixture", "-widget-post", "selection", "-harness-menu", "hold"] + (caption ? [] : ["-widget-caption", "off"]) + extra)
-        // Past the 160 pt placeholder: the widget has reported its height, so the bubble sits where it will stay.
-        let ready = self.waitForReadout(app) { $0.contains("selection.html") && $0.contains(" widget") && !$0.contains("x160 ") }
-        let widget = try XCTUnwrap(self.bubble("selection.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let width = size.count == 2 ? size[0] : 300.0
-        let height = size.count == 2 ? size[1] : 260.0
-        let origin = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: widget.centre.dx - width / 2.0, dy: widget.centre.dy - height / 2.0))
+        // Without a caption the date adds 34 pt of bottom padding to this fixture.
+        let (_, widget) = try self.waitForWidget("selection.html", in: app, height: caption ? 260 : 294)
+        let origin = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: widget.frame.minX, dy: widget.frame.minY))
         return (app, origin)
     }
 
@@ -514,8 +515,7 @@ final class WidgetHarnessUITests: XCTestCase {
         let fixture = try self.launchSelection(caption: true)
         let ready = self.readout(fixture.app)
         let widget = try XCTUnwrap(self.bubble("selection.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        let height = size.count == 2 ? size[1] : 260.0
+        let height = widget.size.height
         self.lift(fixture.app)
         Thread.sleep(forTimeInterval: 0.5)
         // The caption ("fixture/selection.html") is the text under the widget.
@@ -568,6 +568,7 @@ final class WidgetHarnessUITests: XCTestCase {
             let value = self.waitForReadout(app) { $0.contains(" widget") }
             self.attachScreenshot(app, "conformance set, \(theme)")
             XCTAssertTrue(value.contains("bubble 0 "), value)
+            XCTAssertTrue(value.contains(" widget"), value)
             app.terminate()
         }
     }
@@ -580,26 +581,25 @@ final class WidgetHarnessUITests: XCTestCase {
     func testAtTheBottomTheFaqGrowsUpward() throws {
         let faq = "resize/1-default/01-faq.html"
         let app = self.launch(["-widget-set", "corpus", "-widget-posts", "resize/3-grows-down/03-show-more.html,resize/2-grows-up/02-support-thread.html," + faq])
-        self.waitForReadout(app) { $0.contains(faq) && $0.contains(" widget") && !$0.contains("x160 ") }
+        _ = try self.waitForWidget(faq, in: app)
         self.pumpReadout(app, for: 1.0)
-        let before = try XCTUnwrap(self.bubble(faq, in: self.readout(app)), self.readout(app))
-        let size = before.size.split(separator: "x").compactMap { Double($0) }
-        let height = size.last ?? 0.0
-        let top = before.centre.dy - height / 2.0
-        let bottom = before.centre.dy + height / 2.0
+        let (_, before) = try self.waitForWidget(faq, in: app)
+        let height = before.size.height
+        let top = before.frame.minY
+        let bottom = before.frame.maxY
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: before.centre.dx, dy: top + 132.0)).tap()
         let grown = self.waitForReadout(app, timeout: 5.0) { value in
-            (self.bubble(faq, in: value)?.size.split(separator: "x").compactMap { Double($0) }.last ?? 0.0) > height + 20.0
+            (self.bubble(faq, in: value)?.size.height ?? 0.0) > height + 20.0
         }
         self.pumpReadout(app, for: 1.0)
         let after = try XCTUnwrap(self.bubble(faq, in: self.readout(app)), grown)
         self.attachScreenshot(app, "after opening the FAQ's first answer")
-        let afterHeight = after.size.split(separator: "x").compactMap { Double($0) }.last ?? 0.0
+        let afterHeight = after.size.height
         XCTAssertGreaterThan(afterHeight, height + 20.0, self.readout(app))
         // The list's top edge is the readout's bottom (the harness's top inset).
-        let inset = Double(app.staticTexts["harness.readout"].frame.maxY)
+        let inset = app.staticTexts["harness.readout"].frame.maxY
         XCTAssertGreaterThan(top - (afterHeight - height), inset + 1.0, "its growth reaches the top inset at \(inset): before \(before), after \(after)")
-        XCTAssertEqual(after.centre.dy + afterHeight / 2.0, bottom, accuracy: 1.0, "before \(before), after \(after)")
+        XCTAssertEqual(after.frame.maxY, bottom, accuracy: 1.0, "before \(before), after \(after)")
     }
 
     /// A widget's height change during a fling leaves the fling alone: the list's own placement keeps what is on the
@@ -609,11 +609,17 @@ final class WidgetHarnessUITests: XCTestCase {
     /// readout's `scrollEnded`) must be as long past the one as past the other.
     func testAFlingPastAResizingWidgetKeepsItsMomentum() throws {
         func momentum(swipingOn post: String) throws -> Double {
-            let posts = ["fixture/text.html", "fixture/tall-box.html", "fixture/multitouch.html", post, "fixture/storage-counter.html", "fixture/hold-none.html", "fixture/double-tap.html", "fixture/open-link.html"]
+            // Keep the swipe's start below the readout even with the 34 pt date band on each captionless post.
+            let posts = ["fixture/text.html", "fixture/tall-box.html", "fixture/multitouch.html", "fixture/storage-counter.html", "fixture/hold-none.html", post, "fixture/double-tap.html", "fixture/open-link.html"]
             let app = self.launch(["-widget-set", "fixture", "-widget-posts", posts.joined(separator: ","), "-widget-caption", "off"])
-            let ready = self.waitForReadout(app) { $0.contains("open-link.html") && $0.contains(" widget") && $0.contains(post) }
+            _ = try self.waitForWidget(post, in: app, height: 334) { self.bubble("open-link.html", in: $0)?.state == "widget" }
             self.pumpReadout(app, for: 1.0)
-            let centre = try XCTUnwrap(self.centre(of: post, in: self.readout(app)), ready)
+            let inset = app.staticTexts["harness.readout"].frame.maxY
+            let (_, widget) = try self.waitForWidget(post, in: app, height: 334) { value in
+                guard let centre = self.bubble(post, in: value)?.centre else { return false }
+                return centre.dy - 100.0 > inset
+            }
+            let centre = widget.centre
             // 300 pt down at 2000 pt/s, from the post's top part: a fling to the chat's top.
             let origin = app.coordinate(withNormalizedOffset: .zero)
             let from = origin.withOffset(CGVector(dx: centre.dx, dy: centre.dy - 100.0))
@@ -678,21 +684,16 @@ final class WidgetHarnessUITests: XCTestCase {
     /// status bar) and auto/22 above it, so the chat is taller than the screen and can scroll.
     private func runAuto23(_ path: String, perform: (XCUIApplication, (String) throws -> XCUICoordinate, (String) throws -> CGPoint) throws -> Void) throws {
         let app = self.launch(["-widget-set", "conformance", "-widget-posts", "auto/22-ua-defaults.html," + path, "-widget-caption", "off"])
-        let ready = self.waitForReadout(app) { value in
-            (self.conformance(path, in: value)?["status"] as? String) == "awaiting" && value.contains(" widget") && !value.contains("x160 ")
+        _ = try self.waitForWidget(path, in: app) { value in
+            (self.conformance(path, in: value)?["status"] as? String) == "awaiting"
         }
-        XCTAssertNotNil(self.conformance(path, in: ready), ready)
         let origin = app.coordinate(withNormalizedOffset: .zero)
         // Where `name`'s centre is now, in the app's coordinates.
         let locate = { (name: String) throws -> CGPoint in
             self.pumpReadout(app, for: 0.4)
-            let now = self.readout(app)
-            let widget = try XCTUnwrap(self.bubble(path, in: now), now)
-            let size = widget.size.split(separator: "x").compactMap { Double($0) }
+            let (now, widget) = try self.waitForWidget(path, in: app)
             let rect = try XCTUnwrap((self.conformance(path, in: now)?["targets"] as? [String: [Double]])?[name], "\(name) not published: \(now)")
-            let left = widget.centre.dx - (size.first ?? 0.0) / 2.0
-            let top = widget.centre.dy - (size.last ?? 0.0) / 2.0
-            return CGPoint(x: left + rect[0] + rect[2] / 2.0, y: top + rect[1] + rect[3] / 2.0)
+            return CGPoint(x: widget.frame.minX + rect[0] + rect[2] / 2.0, y: widget.frame.minY + rect[1] + rect[3] / 2.0)
         }
         let at = { (name: String) throws -> XCUICoordinate in
             let p = try locate(name)
@@ -724,14 +725,8 @@ final class WidgetHarnessUITests: XCTestCase {
 
     private func launchMultitouch() throws -> MultitouchFixture {
         let app = self.launch(["-widget-set", "fixture", "-widget-post", "multitouch"])
-        let ready = self.waitForReadout(app) { $0.contains("multitouch.html") && $0.contains(" widget") && !$0.contains("x160 ") }
-        let widget = try XCTUnwrap(self.bubble("multitouch.html", in: ready), ready)
-        let size = widget.size.split(separator: "x").compactMap { Double($0) }
-        XCTAssertEqual(size.count, 2, ready)
-        let width = size.first ?? 0.0
-        let height = size.last ?? 0.0
-        let area = CGRect(x: widget.centre.dx - width / 2.0, y: widget.centre.dy - height / 2.0, width: width, height: height)
-        return MultitouchFixture(app: app, ready: ready, area: area)
+        let (ready, widget) = try self.waitForWidget("multitouch.html", in: app, height: 200)
+        return MultitouchFixture(app: app, ready: ready, area: widget.frame)
     }
 
     /// The widget's pointer log (the readout's `log <path> <value>` line), "" before it logged anything.

@@ -11,15 +11,19 @@ public final class Application: UIApplication {
 public final class AppDelegate: NSObject, UIApplicationDelegate {
     public static private(set) weak var widgetHarnessRootViewController: WidgetHarnessRootViewController?
 
+    public func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // A restored scene skips configurationForConnecting. Register the harness default on every launch.
+        if !ProcessInfo.processInfo.arguments.contains("-widget-manual-start") {
+            UserDefaults.standard.register(defaults: ["sg.extera.autoRunWidgets": true])
+        }
+        return true
+    }
+
     public func application(
         _ application: UIApplication,
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
-        // Existing runtime fixtures exercise running widgets. Use the app default for launch-button tests.
-        if !ProcessInfo.processInfo.arguments.contains("-widget-manual-start") {
-            UserDefaults.standard.register(defaults: ["sg.extera.autoRunWidgets": true])
-        }
         let configuration = UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
         configuration.delegateClass = SceneDelegate.self
         return configuration
