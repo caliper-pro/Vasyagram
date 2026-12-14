@@ -27,11 +27,22 @@ def download_bazel(directory):
     raise SystemExit(f"Could not download {binary.name} matching versions.json")
 
 
-def check_feed_tests(log):
+required_suites = {
+    "//submodules/TelegramCore:TelegramCoreTests": [
+        f"submodules/TelegramCore/Tests/{suite}.swift"
+        for suite in ("FeedEntryGroupingTests", "FeedReadStateTests", "LocalChannelsFeedContextTests")
+    ],
+    "//submodules/Postbox:PostboxTests": ["submodules/Postbox/Tests/MessageHistoryViewHoleTests.swift"],
+    "//Tests/WidgetHarness:WidgetHarnessUITests": ["Tests/WidgetHarness/UITests/WidgetHarnessUITests.swift"],
+}
+
+
+def check_required_tests(target, log):
     # XCTest can return success after discovering zero cases or relaunching after a crash.
     passed = True
-    for suite in ("FeedEntryGroupingTests", "FeedReadStateTests", "LocalChannelsFeedContextTests"):
-        source = Path(f"submodules/TelegramCore/Tests/{suite}.swift").read_text()
+    for path in required_suites.get(target, ()):
+        suite = Path(path).stem
+        source = Path(path).read_text()
         expected = set(re.findall(r"\bfunc (test\w+)\(", source))
         completed = set(re.findall(rf"\b{suite} (test\w+)\]' passed", log))
         print(f"{suite} passed {len(expected & completed)}/{len(expected)} cases")
@@ -56,7 +67,7 @@ with tempfile.TemporaryDirectory() as tmp:
     bazel = download_bazel(Path(tmp))
     path = Path(tmp) / "simulator.json"
     path.write_text(json.dumps(config))
-    for target in ["//submodules/TelegramCore:TelegramCoreTests",
+    for target in ["//submodules/TelegramCore:TelegramCoreTests", "//submodules/Postbox:PostboxTests",
                    "//submodules/MediaPlayer:UniversalMediaPlayerTests", "//submodules/HLSPlayback:HLSPlaybackTests",
                    "//Tests/WidgetHarness:WidgetHarnessTests", "//Tests/WidgetHarness:WidgetHarnessUITests"]:
         print(f"::group::{target}")
@@ -72,8 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if any(part in line for part in ["Executed ", "Test Case ", "simulator runtime", "Test Suite 'All tests'"]):
                 print(line)
         ran_tests = bool(re.search(r"Executed [1-9]\d* tests?\b", output))
-        if target.endswith(":TelegramCoreTests"):
-            ran_tests = check_feed_tests(output) and ran_tests
+        ran_tests = check_required_tests(target, output) and ran_tests
         print("::endgroup::")
         if result.returncode or not ran_tests:
             failed.append(target)
