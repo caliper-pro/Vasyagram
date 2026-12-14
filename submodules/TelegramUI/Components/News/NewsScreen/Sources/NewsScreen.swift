@@ -139,12 +139,17 @@ public final class NewsScreen: ViewController {
     }
 
     private func editLocalChannels() {
-        let editor = NewsLocalChannelsController(context: self.context) { [weak self] in
+        let context = self.context
+        let editor = NewsLocalChannelsController(accountId: context.account.id.int64, russian: self.presentationData.strings.baseLanguageCode.hasPrefix("ru"), channels: localFeedChannelChoices(account: context.account), iconPicker: { selected in
+            return NewsCategoryIconController(context: context, selected: selected)
+        }) { [weak self] settings, feedChanged in
             guard let self else { return }
-            self.addedFeed = self.makeAddedFeed()
-            self.observeBadge()
+            if feedChanged {
+                self.addedFeed = self.makeAddedFeed()
+                self.observeBadge()
+            }
             if self.isNodeLoaded {
-                self.newsNode.replaceLocalFeed(self.addedFeed)
+                self.newsNode.updateLocalFeed(category: settings.selectedCategory, replacement: feedChanged ? self.addedFeed : nil)
             }
         }
         let navigation = UINavigationController(rootViewController: editor)

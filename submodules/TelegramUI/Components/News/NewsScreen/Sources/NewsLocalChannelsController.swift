@@ -1,17 +1,17 @@
 import Foundation
 import UIKit
-import AccountContext
 import SGSimpleSettings
 import SwiftSignalKit
-import TelegramCore
-import TelegramPresentationData
 
 /// Edits a snapshot. Reopen the feed once on Done, even when many subscriptions changed.
 final class NewsLocalChannelsController: UITableViewController, UISearchResultsUpdating {
-    private typealias Channel = (id: Int64, title: String, archived: Bool)
-    private let account: Account
+    typealias Channel = (id: Int64, title: String, archived: Bool)
+    typealias Icon = SGLocalFeedSettings.Category.Icon
+    private let accountId: Int64
     private let russian: Bool
-    private let applied: () -> Void
+    private let channelChoices: Signal<[Channel], NoError>
+    private let iconPicker: (@escaping (Icon) -> Void) -> UIViewController
+    private let applied: (_ settings: SGLocalFeedSettings, _ feedChanged: Bool) -> Void
     private let channelsDisposable = MetaDisposable()
     private let search = UISearchController(searchResultsController: nil)
     private var settings: SGLocalFeedSettings
@@ -23,11 +23,13 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
         self.settings.categories.filter { self.showHidden || !$0.isHidden }
     }
 
-    init(context: AccountContext, applied: @escaping () -> Void) {
-        self.account = context.account
-        self.russian = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode.hasPrefix("ru")
+    init(accountId: Int64, russian: Bool, channels: Signal<[Channel], NoError>, iconPicker: @escaping (@escaping (Icon) -> Void) -> UIViewController, applied: @escaping (SGLocalFeedSettings, Bool) -> Void) {
+        self.accountId = accountId
+        self.russian = russian
+        self.channelChoices = channels
+        self.iconPicker = iconPicker
         self.applied = applied
-        self.settings = SGLocalFeedSettings.load(accountId: context.account.id.int64)
+        self.settings = SGLocalFeedSettings.load(accountId: accountId)
         super.init(style: .insetGrouped)
     }
 
@@ -50,7 +52,7 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
         self.navigationItem.searchController = self.search
         self.definesPresentationContext = true
         self.tableView.register(UITableViewCell.self, forCellReuseIdentifier: "channel")
-        self.channelsDisposable.set((localFeedChannelChoices(account: self.account)
+        self.channelsDisposable.set((self.channelChoices
         |> take(1)
         |> deliverOnMainQueue).start(next: { [weak self] channels in
             self?.channels = channels
@@ -63,13 +65,17 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
     }
 
     @objc private func save() {
-        guard self.settings != SGLocalFeedSettings.load(accountId: self.account.id.int64) else {
+        let previous = SGLocalFeedSettings.load(accountId: self.accountId)
+        let settings = self.settings
+        guard settings != previous else {
             self.cancel()
             return
         }
         do {
-            try self.settings.save(accountId: self.account.id.int64)
-            self.navigationController?.dismiss(animated: true, completion: self.applied)
+            try settings.save(accountId: self.accountId)
+            self.navigationController?.dismiss(animated: true) { [applied = self.applied] in
+                applied(settings, !settings.hasSameFeed(as: previous))
+            }
         } catch {
             self.showError(self.text("Не удалось сохранить настройки", "Could not save settings"))
         }
@@ -101,7 +107,7 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
     override func numberOfSections(in tableView: UITableView) -> Int { 3 }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        if section == 2 { return self.visibleChannels.count }
+        if section == 2 { return self.visibleChannels.isEmpty ? 0 : self.visibleChannels.count + 1 }
         if !self.query.isEmpty { return 0 }
         if section == 0 { return 1 }
         return self.categories.count + 2 + (self.settings.categories.contains(where: { $0.isHidden }) ? 1 : 0)
@@ -109,7 +115,7 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         if section == 1 && self.query.isEmpty { return self.text("Категории", "Categories") }
-        if section == 2 { return self.settings.selectedCategory?.title ?? self.text("Основная лента", "Main feed") }
+        if section == 2 { return self.settings.selectedCategory?.displayTitle ?? self.text("Основная лента", "Main feed") }
         return nil
     }
 
@@ -145,15 +151,15 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
                 content.image = UIImage(systemName: self.settings.selectedId == nil ? "checkmark.circle.fill" : "circle")
             } else if row <= self.categories.count {
                 let category = self.categories[row - 1]
-                content.text = category.title
+                content.text = category.displayTitle
                 content.secondaryText = category.isHidden ? self.text("Скрыта", "Hidden") : nil
                 content.image = UIImage(systemName: category.isHidden ? "eye.slash" : (category.id == self.settings.selectedId ? "checkmark.circle.fill" : "circle"))
                 let more = UIButton(type: .system)
                 more.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
                 more.frame.size = CGSize(width: 44, height: 44)
-                more.accessibilityLabel = self.text("Изменить категорию", "Edit category")
+                more.accessibilityLabel = self.text("Изменить категорию", "Edit category") + " \(category.title)"
                 more.showsMenuAsPrimaryAction = true
-                more.menu = self.categoryMenu(category)
+                more.menu = self.categoryMenu(category, index: row - 1)
                 cell.accessoryView = more
             } else if row == self.categories.count + 1 {
                 content.text = self.text("Создать категорию", "New category")
@@ -164,22 +170,45 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
                 content.textProperties.color = tableView.tintColor
             }
         default:
-            let channel = self.visibleChannels[row]
-            content.text = channel.title
-            content.secondaryText = channel.archived ? self.text("Архив", "Archived") : nil
-            cell.accessoryType = self.settings.includes(channel.id) ? .checkmark : .none
+            if row == 0 {
+                content = self.selectionAction()
+            } else {
+                let channel = self.visibleChannels[row - 1]
+                content.text = channel.title
+                content.secondaryText = channel.archived ? self.text("Архив", "Archived") : nil
+                cell.accessoryType = self.settings.includes(channel.id) ? .checkmark : .none
+            }
         }
         cell.contentConfiguration = content
         return cell
+    }
+
+    private func selectionAction() -> UIListContentConfiguration {
+        let selected = self.visibleChannels.filter { self.settings.includes($0.id) }.count
+        var content = UIListContentConfiguration.valueCell()
+        content.text = selected == self.visibleChannels.count ? self.text("Снять выбор", "Deselect all") : self.text("Выбрать все", "Select all")
+        content.secondaryText = "\(selected) / \(self.visibleChannels.count)"
+        content.textProperties.color = self.tableView.tintColor
+        return content
     }
 
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let row = indexPath.row
         if indexPath.section == 2 {
-            let id = self.visibleChannels[row].id
-            self.settings.setIncluded(!self.settings.includes(id), channel: id)
-            tableView.cellForRow(at: indexPath)?.accessoryType = self.settings.includes(id) ? .checkmark : .none
+            let selectionPath = IndexPath(row: 0, section: 2)
+            if row == 0 {
+                let include = self.visibleChannels.contains { !self.settings.includes($0.id) }
+                self.settings.setIncluded(include, channels: self.visibleChannels.map(\.id))
+                for path in tableView.indexPathsForVisibleRows ?? [] where path.section == 2 && path.row > 0 {
+                    tableView.cellForRow(at: path)?.accessoryType = include ? .checkmark : .none
+                }
+            } else {
+                let id = self.visibleChannels[row - 1].id
+                self.settings.setIncluded(!self.settings.includes(id), channel: id)
+                tableView.cellForRow(at: indexPath)?.accessoryType = self.settings.includes(id) ? .checkmark : .none
+            }
+            tableView.cellForRow(at: selectionPath)?.contentConfiguration = self.selectionAction()
         } else if indexPath.section == 1 {
             if row == 0 {
                 self.settings.select(nil)
@@ -197,11 +226,37 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
         }
     }
 
-    private func categoryMenu(_ category: SGLocalFeedSettings.Category) -> UIMenu {
-        return UIMenu(children: [
+    private func categoryMenu(_ category: SGLocalFeedSettings.Category, index: Int) -> UIMenu {
+        var actions = [
             UIAction(title: self.text("Переименовать", "Rename"), image: UIImage(systemName: "pencil")) { [weak self] _ in
                 self?.editCategory(category)
             },
+            UIAction(title: self.text("Выбрать эмодзи", "Choose emoji"), image: UIImage(systemName: "face.smiling")) { [weak self] _ in
+                guard let self else { return }
+                let picker = self.iconPicker { [weak self] icon in
+                    self?.settings.setIcon(icon, id: category.id)
+                    self?.tableView.reloadData()
+                }
+                self.navigationController?.pushViewController(picker, animated: true)
+            }
+        ]
+        if category.icon != nil {
+            actions.append(UIAction(title: self.text("Убрать эмодзи", "Remove emoji"), image: UIImage(systemName: "minus.circle")) { [weak self] _ in
+                self?.settings.setIcon(nil, id: category.id)
+                self?.tableView.reloadData()
+            })
+        }
+        let categories = self.categories
+        for step in [-1, 1] where categories.indices.contains(index + step) {
+            let destination = categories[index + step].id
+            let title = step < 0 ? self.text("Переместить выше", "Move up") : self.text("Переместить ниже", "Move down")
+            actions.append(UIAction(title: title, image: UIImage(systemName: step < 0 ? "arrow.up" : "arrow.down")) { [weak self] _ in
+                guard let self else { return }
+                self.settings.moveCategory(id: category.id, to: destination, includingHidden: self.showHidden)
+                self.tableView.reloadData()
+            })
+        }
+        actions.append(contentsOf: [
             UIAction(title: category.isHidden ? self.text("Показать", "Show") : self.text("Скрыть", "Hide"), image: UIImage(systemName: category.isHidden ? "eye" : "eye.slash")) { [weak self] _ in
                 self?.settings.setHidden(!category.isHidden, id: category.id)
                 self?.tableView.reloadData()
@@ -211,6 +266,7 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
                 self?.tableView.reloadData()
             }
         ])
+        return UIMenu(children: actions)
     }
 
     private func editCategory(_ category: SGLocalFeedSettings.Category?) {

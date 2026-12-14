@@ -18,6 +18,12 @@ the badge subscribes even before the first visit. Switching categories replaces 
 Only the three presentation switches (tab, counter and width) enter the settings backup. Channel selections and
 categories belong to the account on this device.
 
+`NewsLocalChannelsController` edits a snapshot. The bulk action is scoped to the displayed archive and search
+results. Categories move by ID, skipping hidden slots unless they are shown. The optional icon stores Unicode
+text and, for Telegram emoji, a file ID. `NewsSegmentNode` marks only the prefix's UTF-16 range as custom emoji.
+Done compares the effective membership and read key with `hasSameFeed(as:)`. A rename, icon or order change
+only updates the header. The existing window, scroll position and unread-history scan stay live.
+
 ## Compact / Expanded posts (2026-10-23)
 
 The "…" menu's last section switches every post row between **Compact** (channel line, up to three lines of

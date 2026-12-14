@@ -1033,6 +1033,79 @@ import SwiftSignalKit
         await self.pause(300)
     }
 
+    private func testFeedEditor(host: UIViewController, dark: Bool) async throws {
+        let account: Int64 = dark ? 902 : 901
+        var settings = SGLocalFeedSettings()
+        settings.saveCategory(id: nil, title: "Books")
+        settings.saveCategory(id: nil, title: "Code")
+        let code = settings.selectedId!
+        settings.setIcon(.init(emoji: "👩🏽‍💻"), id: code)
+        settings.setIncluded(true, channels: [1, 3])
+        try settings.save(accountId: account)
+        let channels: [NewsLocalChannelsController.Channel] = [(1, "Swift", false), (2, "UIKit", false), (3, "Archive", true)]
+        var updates: [Bool] = []
+        let editor = NewsLocalChannelsController(accountId: account, russian: !dark, channels: .single(channels), iconPicker: { _ in
+            // This standalone app exercises the editor with a saved icon. The Telegram keyboard requires an account.
+            return UIViewController()
+        }, applied: { _, feedChanged in updates.append(feedChanged) })
+        let navigation = UINavigationController(rootViewController: editor)
+        navigation.modalPresentationStyle = .formSheet
+        navigation.overrideUserInterfaceStyle = dark ? .dark : .light
+        host.present(navigation, animated: true)
+        await self.pause(1100)
+        let table = editor.tableView!
+        func cell(_ section: Int, _ row: Int) -> UITableViewCell? {
+            table.cellForRow(at: IndexPath(row: row, section: section))
+        }
+        func label(_ section: Int, _ row: Int) -> UIListContentConfiguration? {
+            cell(section, row)?.contentConfiguration as? UIListContentConfiguration
+        }
+        func menu(_ row: Int, _ title: String) {
+            guard let button = cell(1, row)?.accessoryView as? UIButton,
+                  let action = button.menu?.children.first(where: { $0.title == title }) as? UIAction else {
+                self.failures.append("Missing category action \(title)")
+                return
+            }
+            let trigger = UIControl()
+            trigger.addAction(action, for: .touchUpInside)
+            trigger.sendActions(for: .touchUpInside)
+        }
+        self.check(label(1, 2)?.text == "👩🏽‍💻 Code" && table.numberOfRows(inSection: 2) == 3, "Category emoji or archive filter missing")
+        menu(2, dark ? "Move up" : "Переместить выше")
+        await self.pause(500)
+        self.check(label(1, 1)?.text == "👩🏽‍💻 Code" && label(1, 2)?.text == "Books", "Category order lost its icon")
+        if dark {
+            menu(1, "Remove emoji")
+            await self.pause(500)
+            self.check(label(1, 1)?.text == "Code", "Removing an emoji changed the title")
+        } else {
+            let bulk = IndexPath(row: 0, section: 2)
+            table.scrollToRow(at: IndexPath(row: 2, section: 2), at: .none, animated: false)
+            await self.pause(400)
+            let origin = table.rectForRow(at: bulk).minY - table.contentOffset.y
+            self.check(label(2, 0)?.secondaryText == "1 / 2", "Hidden archive leaked into selection total")
+            editor.tableView(table, didSelectRowAt: bulk)
+            await self.pause(460)
+            self.check(label(2, 0)?.secondaryText == "2 / 2" && cell(2, 2)?.accessoryType == .checkmark, "Select all omitted a visible channel")
+            editor.tableView(table, didSelectRowAt: bulk)
+            await self.pause(460)
+            self.check(label(2, 0)?.secondaryText == "0 / 2" && cell(2, 1)?.accessoryType == UITableViewCell.AccessoryType.none, "Deselect all left a checkmark")
+            self.check(origin == table.rectForRow(at: bulk).minY - table.contentOffset.y, "Bulk selection moved channel rows")
+        }
+        self.check(SGLocalFeedSettings.load(accountId: account) == settings && updates.isEmpty, "Channel editor applied its draft before Done")
+        guard let done = editor.navigationItem.rightBarButtonItem, let action = done.action else {
+            self.failures.append("Missing Done in the channel editor")
+            host.dismiss(animated: false)
+            return
+        }
+        UIApplication.shared.sendAction(action, to: done.target, from: done, for: nil)
+        await self.pause(1100)
+        let saved = SGLocalFeedSettings.load(accountId: account)
+        self.check(saved.categories.first?.id == code && saved.readFilterId == settings.readFilterId, "Reordering changed the read mark key")
+        self.check(saved.selectedCategory?.channels == (dark ? [1, 3] : [3]), "Bulk selection modified the hidden archive")
+        self.check(updates == [!dark], "Metadata-only change reopened the feed or a membership update was lost")
+    }
+
     func connect(to scene: UIWindowScene) {
         guard self.window == nil else { return }
         let window = UIWindow(windowScene: scene)
@@ -1073,6 +1146,9 @@ import SwiftSignalKit
                 }
                 for dark in [false, true] {
                     await self.testSpeechSettings(host: host, dark: dark)
+                }
+                for dark in [false, true] {
+                    try await self.testFeedEditor(host: host, dark: dark)
                 }
             } catch {
                 self.failures.append(String(describing: error))

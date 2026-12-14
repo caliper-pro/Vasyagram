@@ -93,6 +93,12 @@
       "expected": "News defaults off and opens a single local page. The archive defaults off. Categories override main exclusions and have separate read positions per account. After the local scan the badge shows 47 for the 48 incoming messages, then 46 after deletion, with the latest ten posts unchanged. A partly read album still counts once. Outgoing, service and empty messages never add posts. Only missing messages in open gaps use an estimate, which can include individual album items. Mark all read affects only the chosen feed and remains cleared after reopening. Search stays in the current window with no News API call. Only the three presentation switches enter the backup. Disabling the tab releases its feed and preserves the other tabs."
     },
     {
+      "id": "local_feed_categories",
+      "state": "not_run",
+      "steps": "Record the channel editor opening and closing in both themes. Pick a Unicode emoji and an installed custom emoji, return with Back, remove the icon, and move a category past a hidden one. Reopen after Cancel and after Done. Use Select all and Deselect all during a search with archived channels off. Repeat with the archive included and a different account. Inspect labelled frames of the editor, picker and News title.",
+      "expected": "The sheet title and rows enter and leave together in about half a second without clipped text or a flash. The emoji stays with its category. The title uses the custom emoji and the editor shows its Unicode fallback. Reordering or changing an icon keeps the read mark and feed position. Bulk selection changes the count and checkmarks in place and affects only listed matches. Cancel discards the draft. Done applies it once."
+    },
+    {
       "id": "local_feed_frames",
       "state": "not_run",
       "steps": "Record the feed in light and dark modes with simctl, including an empty category, a long category title, albums, search, both post widths and Compact to Expanded and back. Review time-labelled frames with tools/animation_sheet.py.",
