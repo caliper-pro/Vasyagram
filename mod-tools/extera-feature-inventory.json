@@ -494,13 +494,16 @@
       "android_key": "showFeedTab",
       "android_type": "BooleanPref",
       "status": "adapted_iOS",
-      "ios_detail": "Opt-in News tab built from local channel history. The tab appears or disappears immediately and releases history views when disabled. Server News and For you are unavailable on layer 233.",
+      "ios_detail": "Opt-in News tab for all locally listed broadcast subscriptions, with optional archive and per-account categories. Disabling the tab releases the feed index. Server News and For you are unavailable on layer 233.",
       "implementation_paths": [
         "Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift",
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsLocalChannelsController.swift",
         "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsCategoryIconController.swift",
         "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsSegmentNode.swift",
+        "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsScreenNode.swift",
+        "submodules/TelegramUI/Components/News/NewsFeedSupport/Sources/NewsLocalFeedPaging.swift",
+        "submodules/Postbox/Sources/ChatListPeerIndexView.swift",
         "submodules/TelegramUI/Sources/ApplicationContext.swift",
         "submodules/TelegramUI/Sources/TelegramRootController.swift"
       ]
@@ -515,7 +518,8 @@
         "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift",
         "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedEntryGrouping.swift",
         "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedCache.swift",
-        "submodules/Postbox/Sources/MessageHistoryView.swift",
+        "submodules/Postbox/Sources/ChatListPeerIndexView.swift",
+        "submodules/Postbox/Sources/PostboxTransaction.swift",
         "submodules/Postbox/Sources/Postbox.swift"
       ]
     },
@@ -1785,7 +1789,7 @@
       "id": "feed",
       "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
-      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, filtered bulk selection, named and hidden categories with separate read marks, ordering, Unicode and Telegram emoji. The badge tracks edits, deletions, regrouping and changes in stored history outside the visible window. Only unoccupied gaps use an estimate from the dialog. Scrolling pages back through each selected channel as needed, keeping albums together and using Postbox to request missing history. Coverage beyond the subscription and dialog limits, live network fills, emoji picker and device checks are pending."
+      "note": "All locally listed broadcast subscriptions, tested with 520 channels in a Postbox fixture. Account-scoped exclusions, optional archive, filtered bulk selection, ordered and hidden categories with separate read marks, Unicode and Telegram emoji. The badge tracks edits, deletions and album changes beyond the window. Only unoccupied gaps use a dialog estimate. Scrolling extends the chronological merge without splitting albums. Only an active reader registers missing history, one gap at a time. Live network fills, emoji picker, recorded News transitions and device checks are pending."
     },
     {
       "id": "pillstack",

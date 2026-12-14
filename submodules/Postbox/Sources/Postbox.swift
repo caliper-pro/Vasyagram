@@ -3950,6 +3950,22 @@ final class PostboxImpl {
         |> switchToLatest
     }
     
+    func trackMessageHistoryHole(at id: MessageId, cancelled: Atomic<Bool>) -> Signal<Never, NoError> {
+        return self.transactionSignal { [self] _, transaction in
+            guard !cancelled.with({ $0 }) else { return EmptyDisposable }
+            return self.viewTracker.trackMessageHistoryHole(at: id, transaction: transaction)
+        }
+    }
+
+    func chatListPeerIndexUpdates(groupIds: Set<PeerGroupId>, peerNamespace: PeerId.Namespace, messageNamespace: MessageId.Namespace?, includePeer: @escaping (Peer) -> Bool) -> Signal<ChatListPeerIndexUpdate, NoError> {
+        return self.transactionSignal { [self] subscriber, _ in
+            let view = MutableChatListPeerIndexView(groupIds: groupIds, peerNamespace: peerNamespace, messageNamespace: messageNamespace, includePeer: includePeer)
+            let disposable = self.viewTracker.addChatListPeerIndexView(view, updated: subscriber.putNext)
+            subscriber.putNext(view.reset(postbox: self))
+            return disposable
+        }
+    }
+
     public func tailChatListView(groupId: PeerGroupId, filterPredicate: ChatListFilterPredicate?, count: Int, summaryComponents: ChatListEntrySummaryComponents, extractCachedData: ((CachedPeerData) -> AnyHashable?)?, accountPeerId: PeerId?) -> Signal<(ChatListView, ViewUpdateType), NoError> {
         return self.aroundChatListView(groupId: groupId, filterPredicate: filterPredicate, index: ChatListIndex.absoluteUpperBound, count: count, summaryComponents: summaryComponents, userInteractive: true, extractCachedData: extractCachedData, accountPeerId: accountPeerId)
     }
@@ -5093,6 +5109,32 @@ public class Postbox {
                 disposable.set(impl.messagesAtIds(ids).start(next: subscriber.putNext, error: subscriber.putError, completed: subscriber.putCompletion))
             }
 
+            return disposable
+        }
+    }
+
+    /// Register just the untagged history gap containing this ID. Filling it withdraws the
+    /// request in the same transaction. Disposing also stops watching for that gap to reopen.
+    public func trackMessageHistoryHole(at id: MessageId) -> Disposable {
+        let cancelled = Atomic(value: false)
+        let disposable = MetaDisposable()
+        self.impl.with { impl in
+            disposable.set(impl.trackMessageHistoryHole(at: id, cancelled: cancelled).start())
+        }
+        return ActionDisposable {
+            _ = cancelled.swap(true)
+            disposable.dispose()
+        }
+    }
+
+    /// All locally listed peers matching the filter, followed by changed entries and removals.
+    /// Pass a message namespace to also follow read states, message IDs and untagged holes.
+    public func chatListPeerIndexUpdates(groupIds: Set<PeerGroupId>, peerNamespace: PeerId.Namespace, messageNamespace: MessageId.Namespace?, includePeer: @escaping (Peer) -> Bool) -> Signal<ChatListPeerIndexUpdate, NoError> {
+        return Signal { subscriber in
+            let disposable = MetaDisposable()
+            self.impl.with { impl in
+                disposable.set(impl.chatListPeerIndexUpdates(groupIds: groupIds, peerNamespace: peerNamespace, messageNamespace: messageNamespace, includePeer: includePeer).start(next: subscriber.putNext))
+            }
             return disposable
         }
     }

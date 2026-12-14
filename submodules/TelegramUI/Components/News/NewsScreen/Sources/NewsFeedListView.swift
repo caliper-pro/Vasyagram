@@ -70,7 +70,8 @@ final class NewsFeedListView: UIView {
     /// after a programmatic pass, its settled offset with the pass's own transition, since CoreList reports
     /// nothing while that pass animates or when it lands.
     var onScrollOffsetChanged: ((ScrollOffset, CoreListTransition) -> Void)?
-    var onVisibleRowsChanged: (() -> Void)?
+    private var userScrollDelta: CGFloat = 0.0
+    var onVisibleRowsChanged: ((CGFloat) -> Void)?
     var onScrollingEnded: (() -> Void)?
     var onWillBeginDragging: (() -> Void)?
     /// After a programmatic scroll (which fires no visible-window callback): re-read rows with settled geometry.
@@ -92,12 +93,15 @@ final class NewsFeedListView: UIView {
                 self?.onEdgeReached?(edge)
             }
         }
+        self.coreList.onUserScrollDelta = { [weak self] delta, _ in
+            self?.userScrollDelta = delta
+        }
         self.coreList.onVisibleWindowChanged = { [weak self] in
             guard let self else {
                 return
             }
             self.onScrollOffsetChanged?(self.scrollOffset(settled: false), .immediate)
-            self.onVisibleRowsChanged?()
+            self.onVisibleRowsChanged?(self.userScrollDelta)
             self.layoutSkeleton()
             self.applyCascade()
             // Rows loaded or rebased.

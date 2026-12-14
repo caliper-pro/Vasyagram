@@ -224,28 +224,33 @@ only when the server sends the switch true or nonzero (missing means off). The s
 `isNewsFeedServerAvailable`: `dev == 1`, unless the same switch is false or 0 (for dev it stays a kill switch). The server grants
 `dev` per authorization and only to sessions created by the official app: a build signed with a personal team
 and api_id never gets it, and the official api_id/api_hash in such a build is refused at login. So without
-`dev` the Added page runs on `AddedFeedSource.localChannels` (`LocalChannelsFeedContextImpl` in TelegramCore): the
-40 most recently active subscribed broadcast channels after filtering the latest 500 dialogs per selected chat list
-(main, plus archive when enabled). A named category uses its own membership in place of the main exclusions.
-The context loads each channel's latest 10 cloud messages
-through a plain Postbox history view, merged newest first by `EngineFeedPosition` (off the main queue), live, and
-handed to the screen as its newest 100 (history updates merged at most every 0.4 s after the first window).
-**Never through `viewTracker`**: its history views poll each channel (`polledChannel`, a `getChannelDifference`
-every server timeout), 40 at once for every account that opened News. A Postbox view still fills its holes with
-`messages.getHistory`, and these channels' new posts arrive as the chat list's do. Each channel keeps its own view:
-a reorder of the chat list adds and drops channels, it never reopens the others. The merge stops at the frontier,
+`dev` the Added page runs on `AddedFeedSource.localChannels` (`LocalChannelsFeedContextImpl` in TelegramCore).
+One `Postbox.chatListPeerIndexUpdates` subscription follows every locally listed, visible broadcast membership
+in the main list and optionally the archive. A named category uses its own membership in place of main exclusions.
+The editor takes one directory snapshot without reading message content. Keep the account's polling history
+views out of this path. The local index receives chat-list changes and resets after external transactions.
+
+Read up to 10 continuous cloud messages per channel, three channels per transaction within a 32-message budget.
+Merge by `EngineFeedPosition` off the main queue and give the screen up to 100 entries initially. Coalesce live
+updates over 0.4 s. The merge stops at the frontier,
 the newest of the oldest posts loaded from each channel that has older ones left: below it a busier channel's posts
 are not loaded yet, and a quieter one's listed there would be out of order (Load older would insert rows above
 them, already counted read). Service messages also set that edge. Group albums before clipping the merged rows.
 When the edge itself is in an album, defer the album and the rows below it until the next range is known.
 
 Load older makes room for 100 more rows. When the merged rows run short, `LocalFeedOlderHistory` reads the
-channel at the frontier, walking its Postbox ID index backwards in batches of 32. Each channel keeps its live
-view and unread scan. Only the ID, date and grouping metadata of older posts stay in the page. A temporary
-view anchored at the first missing ID lets Postbox fill a gap. Keep going through service-only batches until
+channel at the frontier, walking its Postbox ID index backwards in batches of 32. Each channel keeps its
+head and unread scan. Only the ID, date and grouping metadata of older posts stay in the page. Keep going through service-only batches until
 the bottom advances. The scanned ID range includes deleted messages, so external transactions can rebuild the
-same range and live posts can enter above the reader. Reload releases those pages and any pending gap views.
+same range and live posts can enter above the reader. Reload releases those pages and any pending registration.
 The local window is live and always has `hasNewer == false`.
+
+`NewsLocalFeedPaging` checks the bottom edge after CoreList rebalances. An upward drag or its momentum can page
+once per edge, including on a short list. Layout and the return spring of a refresh cannot page. An undated
+missing head may load as soon as the reader opens News. Register at most one ID via `trackMessageHistoryHole`.
+Leaving News, opening search, backgrounding or switching categories withdraws that registration and stops automatic
+read marks. The badge keeps observing Postbox. The account's loader can finish an outstanding `messages.getHistory`.
+`LocalFeedHistoryFillTests` exercises this with a scripted server.
 
 ### Local unread count and read marks
 
@@ -253,10 +258,9 @@ The local window is live and always has `hasNewer == false`.
 `localFeedUnreadPostCount` excludes posts read in the chat or in this feed. When the window is incomplete,
 `LocalFeedHistoryScan` reads stored cloud IDs above the chat read edge in transactions of at most 32 messages.
 This uses the Postbox index without requesting more history. The window and dialog supply a preliminary estimate.
-The same history view reports `.historyChanges` for edits, deletions and inserts beyond the window. Reread those
-IDs, including changes received during the scan. A nil set on subscription or after an external write requires a
-new snapshot. A `.FillHole` can change the count even with an empty set. A chat read alone updates the count
-without reopening history views.
+The index reports `changedMessageIds` for edits, deletions and inserts beyond the window. Reread those IDs,
+including changes received during the scan. An external write requires a new snapshot. `holesChanged` can
+change the count even with an empty set. A chat read alone updates the count without reloading the head.
 
 `LocalFeedStoredHistory` counts each album at its last incoming post ID, including across scan pages. Incoming
 service and empty messages consume part of the dialog's count without adding posts. The remaining dialog count

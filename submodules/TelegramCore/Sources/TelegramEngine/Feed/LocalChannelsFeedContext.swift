@@ -3,9 +3,8 @@ import Postbox
 import SwiftSignalKit
 import SGSimpleSettings
 
-/// Each channel keeps one small live view even when the user pages far into older history.
-private let localFeedChannelLimit = 40
 private let localFeedInitialPostsPerChannel = 10
+/// The initial pass and later index changes share the same per-transaction content budget.
 private let localFeedHistoryBatchSize = 32
 /// The window the screen gets (the server feed's pages are this size too): the newest posts of the merged list,
 /// grown by a page on Load older. The rows beyond it stay merged but unlisted, so the list never holds every
@@ -14,54 +13,31 @@ private let localFeedWindowPage = 100
 /// Channel histories arrive one hole at a time: updates within this interval are merged into one window.
 private let localFeedCoalesceInterval: Double = 0.4
 
-private struct LocalChannelCandidate: Equatable {
-    let index: ChatListIndex
-    let channel: TelegramChannel
-    let archived: Bool
-    let readState: CombinedPeerReadState?
-    let newestKnownPosition: EngineFeedPosition?
-
-    static func == (lhs: LocalChannelCandidate, rhs: LocalChannelCandidate) -> Bool {
-        return lhs.index == rhs.index && lhs.channel.id == rhs.channel.id && lhs.channel.title == rhs.channel.title && lhs.archived == rhs.archived && lhs.readState == rhs.readState && lhs.newestKnownPosition == rhs.newestKnownPosition
-    }
-}
-
-/// The picker and the feed use the same candidate lists. Filter before imposing the 40-channel budget.
-private func localChannelCandidates(postbox: Postbox, accountPeerId: PeerId, queue: Queue, includeArchived: Bool) -> Signal<[LocalChannelCandidate], NoError> {
-    let groupIds: [PeerGroupId] = includeArchived ? [.root, Namespaces.PeerGroup.archive] : [.root]
-    let lists = groupIds.map { groupId -> Signal<[LocalChannelCandidate], NoError> in
-        return postbox.tailChatListView(groupId: groupId, filterPredicate: nil, count: 500, summaryComponents: ChatListEntrySummaryComponents(), extractCachedData: nil, accountPeerId: accountPeerId)
-        |> map { view, _ in
-            var result: [LocalChannelCandidate] = []
-            for entry in view.entries {
-                if case let .MessageEntry(data) = entry, let channel = data.renderedPeer.peer as? TelegramChannel, case .broadcast = channel.info, channel.participationStatus == .member {
-                    // The sorting index can represent a draft, even when the dialog has no messages.
-                    let newest = data.messages.compactMap { message -> EngineFeedPosition? in
-                        guard message.id.peerId == channel.id, message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0 else { return nil }
-                        return EngineFeedPosition(date: message.timestamp, peerId: channel.id, id: message.id.id)
-                    }.max()
-                    result.append(LocalChannelCandidate(index: data.index, channel: channel, archived: groupId != .root, readState: data.readState?.state, newestKnownPosition: newest))
-                }
-            }
-            return result
-        }
-    }
-    return combineLatest(queue: queue, lists)
-    |> map { groups in
-        var seen = Set<PeerId>()
-        return groups.flatMap { $0 }.sorted { $0.index > $1.index }.filter { seen.insert($0.channel.id).inserted }
-    }
-    |> distinctUntilChanged(isEqual: { lhs, rhs in
-        guard lhs.count == rhs.count else { return false }
-        return zip(lhs, rhs).allSatisfy { $0.0 == $0.1 }
+/// Like exteraGram's FeedChannelRegistry, consider every locally listed broadcast subscription.
+/// The editor needs just the directory. Only the selected feed follows cloud history and reads.
+private func localChannelIndex(postbox: Postbox, filter: SGLocalFeedSettings?) -> Signal<ChatListPeerIndexUpdate, NoError> {
+    let groups: Set<PeerGroupId> = filter?.includeArchived == false ? [.root] : [.root, Namespaces.PeerGroup.archive]
+    return postbox.chatListPeerIndexUpdates(groupIds: groups, peerNamespace: Namespaces.Peer.CloudChannel, messageNamespace: filter == nil ? nil : Namespaces.Message.Cloud, includePeer: { peer in
+        guard let channel = peer as? TelegramChannel, case .broadcast = channel.info, channel.participationStatus == .member else { return false }
+        return filter?.includes(channel.id.toInt64()) ?? true
     })
 }
 
-public func localFeedChannelChoices(account: Account) -> Signal<[(id: Int64, title: String, archived: Bool)], NoError> {
-    return localChannelCandidates(postbox: account.postbox, accountPeerId: account.peerId, queue: Queue(), includeArchived: true)
-    |> map { channels in
-        channels.map { (id: $0.channel.id.toInt64(), title: $0.channel.title, archived: $0.archived) }
+func localFeedChannelChoices(postbox: Postbox) -> Signal<[(id: Int64, title: String, archived: Bool)], NoError> {
+    return localChannelIndex(postbox: postbox, filter: nil)
+    |> take(1)
+    |> deliverOn(Queue())
+    |> map { snapshot in
+        snapshot.entries.sorted { $0.index > $1.index }.compactMap { entry in
+            guard let channel = entry.peer as? TelegramChannel else { return nil }
+            return (id: channel.id.toInt64(), title: channel.title, archived: entry.groupId != .root)
+        }
     }
+}
+
+/// A snapshot for the channel editor. Its draft is stable while messages reorder the chat list.
+public func localFeedChannelChoices(account: Account) -> Signal<[(id: Int64, title: String, archived: Bool)], NoError> {
+    return localFeedChannelChoices(postbox: account.postbox)
 }
 
 private func isLocalFeedPost(text: String, media: [Media]) -> Bool {
@@ -82,6 +58,28 @@ private struct LocalFeedRecord {
             self.message = nil
             self.isPost = false
         }
+    }
+}
+
+/// Only the continuous span above the last hole can enter the chronological merge. Randomly
+/// fetched messages inside a gap still participate in the unread scan.
+private struct LocalFeedHead {
+    let history: [FeedPageMessage]
+    let posts: [FeedPageMessage]
+    let page: LocalFeedChannelPage
+
+    init(transaction: Transaction, peerId: PeerId) {
+        let namespace = Namespaces.Message.Cloud
+        let hole = Int32(transaction.getHoles(peerId: peerId, namespace: namespace).last ?? 0)
+        let ids = hole < Int32.max - 1 ? transaction.messageIdsInRange(peerId: peerId, namespace: namespace, range: (hole + 1) ... (Int32.max - 1), limit: localFeedInitialPostsPerChannel + 1, fromUpperBound: true) : []
+        let records = ids.prefix(localFeedInitialPostsPerChannel).reversed().map { LocalFeedRecord(transaction: transaction, id: $0) }
+        self.history = records.compactMap(\.message)
+        self.posts = records.compactMap { $0.isPost ? $0.message : nil }
+        var page = LocalFeedChannelPage(posts: self.posts, oldest: self.history.first?.position, hasOlder: hole != 0 || ids.count > localFeedInitialPostsPerChannel)
+        // The lookup also covered any deleted IDs between the first record and the gap. A late
+        // insert in that range belongs to this window, even if there are older holes below it.
+        if ids.count <= localFeedInitialPostsPerChannel { page.lowerBound = hole + 1 }
+        self.page = page
     }
 }
 
@@ -169,7 +167,7 @@ private final class LocalFeedHistoryScan {
 }
 
 /// Extends a channel downwards on demand. Keep only IDs, dates and grouping information, so the
-/// live history view and the unread scan stay at their original sizes while scrolling.
+/// initial window and the unread scan stay at their original sizes while scrolling.
 private final class LocalFeedOlderHistory {
     private struct Batch {
         let hole: Int32
@@ -183,8 +181,7 @@ private final class LocalFeedOlderHistory {
     private let peerId: PeerId
     private let updated: () -> Void
     private let disposable = MetaDisposable()
-    private let holeDisposable = MetaDisposable()
-    private var waitingForHole: Int32?
+    private(set) var waitingForHole: Int32?
     private var pendingIds = Set<MessageId>()
     private var needsHoles = false
     private var reload = false
@@ -205,7 +202,6 @@ private final class LocalFeedOlderHistory {
 
     deinit {
         self.disposable.dispose()
-        self.holeDisposable.dispose()
     }
 
     func refresh(ids: Set<MessageId>?, holesChanged: Bool) {
@@ -301,61 +297,31 @@ private final class LocalFeedOlderHistory {
                 self.loadBatch()
                 return
             }
-            self.trackHole(blocked ? batch.hole : nil)
+            self.waitingForHole = blocked ? batch.hole : nil
             self.inFlight = false
             self.updated()
         }))
     }
-
-    /// Let the standard Postbox hole manager fill only the gap the reader reached. Its writes
-    /// arrive on the channel's existing .historyChanges subscription, including empty fills.
-    private func trackHole(_ id: Int32?) {
-        guard self.waitingForHole != id else { return }
-        self.waitingForHole = id
-        guard let id else {
-            self.holeDisposable.set(nil)
-            return
-        }
-        let anchor = MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: id)
-        let view = self.postbox.aroundMessageHistoryViewForLocation(
-            .peer(peerId: self.peerId, threadId: nil), anchor: .message(anchor),
-            ignoreMessagesInTimestampRange: nil, ignoreMessageIds: [], count: localFeedHistoryBatchSize,
-            fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [], tag: nil,
-            appendMessagesFromTheSameGroup: true, namespaces: .just([Namespaces.Message.Cloud]), orderStatistics: []
-        )
-        self.holeDisposable.set(view.start())
-    }
 }
 
-/// One followed channel's latest posts.
 private final class LocalFeedChannel {
-    let disposable = MetaDisposable()
+    var readState: CombinedPeerReadState?
+    var newestKnownPosition: EngineFeedPosition?
+    var head: LocalFeedHead?
     var scan: LocalFeedHistoryScan?
     var older: LocalFeedOlderHistory?
-    /// Nil until its history view first arrives.
-    var posts: [FeedPageMessage]?
-    /// Preserve the complete ID range before filtering out non-posts.
-    var history: [FeedPageMessage] = []
-    var hasNewerHole = true
-    /// The view reaches the channel's first post: nothing older is left to load.
-    var isExhausted = false
 
-    var page: LocalFeedChannelPage {
-        return self.older?.page ?? LocalFeedChannelPage(posts: self.posts ?? [], oldest: self.history.first?.position, hasOlder: !self.isExhausted)
+    var page: LocalFeedChannelPage? {
+        return self.older?.page ?? self.head?.page
     }
 }
 
-/// The Added feed built on the device, without the server's feed: the latest posts of the subscribed broadcast
-/// channels (the chat list's, main and archived), merged by date, newest first. Each channel's history is a plain
-/// Postbox view: its holes are filled with `messages.getHistory`, but the channel is never polled (these are the
-/// chat list's channels, whose new posts arrive as the chat list's do), so 40 channels cost the server nothing
-/// while the feed is open. The channel at the merge frontier supplies the next older page.
+/// One index subscription follows all selected channels. Local reads and merges are batched, and
+/// only a gap reached by the reader is registered with Postbox. No channel is polled.
 final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     private let queue: Queue
-    /// The chat lists' flattening and the posts' merge run here, off `queue` (the main queue).
     private let workQueue = Queue()
     private let postbox: Postbox
-    private let accountPeerId: PeerId
     private let filter: SGLocalFeedSettings
 
     private var state: AddedFeedContext.State
@@ -364,10 +330,14 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     private var windowSize = localFeedWindowPage
     private var nextPeer: PeerId?
     private var olderThan: EngineFeedPosition?
-    private var candidates: [LocalChannelCandidate] = []
     private var hasCandidates = false
     private var markAllOnFirstList = false
     private var channels: [PeerId: LocalFeedChannel] = [:]
+    private var pendingHeads = Set<PeerId>()
+    private var loadingHeads = false
+    private var activeHole: MessageId?
+    private var hasReader = false
+    private var countTimer: SwiftSignalKit.Timer?
     private var merged: [EngineFeedEntry] = []
     private var mergeGeneration = 0
     private var hasPendingPosts = false
@@ -380,19 +350,20 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
 
     private let readStateDisposable = MetaDisposable()
     private let channelsDisposable = MetaDisposable()
+    private let headsDisposable = MetaDisposable()
+    private let holeDisposable = MetaDisposable()
 
     var stateSignal: Signal<AddedFeedContext.State, NoError> {
         return self.statePromise.get()
     }
 
     convenience init(queue: Queue, account: Account) {
-        self.init(queue: queue, postbox: account.postbox, accountPeerId: account.peerId, filter: SGLocalFeedSettings.load(accountId: account.id.int64))
+        self.init(queue: queue, postbox: account.postbox, filter: SGLocalFeedSettings.load(accountId: account.id.int64))
     }
 
-    init(queue: Queue, postbox: Postbox, accountPeerId: PeerId, filter: SGLocalFeedSettings) {
+    init(queue: Queue, postbox: Postbox, filter: SGLocalFeedSettings) {
         self.queue = queue
         self.postbox = postbox
-        self.accountPeerId = accountPeerId
         self.filter = filter
         self.state = AddedFeedContext.State(entries: [], hasNewer: false, hasOlder: true, readMaxPosition: nil, newestKnownPosition: nil, isLoadingInitial: true, isLoadingNewer: false, isLoadingOlder: false, hasError: false, windowGeneration: 0, windowAnchor: .readMark, windowReadMarkPosition: nil)
         self.pushState()
@@ -421,9 +392,9 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     deinit {
         self.readStateDisposable.dispose()
         self.channelsDisposable.dispose()
-        for channel in self.channels.values {
-            channel.disposable.dispose()
-        }
+        self.headsDisposable.dispose()
+        self.holeDisposable.dispose()
+        self.countTimer?.invalidate()
         self.readTimer?.invalidate()
         self.coalesceTimer?.invalidate()
         // A category switch can tear down the source inside the read coalescing interval.
@@ -434,138 +405,121 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         self.statePromise.set(.single(self.state))
     }
 
-    /// The subscribed broadcast channels, most recently active first, from the main and archived chat lists.
     private func subscribeChannels() {
-        let filter = self.filter
-        let channels = localChannelCandidates(postbox: self.postbox, accountPeerId: self.accountPeerId, queue: self.workQueue, includeArchived: filter.includeArchived)
-        |> map { candidates -> [LocalChannelCandidate] in
-            candidates.filter { filter.includes($0.channel.id.toInt64()) }.prefix(localFeedChannelLimit).map { $0 }
-        }
-        |> distinctUntilChanged
-        self.channelsDisposable.set((channels
-        |> deliverOn(self.queue)).start(next: { [weak self] candidates in
-            guard let self else {
-                return
-            }
-            let membershipChanged = !self.hasCandidates || Set(candidates.map(\.channel.id)) != Set(self.channels.keys)
-            self.candidates = candidates
-            self.hasCandidates = true
-            if membershipChanged {
-                self.updateChannelSubscriptions()
-            }
-            for candidate in candidates {
-                self.updateStoredHistory(candidate: candidate)
-            }
-            if self.markAllOnFirstList {
-                self.markAllOnFirstList = false
-                self.markAllRead()
-            }
-            // A read in a chat changes the badge even when neither its posts nor its rank changed.
-            self.updateUnreadCount()
-            self.pushState()
+        self.channelsDisposable.set((localChannelIndex(postbox: self.postbox, filter: self.filter)
+        |> deliverOn(self.queue)).start(next: { [weak self] update in
+            self?.applyIndex(update)
         }))
     }
 
-    /// Follows each candidate: a channel that leaves the list is dropped and one that joins it is
-    /// added, the others keep their views (a reorder changes nothing).
-    private func updateChannelSubscriptions() {
-        let ids = Set(self.candidates.map(\.channel.id))
-        // A merge already on the work queue can still contain a channel we just dropped.
-        self.mergeGeneration += 1
-        for (peerId, channel) in self.channels where !ids.contains(peerId) {
-            channel.disposable.dispose()
+    private func applyIndex(_ update: ChatListPeerIndexUpdate) {
+        self.hasCandidates = true
+        let removed = update.isReset ? Set(self.channels.keys).subtracting(update.entries.map(\.peer.id)) : update.removedPeerIds
+        for peerId in removed {
+            self.pendingHeads.remove(peerId)
             self.channels.removeValue(forKey: peerId)
+            if self.activeHole?.peerId == peerId { self.trackHole(nil) }
         }
-        for peerId in ids where self.channels[peerId] == nil {
-            let channel = LocalFeedChannel()
+        var needsMerge = update.isReset || !removed.isEmpty
+        for entry in update.entries {
+            let peerId = entry.peer.id
+            let channel = self.channels[peerId] ?? LocalFeedChannel()
             self.channels[peerId] = channel
-            channel.disposable.set((self.channelPosts(peerId: peerId, count: localFeedInitialPostsPerChannel)
-            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, history, isExhausted, hasNewerHole, changes, holesChanged in
-                guard let self, let channel else {
-                    return
-                }
-                let windowChanged = channel.posts != posts || channel.history != history || channel.isExhausted != isExhausted || channel.hasNewerHole != hasNewerHole
-                // Once the reader pages, preserve the bottom even if a new post pushes a row
-                // out of a quiet channel's live view. External writes can move that edge too.
-                if channel.older == nil, self.windowSize > localFeedWindowPage, !isExhausted,
-                   let old = channel.history.first, let new = history.first, old.position <= new.position,
-                   let bottom = self.state.entries.last?.position,
-                   let edge = LocalFeedChannelPage(posts: posts, oldest: new.position, hasOlder: true).frontier,
-                   bottom < edge || (bottom == edge && new.groupingKey != nil) {
-                    channel.older = self.olderHistory(peerId: peerId, page: channel.page)
-                }
-                channel.posts = posts
-                channel.history = history
-                channel.isExhausted = isExhausted
-                channel.hasNewerHole = hasNewerHole
-                channel.older?.refresh(ids: changes, holesChanged: holesChanged)
-                if changes == nil { channel.scan = nil }
-                if let candidate = self.candidates.first(where: { $0.channel.id == peerId }) {
-                    self.updateStoredHistory(candidate: candidate, changes: changes ?? [], holesChanged: holesChanged)
-                }
-                if windowChanged || changes == nil || history.contains(where: { changes?.contains($0.id) == true }) {
-                    self.postsUpdated()
-                }
-            }))
+            channel.readState = entry.readState
+            channel.newestKnownPosition = entry.topMessage.map { EngineFeedPosition(date: $0.timestamp, peerId: peerId, id: $0.id.id) }
+            if update.isReset { channel.scan = nil }
+            let changes = entry.changedMessageIds
+            channel.older?.refresh(ids: update.isReset ? nil : changes, holesChanged: entry.holesChanged)
+            // A read, a pin or a draft can move a dialog without touching any post. Changes
+            // below a full head only concern its unread scan and any wider page already loaded.
+            let first = channel.head?.page.lowerBound ?? 1
+            if update.isReset || channel.head == nil || entry.holesChanged || changes.contains(where: { $0.id >= first }) {
+                self.pendingHeads.insert(peerId)
+                needsMerge = true
+            }
+            if !update.isReset {
+                self.updateStoredHistory(peerId: peerId, channel: channel, changes: changes, holesChanged: entry.holesChanged)
+            }
         }
-        self.postsUpdated()
+        if self.markAllOnFirstList {
+            self.markAllOnFirstList = false
+            self.markAllRead()
+        }
+        if needsMerge {
+            self.mergeGeneration += 1
+            self.loadHeads()
+        }
+        self.updateUnreadCount()
+        self.pushState()
     }
 
-    /// A channel's latest `count` posts, newest last, and whether they reach its first post.
-    private func channelPosts(peerId: PeerId, count: Int) -> Signal<([FeedPageMessage], [FeedPageMessage], Bool, Bool, Set<MessageId>?, Bool), NoError> {
-        return self.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: true, namespaces: .just([Namespaces.Message.Cloud]), orderStatistics: [], additionalData: [.historyChanges(peerId: peerId, namespace: Namespaces.Message.Cloud)])
-        |> map { view, update, _ -> ([FeedPageMessage], [FeedPageMessage], Bool, Bool, Set<MessageId>?, Bool) in
-            var result: [FeedPageMessage] = []
-            var history: [FeedPageMessage] = []
-            for entry in view.entries {
-                let message = entry.message
-                guard message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0 else {
-                    continue
-                }
-                let isIncoming = !message.flags.intersection(.IsIncomingMask).isEmpty
-                let feedMessage = FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey, isIncoming: isIncoming)
-                history.append(feedMessage)
-                if isLocalFeedPost(text: message.text, media: message.media) {
-                    result.append(feedMessage)
-                }
-            }
-            var changes: Set<MessageId>?
-            for data in view.additionalData {
-                if case let .historyChanges(_, _, ids) = data { changes = ids }
-            }
-            // In an upper-bound view a short page can still be waiting for older history.
-            let isExhausted = view.earlierId == nil && !view.hasHolesInRange
-            return (result, history, isExhausted, view.isLoading || view.holeLater || view.laterId != nil, changes, update == .FillHole)
+    /// Read one small batch at a time. An index change arriving before delivery puts the peer
+    /// back in pendingHeads, so an obsolete result cannot overwrite a removal or a fresh head.
+    private func loadHeads() {
+        guard !self.loadingHeads else { return }
+        guard !self.pendingHeads.isEmpty else {
+            self.postsUpdated()
+            return
         }
+        let peers = Array(self.pendingHeads.prefix(localFeedHistoryBatchSize / localFeedInitialPostsPerChannel))
+        self.pendingHeads.subtract(peers)
+        self.loadingHeads = true
+        let batch = self.postbox.transaction { transaction in
+            peers.map { ($0, LocalFeedHead(transaction: transaction, peerId: $0)) }
+        }
+        self.headsDisposable.set((batch |> deliverOn(self.queue)).start(next: { [weak self] heads in
+            guard let self else { return }
+            for (peerId, head) in heads {
+                guard let channel = self.channels[peerId], !self.pendingHeads.contains(peerId) else { continue }
+                // Preserve the bottom of a paged window when new posts push a quiet channel's
+                // old edge out of its head. A second connection may have supplied no ID delta.
+                if channel.older == nil, self.windowSize > localFeedWindowPage, let old = channel.head,
+                   let bottom = self.state.entries.last?.position, let edge = head.page.frontier,
+                   bottom < edge || (bottom == edge && head.history.first?.groupingKey != nil) {
+                    channel.older = self.olderHistory(peerId: peerId, page: old.page)
+                    channel.older?.refresh(ids: nil, holesChanged: true)
+                }
+                channel.head = head
+                self.updateStoredHistory(peerId: peerId, channel: channel)
+            }
+            self.loadingHeads = false
+            self.loadHeads()
+        }))
     }
 
-    private func updateStoredHistory(candidate: LocalChannelCandidate, changes: Set<MessageId> = [], holesChanged: Bool = false) {
-        let peerId = candidate.channel.id
-        guard let channel = self.channels[peerId], channel.posts != nil else { return }
-        guard !channel.isExhausted || channel.hasNewerHole,
-              let cloud = candidate.readState?.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
+    private func updateStoredHistory(peerId: PeerId, channel: LocalFeedChannel, changes: Set<MessageId> = [], holesChanged: Bool = false) {
+        guard channel.head?.page.hasOlder == true,
+              let cloud = channel.readState?.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
               case let .idBased(readId, _, _, count, _) = cloud, count > 0, readId < Int32.max - 1 else {
             channel.scan = nil
             return
         }
         if channel.scan == nil || readId < (channel.scan?.chatReadId ?? 0) {
             channel.scan = LocalFeedHistoryScan(postbox: self.postbox, queue: self.queue, peerId: peerId, chatReadId: max(0, readId), updated: { [weak self] in
-                guard let self else { return }
-                let previous = self.state.unreadCount
-                self.updateUnreadCount()
-                if self.state.unreadCount != previous { self.pushState() }
+                self?.scheduleUnreadCount()
             })
         }
         channel.scan?.refresh(ids: changes, holesChanged: holesChanged)
     }
 
-    // Keep dialog metadata independently of history subscriptions, including while widening the window.
+    /// Many scans can finish in the same turn. Recount the whole selection once for the burst.
+    private func scheduleUnreadCount() {
+        guard self.countTimer == nil else { return }
+        let timer = SwiftSignalKit.Timer(timeout: 0.05, repeat: false, completion: { [weak self] in
+            guard let self else { return }
+            self.countTimer = nil
+            let previous = self.state.unreadCount
+            self.updateUnreadCount()
+            if self.state.unreadCount != previous { self.pushState() }
+        }, queue: self.queue)
+        self.countTimer = timer
+        timer.start()
+    }
+
     private var unreadChannels: [LocalFeedUnreadChannel] {
-        return self.candidates.map { candidate in
-            let peerId = candidate.channel.id
-            let channel = self.channels[peerId]
-            let hasNewerHole = channel?.hasNewerHole ?? true
-            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], history: channel?.history ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole, storedHistory: channel?.scan?.snapshot)
+        return self.channels.map { peerId, channel in
+            let head = channel.head
+            return LocalFeedUnreadChannel(peerId: peerId, readState: channel.readState, posts: head?.posts ?? [], history: head?.history ?? [], isHistoryComplete: head?.page.hasOlder == false, dialogPosition: channel.newestKnownPosition, hasNewerHole: head?.history.first == nil, storedHistory: channel.scan?.snapshot)
         }
     }
 
@@ -579,7 +533,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     /// The first window goes out once every channel has answered; while channel histories keep arriving, later
     /// ones are merged a few times a second at most.
     private func postsUpdated() {
-        if self.channels.values.contains(where: { $0.posts == nil || $0.older?.inFlight == true }) {
+        if self.loadingHeads || !self.pendingHeads.isEmpty || self.channels.values.contains(where: { $0.older?.inFlight == true }) {
             // An older merge may already be running when a new range starts rebuilding.
             self.mergeGeneration += 1
             return
@@ -608,7 +562,13 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     private func mergePosts() {
         self.mergeGeneration += 1
         let generation = self.mergeGeneration
-        let pages = self.channels.values.map(\.page)
+        let pages = self.channels.values.compactMap(\.page)
+        // A channel with only a hole has no date to place in the merge. Its missing head loads
+        // independently of paging the dated ranges, so cached posts remain available offline.
+        let undated = self.channels.compactMap { peerId, channel -> PeerId? in
+            guard let page = channel.page, page.hasOlder, page.oldest == nil else { return nil }
+            return peerId
+        }.max()
         self.workQueue.async { [weak self] in
             let merged = localFeedWindow(pages)
             self?.queue.async {
@@ -616,7 +576,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                     return
                 }
                 self.merged = merged.entries
-                self.nextPeer = merged.nextPeer
+                self.nextPeer = merged.nextPeer ?? undated
                 // A whole page can be service events or the rest of an album. There would be no
                 // new row for the list to reach, so continue until it grows or hits a real gap.
                 let needsOlder = self.olderThan.map { bottom in
@@ -625,6 +585,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                 if (self.merged.isEmpty || needsOlder), self.extendHistory() {
                     return
                 }
+                self.updateHole()
                 self.applyWindow(waitingForOlder: needsOlder && self.nextPeer != nil)
             }
         }
@@ -665,11 +626,13 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         self.pushState()
         self.windowSize = localFeedWindowPage
         self.nextPeer = nil
+        self.trackHole(nil)
+        self.mergeGeneration += 1
         for channel in self.channels.values {
             channel.older = nil
         }
-        if self.hasReadState {
-            self.updateChannelSubscriptions()
+        if self.hasCandidates {
+            self.postsUpdated()
         }
     }
 
@@ -713,13 +676,42 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     }
 
     private func extendHistory() -> Bool {
-        guard let peerId = self.nextPeer, let channel = self.channels[peerId], channel.page.hasOlder else { return false }
+        guard let peerId = self.nextPeer, let channel = self.channels[peerId], let page = channel.page, page.hasOlder else { return false }
         if channel.older == nil {
-            channel.older = self.olderHistory(peerId: peerId, page: channel.page)
+            channel.older = self.olderHistory(peerId: peerId, page: page)
         }
         guard channel.older?.loadOlder() == true else { return false }
         self.mergeGeneration += 1
         return true
+    }
+
+    /// The badge can open the context before the screen is visited. Only a reader can request
+    /// missing history, and only one gap may be registered across the entire selection.
+    private func updateHole() {
+        guard self.hasReader else { return }
+        let waiting = self.channels.compactMap { peerId, channel -> MessageId? in
+            // With no continuous head, the initial lookup already reached the gap. Don't wait
+            // for the reader to exhaust the other channels before asking for this one's top.
+            let id: Int32
+            if let hole = channel.older?.waitingForHole {
+                id = hole
+            } else if let head = channel.head, head.history.isEmpty, head.page.hasOlder {
+                id = head.page.lowerBound - 1
+            } else {
+                return nil
+            }
+            return MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id)
+        }
+        if let active = self.activeHole, waiting.contains(active) { return }
+        self.trackHole(waiting.first(where: { $0.peerId == self.nextPeer }) ?? waiting.max())
+    }
+
+    private func trackHole(_ anchor: MessageId?) {
+        guard self.activeHole != anchor else { return }
+        self.activeHole = anchor
+        self.holeDisposable.set(nil)
+        guard let anchor else { return }
+        self.holeDisposable.set(self.postbox.trackMessageHistoryHole(at: anchor))
     }
 
     func jumpToNewest(completion: @escaping (Bool) -> Void) {
@@ -732,9 +724,17 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     }
 
     func revalidate() {
+        self.hasReader = true
+        self.updateHole()
+    }
+
+    func suspendHistoryLoading() {
+        self.hasReader = false
+        self.trackHole(nil)
     }
 
     func markRead(upTo position: EngineFeedPosition) {
+        guard self.hasReader else { return }
         // A new post can sort below the current mark in the same second. Its channel id can
         // still advance without moving the global position backwards. Recheck after each merge.
         if let current = self.state.readMaxPosition, position.date < current.date { return }

@@ -58,6 +58,7 @@ protocol AddedFeedContextSource: AnyObject {
     func loadOlder()
     func jumpToNewest(completion: @escaping (Bool) -> Void)
     func revalidate()
+    func suspendHistoryLoading()
     func markRead(upTo position: EngineFeedPosition)
     func markAllRead()
 }
@@ -323,6 +324,10 @@ private final class AddedFeedContextImpl: AddedFeedContextSource {
         }
     }
 
+    func suspendHistoryLoading() {
+        // Only the local source registers gaps in channel histories.
+    }
+
     func markRead(upTo position: EngineFeedPosition) {
         guard let advanced = advancedFeedReadPosition(current: self.state.readMaxPosition, candidate: position) else {
             return
@@ -474,6 +479,14 @@ public final class AddedFeedContext {
     public func revalidate() {
         self.impl.with { impl in
             impl.source.revalidate()
+        }
+    }
+
+    /// Release the local reader's history request while keeping the badge and read marks live.
+    /// `revalidate()` resumes it when the reader returns.
+    public func suspendHistoryLoading() {
+        self.impl.with { impl in
+            impl.source.suspendHistoryLoading()
         }
     }
 

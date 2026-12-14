@@ -125,7 +125,7 @@ final class NewsLocalChannelsController: UITableViewController, UISearchResultsU
         }
         if section == 2 {
             if self.visibleChannels.isEmpty { return self.text("Каналы не найдены", "No channels found") }
-            return self.text("В ленте видны до 40 самых активных из отмеченных каналов.", "The feed shows up to 40 of the most active checked channels.")
+            return self.text("Публикации всех отмеченных каналов появятся в ленте после сохранения.", "Save to see posts from all checked channels in the feed.")
         }
         return nil
     }
