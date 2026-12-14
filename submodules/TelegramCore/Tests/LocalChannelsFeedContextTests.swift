@@ -47,12 +47,239 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         var states: SignalRecorder<AddedFeedContext.State>!
         self.queue.sync {
             self.feed = nil
-            let feed = LocalChannelsFeedContextImpl(queue: self.queue, postbox: self.fixture.postbox, accountPeerId: StateSyncFixture.accountPeerId, filter: filter)
+            let feed = LocalChannelsFeedContextImpl(queue: self.queue, postbox: self.fixture.postbox, filter: filter)
             self.feed = feed
             states = self.fixture.observe(feed.stateSignal)
             if markAll { feed.markAllRead() }
         }
         return states
+    }
+
+    /// One write per table for a large address book. The first channel is the quietest.
+    private func seedSubscriptions(_ count: Int, topId: Int32 = 1) -> [PeerId] {
+        let ids = (0 ..< count).map { StateSyncFixture.channelPeerId(Int64(10_000 + $0)) }
+        self.fixture.seedPeers(ids.map { StateSyncFixture.makeChannel(id: $0, accessHash: 1, title: "Channel \($0)") })
+        self.fixture.transaction { transaction in
+            var messages: [StoreMessage] = []
+            var states: [PeerId: [MessageId.Namespace: PeerReadState]] = [:]
+            for (i, peer) in ids.enumerated() {
+                transaction.updatePeerChatListInclusion(peer, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+                let id = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: topId)
+                messages.append(StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: 1, timestamp: self.date + Int32(i), flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peer, text: "Post", attributes: [], media: []))
+                states[peer] = [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: topId, count: topId, markedUnread: false)]
+            }
+            let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
+            transaction.resetIncomingReadStates(states)
+        }
+        return ids
+    }
+
+    func testEverySubscriptionBeyondTheDialogTailIsSelectableAndPagesInOrder() throws {
+        let ids = self.seedSubscriptions(520)
+        let quiet = ids[0]
+        self.seed(self.b, group: Namespaces.PeerGroup.archive)
+        let gaps = self.fixture.observe(self.fixture.postbox.messageHistoryHolesView())
+        let choices = try XCTUnwrap(self.fixture.wait(localFeedChannelChoices(postbox: self.fixture.postbox)))
+        XCTAssertEqual(choices.filter(\.archived).map(\.id), [self.b.toInt64()])
+        XCTAssertEqual(choices.filter { !$0.archived }.map(\.id), ids.reversed().map { $0.toInt64() })
+        let states = self.open()
+        var page = try XCTUnwrap(states.wait { $0.last?.entries.count == 100 && $0.last?.unreadCount == 520 }.last)
+        for total in [200, 300, 400, 500, 520] {
+            XCTAssertTrue(page.hasOlder)
+            self.queue.sync { self.feed?.loadOlder() }
+            page = try XCTUnwrap(states.wait { $0.last?.entries.count == total }.last)
+        }
+        XCTAssertEqual(page.entries.map(\.peerId), Array(ids.reversed()))
+        XCTAssertFalse(page.hasOlder)
+        self.queue.sync { self.feed?.markAllRead() }
+        XCTAssertEqual(states.values.last?.unreadCount, 0)
+        self.fixture.storeMessage(peerId: quiet, id: 2, timestamp: self.date + 600, authorId: quiet, text: "Quiet channel, new post")
+        self.fixture.seedReadState(peerId: quiet, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 2, count: 2)
+        let live = try XCTUnwrap(states.wait { $0.last?.entries.count == 521 && $0.last?.unreadCount == 1 }.last)
+        XCTAssertEqual(live.entries.first?.peerId, quiet)
+        XCTAssertEqual(Array(live.entries.dropFirst()), page.entries)
+        try self.fixture.writeFromNotificationExtension { transaction in
+            transaction.updatePeerChatListInclusion(quiet, inclusion: .ifHasMessagesOrOneOf(groupId: Namespaces.PeerGroup.archive, pinningIndex: nil, minTimestamp: nil))
+        }
+        states.wait { $0.last?.entries.count == 519 && $0.last?.unreadCount == 0 }
+        var filter = SGLocalFeedSettings()
+        filter.includeArchived = true
+        filter.setIncluded(false, channel: ids[1].toInt64())
+        XCTAssertTrue(filter.saveCategory(id: nil, title: "Quiet"))
+        filter.setIncluded(true, channels: [quiet.toInt64(), ids[1].toInt64()])
+        let selected = self.open(filter)
+        let category = try XCTUnwrap(selected.wait { $0.last?.entries.count == 3 && $0.last?.unreadCount == 3 }.last)
+        XCTAssertEqual(category.entries.map(\.peerId), [quiet, ids[1], quiet])
+        XCTAssertTrue(gaps.values.allSatisfy { $0.entries.isEmpty })
+    }
+
+    func testSubscriptionChangesAndHiddenChatsUpdateTheEditorAndFeed() throws {
+        self.seed(self.a)
+        self.seed(self.b)
+        let group = StateSyncFixture.channelPeerId(103)
+        let left = StateSyncFixture.channelPeerId(104)
+        let user = StateSyncFixture.userPeerId(105)
+        self.fixture.seedPeers([
+            StateSyncFixture.makeChannel(id: group, accessHash: 1, title: "Group", isBroadcast: false),
+            StateSyncFixture.makeChannel(id: left, accessHash: 1, title: "Left", participationStatus: .left),
+            StateSyncFixture.makeUser(id: user, firstName: "Contact")
+        ])
+        for peer in [group, left, user] {
+            self.fixture.seedChat(peerId: peer)
+            self.fixture.storeMessage(peerId: peer, id: 1, timestamp: self.date + 1, authorId: peer, text: "Other")
+        }
+        let states = self.open()
+        states.wait { $0.last?.entries.count == 2 }
+        let hidden = self.fixture.postbox.addHiddenChatIds(peerIds: [self.b])
+        states.wait { $0.last?.entries.map(\.peerId) == [self.a] && $0.last?.unreadCount == 1 }
+        let choices = try XCTUnwrap(self.fixture.wait(localFeedChannelChoices(postbox: self.fixture.postbox)))
+        XCTAssertEqual(choices.map(\.id), [self.a.toInt64()])
+        hidden.dispose()
+        states.wait { $0.last?.entries.count == 2 && $0.last?.unreadCount == 2 }
+        self.fixture.seedChat(peerId: self.a, groupId: Namespaces.PeerGroup.archive)
+        states.wait { $0.last?.entries.map(\.peerId) == [self.b] }
+        self.fixture.seedPeers([StateSyncFixture.makeChannel(id: self.b, accessHash: 1, title: "Departed", participationStatus: .left)])
+        states.wait { $0.last?.entries.isEmpty == true && $0.last?.unreadCount == 0 }
+        self.fixture.seedPeers([StateSyncFixture.makeChannel(id: left, accessHash: 1, title: "Joined")])
+        states.wait { $0.last?.entries.map(\.peerId) == [left] }
+        self.fixture.seedChat(peerId: self.a)
+        states.wait { $0.last?.entries.map(\.peerId) == [left, self.a] }
+        self.fixture.transaction { $0.updatePeerChatListInclusion(left, inclusion: .notIncluded) }
+        states.wait { $0.last?.entries.map(\.peerId) == [self.a] }
+    }
+
+    func testEditorBadgeAndRefreshRegisterNoGapsAndPagingRegistersOnlyTheFrontier() throws {
+        let ids = self.seedSubscriptions(64, topId: 12)
+        let gaps = self.fixture.observe(self.fixture.postbox.messageHistoryHolesView())
+        let choices = try XCTUnwrap(self.fixture.wait(localFeedChannelChoices(postbox: self.fixture.postbox)))
+        XCTAssertEqual(choices.count, ids.count)
+        let states = self.open()
+        states.wait { $0.last?.entries.count == 1 && $0.last?.unreadCount == 64 * 12 }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.loadNewer(force: true)
+        }
+        states.wait { $0.contains(where: { $0.isLoadingNewer }) && $0.last?.isLoadingNewer == false }
+        XCTAssertTrue(gaps.values.allSatisfy { $0.entries.isEmpty })
+        for i in [63, 62] {
+            self.queue.sync { self.feed?.loadOlder() }
+            let anchor = MessageId(peerId: ids[i], namespace: Namespaces.Message.Cloud, id: 11)
+            gaps.wait { $0.last?.entries.first?.direction == .aroundId(anchor) }
+            self.fixture.removeAllHoles(peerId: ids[i])
+            states.wait { $0.last?.entries.count == 65 - i && $0.last?.isLoadingOlder == false }
+            gaps.wait { $0.last?.entries.isEmpty == true }
+        }
+        self.queue.sync { self.feed?.loadOlder() }
+        gaps.wait { $0.last?.entries.count == 1 }
+        self.queue.sync { self.feed = nil }
+        gaps.wait { $0.last?.entries.isEmpty == true }
+        XCTAssertEqual(gaps.values.map { $0.entries.count }.max(), 1)
+    }
+
+    func testMissingTopLoadsOnOpenAlongsideCachedPostsAndStopsAtTheNextGap() throws {
+        self.seed(self.a)
+        self.seed(self.b, id: 8)
+        self.fixture.transaction { transaction in
+            transaction.addHole(peerId: self.b, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 9 ... (Int32.max - 1))
+        }
+        let gaps = self.fixture.observe(self.fixture.postbox.messageHistoryHolesView())
+        let states = self.open()
+        let cached = try XCTUnwrap(states.wait { $0.last?.entries.map(\.peerId) == [self.a] && $0.last?.unreadCount == 9 }.last)
+        XCTAssertTrue(gaps.values.allSatisfy { $0.entries.isEmpty })
+        self.queue.sync { self.feed?.revalidate() }
+        let anchor = MessageId(peerId: self.b, namespace: Namespaces.Message.Cloud, id: Int32.max - 1)
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(anchor) }
+        self.fixture.storeMessage(peerId: self.b, id: 9, timestamp: self.date + 1, authorId: self.b, text: "Newest")
+        let filled = try XCTUnwrap(states.wait { $0.last?.entries.map(\.position.id) == [9, 8] }.last)
+        XCTAssertTrue(filled.hasOlder)
+        XCTAssertEqual(filled.windowGeneration, cached.windowGeneration)
+        gaps.wait { $0.last?.entries.isEmpty == true }
+        // Filling the head must not also ask for the next seven posts before the reader scrolls.
+        XCTAssertTrue(gaps.values.flatMap(\.entries).allSatisfy { $0.direction == .aroundId(anchor) })
+        self.queue.sync { self.feed?.loadOlder() }
+        let older = MessageId(peerId: self.b, namespace: Namespaces.Message.Cloud, id: 7)
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(older) }
+        self.fixture.removeAllHoles(peerId: self.b)
+        states.wait { $0.last?.entries.map(\.position.id) == [9, 8, 1] && $0.last?.hasOlder == false }
+        XCTAssertEqual(gaps.values.map { $0.entries.count }.max(), 1)
+    }
+
+    func testRemovingThenSwitchingAwayFromAMissingTopCancelsItsRequest() throws {
+        for peer in [self.a, self.b] {
+            self.seed(peer)
+            self.fixture.transaction { transaction in
+                transaction.addHole(peerId: peer, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
+            }
+        }
+        let gaps = self.fixture.observe(self.fixture.postbox.messageHistoryHolesView())
+        let states = self.open()
+        states.wait { $0.last?.isLoadingInitial == false && $0.last?.unreadCount == 2 }
+        XCTAssertTrue(gaps.values.allSatisfy { $0.entries.isEmpty })
+        self.queue.sync { self.feed?.revalidate() }
+        let request = try XCTUnwrap(gaps.wait { $0.last?.entries.count == 1 }.last?.entries.first)
+        guard case let .aroundId(first) = request.direction else { return XCTFail("Expected a missing upper range") }
+        let remaining = first.peerId == self.a ? self.b : self.a
+        self.fixture.transaction { $0.updatePeerChatListInclusion(first.peerId, inclusion: .notIncluded) }
+        let second = MessageId(peerId: remaining, namespace: Namespaces.Message.Cloud, id: Int32.max - 1)
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(second) }
+        states.wait { $0.last?.unreadCount == 1 }
+        var category = SGLocalFeedSettings()
+        XCTAssertTrue(category.saveCategory(id: nil, title: "Empty"))
+        let empty = self.open(category)
+        self.queue.sync { self.feed?.revalidate() }
+        empty.wait { $0.last?.isLoadingInitial == false && $0.last?.hasOlder == false }
+        gaps.wait { $0.last?.entries.isEmpty == true }
+        self.fixture.removeAllHoles(peerId: remaining)
+        XCTAssertTrue(empty.values.allSatisfy { $0.entries.isEmpty && $0.unreadCount == 0 })
+        XCTAssertEqual(gaps.values.map { $0.entries.count }.max(), 1)
+    }
+
+    func testAnInsertBelowASparseHeadIsVisibleWithoutScrolling() {
+        self.seed(self.a, id: 8)
+        self.fixture.transaction { transaction in
+            transaction.removeHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 5 ... 7)
+        }
+        let states = self.open()
+        states.wait { $0.last?.entries.map(\.position.id) == [8] }
+        self.fixture.storeMessage(peerId: self.a, id: 6, timestamp: self.date - 2, authorId: self.a, text: "Late", location: .Random)
+        states.wait { $0.last?.entries.map(\.position.id) == [8, 6] }
+    }
+
+    func testLeavingReaderWithdrawsTheGapWhileBadgeContinuesAndResumesOnReturn() throws {
+        self.seed(self.a, id: 8)
+        let gaps = self.fixture.observe(self.fixture.postbox.messageHistoryHolesView())
+        let states = self.open()
+        states.wait { $0.last?.entries.count == 1 && $0.last?.unreadCount == 8 }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.loadOlder()
+        }
+        let anchor = MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: 7)
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(anchor) }
+        self.queue.sync { self.feed?.suspendHistoryLoading() }
+        let suspended = gaps.wait { $0.last?.entries.isEmpty == true }.count
+        self.seed(self.b)
+        self.fixture.transaction { transaction in
+            transaction.addHole(peerId: self.b, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
+        }
+        self.fixture.storeMessage(peerId: self.a, id: 9, timestamp: self.date + 1, authorId: self.a, text: "Live")
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 9, count: 9)
+        states.wait { $0.last?.unreadCount == 10 && $0.last?.entries.map(\.position.id) == [9, 8] }
+        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date + 1, peerId: self.a, id: 9)) }
+        XCTAssertNil(states.values.last?.readMaxPosition)
+        XCTAssertEqual(states.values.last?.unreadCount, 10)
+        XCTAssertEqual(gaps.values.count, suspended)
+        self.queue.sync { self.feed?.revalidate() }
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(anchor) }
+        try self.fixture.writeFromNotificationExtension { transaction in
+            transaction.removeHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... 7)
+        }
+        let top = MessageId(peerId: self.b, namespace: Namespaces.Message.Cloud, id: Int32.max - 1)
+        gaps.wait { $0.last?.entries.first?.direction == .aroundId(top) }
+        self.fixture.removeAllHoles(peerId: self.b)
+        states.wait { $0.last?.entries.count == 3 && $0.last?.unreadCount == 3 && $0.last?.hasOlder == false }
+        gaps.wait { $0.last?.entries.isEmpty == true }
+        XCTAssertEqual(gaps.values.map { $0.entries.count }.max(), 1)
     }
 
     func testLatePostInSameSecondCanBeReadBelowTheGlobalMark() {
@@ -68,6 +295,7 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 2, count: 2)
         states.wait { $0.last?.entries.count == 3 && $0.last?.unreadCount == 1 }
         self.queue.sync {
+            self.feed?.revalidate()
             self.feed?.markRead(upTo: EngineFeedPosition(date: self.date, peerId: self.a, id: 2))
             self.feed = nil // switch before the delayed write fires
         }
@@ -156,7 +384,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         states.wait { $0.last?.unreadCount == 45 }
         self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 32, maxOutgoingReadId: 0, maxKnownId: 48, count: 16)
         states.wait { $0.last?.unreadCount == 16 }
-        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date + 33, peerId: self.a, id: 33)) }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.markRead(upTo: EngineFeedPosition(date: self.date + 33, peerId: self.a, id: 33))
+        }
         XCTAssertEqual(states.values.last?.unreadCount, 15)
         XCTAssertTrue(states.values.dropFirst(initial.count).allSatisfy { $0.entries == window })
     }
@@ -198,7 +429,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
             transaction.addHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... 7)
         }
         states.wait { $0.last?.unreadCount == 19 }
-        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date - 3, peerId: self.a, id: 5)) }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.markRead(upTo: EngineFeedPosition(date: self.date - 3, peerId: self.a, id: 5))
+        }
         XCTAssertEqual(states.values.last?.unreadCount, 15)
         XCTAssertEqual(states.values.last?.entries.last?.position.id, 11)
     }
@@ -265,7 +499,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         XCTAssertTrue(beforeGap.hasOlder)
         XCTAssertEqual(beforeGap.entries.count, 11)
         XCTAssertTrue(gaps.values.allSatisfy { $0.entries.isEmpty })
-        self.queue.sync { self.feed?.loadOlder() }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.loadOlder()
+        }
         let anchor = MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: 11)
         gaps.wait { $0.last?.entries.contains(where: { $0.direction == .aroundId(anchor) }) == true }
         XCTAssertEqual(states.values.last?.entries, beforeGap.entries)
@@ -345,7 +582,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         let page = try XCTUnwrap(states.wait { $0.last?.entries.count == 20 }.last)
         XCTAssertFalse(page.entries.contains(where: { $0.position.id == 13 }))
         XCTAssertEqual(page.entries.last?.position.id, 10)
-        self.queue.sync { self.feed?.loadOlder() }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.loadOlder()
+        }
         let anchor = MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: 9)
         gaps.wait { $0.last?.entries.contains(where: { $0.direction == .aroundId(anchor) }) == true }
         self.fixture.storeMessage(peerId: self.a, id: 31, timestamp: self.date + 31, authorId: self.a, text: "Live")
@@ -376,7 +616,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         }
         XCTAssertFalse(page.hasOlder)
         let bottom = try XCTUnwrap(page.entries.last?.position)
-        self.queue.sync { self.feed?.markRead(upTo: bottom) }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.markRead(upTo: bottom)
+        }
         // The new eleventh message pushes the first quiet post out of the live view. The
         // external write gives no changed IDs, and the burst exceeds the remaining row budget.
         try self.fixture.writeFromNotificationExtension { transaction in
@@ -439,7 +682,10 @@ final class LocalChannelsFeedContextTests: XCTestCase {
             transaction.addHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... 7)
         }
         states.wait { $0.last?.entries.count == 2 && $0.last?.unreadCount == 9 }
-        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date, peerId: self.a, id: 8)) }
+        self.queue.sync {
+            self.feed?.revalidate()
+            self.feed?.markRead(upTo: EngineFeedPosition(date: self.date, peerId: self.a, id: 8))
+        }
         states.wait { $0.last?.unreadCount == 1 }
         self.queue.sync { self.feed?.markAllRead() }
         XCTAssertEqual(states.values.last?.unreadCount, 0)

@@ -3,6 +3,52 @@ import XCTest
 @testable import Postbox
 
 final class MessageHistoryViewHoleTests: XCTestCase {
+    func testDisposingBeforeRegistrationNeverPublishesTheMissingId() {
+        let fixture = PostboxFixture(name: "CancelledHistoryAnchor")
+        defer { fixture.close() }
+        let id = MessageHistoryTableFixture.messageId(peer: 700, id: 7)
+        fixture.transaction { transaction in
+            transaction.addHole(peerId: id.peerId, threadId: nil, namespace: id.namespace, space: .everywhere, range: 1 ... 7)
+        }
+        let requests = fixture.observe(fixture.postbox.messageHistoryHolesView())
+        requests.waitForValues(count: 1)
+        // Registration is a queued transaction. Dispose it while still holding the Postbox queue.
+        fixture.queue.sync {
+            fixture.postbox.trackMessageHistoryHole(at: id).dispose()
+        }
+        fixture.transaction { _ in }
+        XCTAssertTrue(requests.values.allSatisfy { $0.entries.isEmpty })
+    }
+
+    func testSharedAnchorFollowsOnlyItsOwnIdUntilTheLastReaderLeaves() {
+        let fixture = PostboxFixture(name: "SharedHistoryAnchor")
+        defer { fixture.close() }
+        let id = MessageHistoryTableFixture.messageId(peer: 700, id: 7)
+        fixture.transaction { transaction in
+            transaction.addHole(peerId: id.peerId, threadId: nil, namespace: id.namespace, space: .everywhere, range: 1 ... 9)
+        }
+        let requests = fixture.observe(fixture.postbox.messageHistoryHolesView())
+        requests.waitForValues(count: 1)
+        let first = fixture.postbox.trackMessageHistoryHole(at: id)
+        let second = fixture.postbox.trackMessageHistoryHole(at: id)
+        // The first emission only confirms one reader. Queue a transaction behind both registrations.
+        fixture.transaction { _ in }
+        XCTAssertEqual(requests.waitForValues(count: 2).last?.entries.first?.direction, .aroundId(id))
+        first.dispose()
+        fixture.queue.sync {}
+        XCTAssertEqual(requests.values.map { $0.entries.count }, [0, 1])
+        fixture.transaction { transaction in
+            transaction.removeHole(peerId: id.peerId, threadId: nil, namespace: id.namespace, space: .everywhere, range: 7 ... 7)
+        }
+        XCTAssertEqual(requests.waitForValues(count: 3).last?.entries.count, 0)
+        fixture.transaction { transaction in
+            transaction.addHole(peerId: id.peerId, threadId: nil, namespace: id.namespace, space: .everywhere, range: 7 ... 7)
+        }
+        XCTAssertEqual(requests.waitForValues(count: 4).last?.entries.first?.direction, .aroundId(id))
+        second.dispose()
+        XCTAssertEqual(requests.waitForValues(count: 5).map { $0.entries.count }, [0, 1, 0, 1, 0])
+    }
+
     func testOnlyNewMissingIdsInvalidateTheSample() {
         let space = PeerIdAndNamespace(peerId: MessageHistoryTableFixture.peerId(700), namespace: PostboxFixture.messageNamespace)
         var holes = HistoryViewHoles(holesBySpace: [:])

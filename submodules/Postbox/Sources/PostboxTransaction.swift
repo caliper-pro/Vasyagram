@@ -58,6 +58,26 @@ final class PostboxTransaction {
     let storyEvents: [StoryTable.Event]
     let updatedTypingDrafts: [PeerAndThreadId: PostboxImpl.TypingDraftUpdate]
     
+    func changedMessageIds(peerId: PeerId, namespace: MessageId.Namespace) -> Set<MessageId> {
+        var ids = Set<MessageId>()
+        for operation in self.currentOperationsByPeerId[peerId] ?? [] {
+            switch operation {
+            case let .InsertMessage(message):
+                if message.id.namespace == namespace { ids.insert(message.id) }
+            case let .Remove(indices):
+                for (index, _, _) in indices where index.id.namespace == namespace {
+                    ids.insert(index.id)
+                }
+            case let .UpdateEmbeddedMedia(index, _), let .UpdateTimestamp(index, _):
+                if index.id.namespace == namespace { ids.insert(index.id) }
+            case .UpdateGroupInfos, .UpdateReadState:
+                // A grouping key change is a remove/insert pair. Group infos are local layout IDs.
+                break
+            }
+        }
+        return ids
+    }
+
     var isEmpty: Bool {
         if currentUpdatedState != nil {
             return false

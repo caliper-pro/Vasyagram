@@ -77,6 +77,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private var addedUserScrolledSinceReposition = false
     private var previousForYouCount = 0
     private var previousAddedCount = 0
+    private var localPaging = NewsLocalFeedPaging()
 
     private var selectedSegment = 0
     /// The tab a tap selected while its shutter runs: the tabs show it at once, the pages swap under the shutter.
@@ -94,6 +95,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     private var voteQueue = NewsPostVoteQueue()
     private var skeletonRowLayoutCache: (width: CGFloat, theme: PresentationTheme, strings: PresentationStrings, layout: NewsSkeletonModelRow)?
     private var foregroundDisposable: Disposable?
+    private var isInForeground = false
     var isScreenVisible = false
 
     /// Compact rows or expanded posts: the "…" menu's choice, kept across launches (`NewsFeedSettings`).
@@ -244,10 +246,10 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.foregroundDisposable = (context.sharedContext.applicationBindings.applicationInForeground
         |> distinctUntilChanged
         |> deliverOnMainQueue).start(next: { [weak self] inForeground in
-            // Only while News is on screen; didAppear revalidates when the user comes back to it.
-            if inForeground, let self, self.isScreenVisible {
-                self.added.feed.revalidate()
-            }
+            guard let self else { return }
+            self.isInForeground = inForeground
+            self.updateFeedVisibility()
+            if inForeground { self.trackAddedReading() }
         })
 
         self.settingsDisposable = (context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.newsFeedSettings])
@@ -296,8 +298,11 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         if let replacement {
             self.refreshController.detach()
             self.closeSwipedRows(animated: false)
+            self.localPaging.cancel()
+            self.added.feed.suspendHistoryLoading()
             self.added = NewsAddedFeedBinding(context: self.context, feed: replacement)
             self.bindAddedFeed()
+            self.updateFeedVisibility()
             self.pendingAddedReposition = true
             self.addedUserScrolledSinceReposition = false
             self.appliedAddedJump = nil
@@ -715,16 +720,30 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         }
     }
 
+    private var isAddedReaderVisible: Bool {
+        return self.isScreenVisible && self.isInForeground && self.selectedSegment == 1 && !self.isSearchActive
+    }
+
+    private func updateFeedVisibility() {
+        if self.isScreenVisible && self.isInForeground && (self.forYou != nil || self.isAddedReaderVisible) {
+            self.added.feed.revalidate()
+        } else {
+            self.localPaging.cancel()
+            self.added.feed.suspendHistoryLoading()
+        }
+    }
+
     func didAppear() {
         self.isScreenVisible = true
         self.refreshController.isScreenVisible = true
-        self.added.feed.revalidate()
+        self.updateFeedVisibility()
         self.trackAddedReading()
     }
 
     func didDisappear() {
         self.isScreenVisible = false
         self.refreshController.isScreenVisible = false
+        self.updateFeedVisibility()
     }
 
     /// The tab bar's scroll to top, and a tap on the selected tab.
@@ -757,6 +776,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         } else {
             // The reload is the user's own request: its window opens at the read mark however the list was
             // scrolled before.
+            self.localPaging.cancel()
             self.addedUserScrolledSinceReposition = false
             self.added.reloadFeed()
         }
@@ -816,7 +836,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         // After the layout: revalidating can push the feed's state synchronously, and the Added list's update then
         // moves the header to its fold at once, leaving the animated layout nothing to animate.
         if index == 1 {
-            self.added.feed.revalidate()
+            self.updateFeedVisibility()
         }
         self.trackAddedReading()
     }
@@ -1034,13 +1054,22 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
             case .top:
                 self?.added.feed.loadNewer()
             case .bottom:
-                self?.added.feed.loadOlder()
+                if let self, self.forYou != nil { self.added.feed.loadOlder() }
             }
         }
         self.bindScrolling(of: list)
-        list.onVisibleRowsChanged = { [weak self] in
-            guard let self else {
-                return
+        list.onVisibleRowsChanged = { [weak self, weak list] delta in
+            guard let self, let list else { return }
+            if self.forYou == nil, self.isAddedReaderVisible, !self.isPinching,
+               self.localPaging.shouldLoadOlder(delta: delta, dragging: list.isDragging, decelerating: list.coreList.isScrollDecelerating, pulled: list.pullDistance > 0.0, atBottom: list.coreList.reachedLoadedEdges.contains(.bottom)) {
+                // Loading can lay out the list synchronously. Let the scroll pass finish first.
+                let binding = self.added
+                DispatchQueue.main.async { [weak self, weak list, weak binding] in
+                    guard let self, let list, self.addedList === list, self.added === binding,
+                          self.isAddedReaderVisible, !self.isPinching,
+                          list.coreList.reachedLoadedEdges.contains(.bottom) else { return }
+                    self.added.feed.loadOlder()
+                }
             }
             self.trackAddedReading()
             self.updatePill(transition: .immediate)
@@ -1053,7 +1082,9 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
             self.updatePill(transition: .immediate, settled: true)
         }
         list.onWillBeginDragging = { [weak self] in
-            self?.addedUserScrolledSinceReposition = true
+            guard let self else { return }
+            self.addedUserScrolledSinceReposition = true
+            if self.forYou == nil, self.isAddedReaderVisible { self.localPaging.beginDrag() }
         }
     }
 
@@ -1207,6 +1238,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
     }
 
     private func recheckAddedEdgesIfGrown(count: Int) {
+        guard self.forYou != nil else { return }
         let grew = count > self.previousAddedCount
         self.previousAddedCount = count
         guard grew else {
@@ -1227,7 +1259,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
 
     private func trackAddedReading(settled: Bool = false) {
         // Debug Settings' Skip Read History, as chats and stories follow it.
-        guard self.isScreenVisible, self.selectedSegment == 1, !self.isSearchActive, !self.context.sharedContext.immediateExperimentalUISettings.skipReadHistory else {
+        guard self.isAddedReaderVisible, !self.context.sharedContext.immediateExperimentalUISettings.skipReadHistory else {
             return
         }
         let positions = self.addedRows.positions
@@ -1468,6 +1500,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         self.refreshController.detach()
         self.closeSwipedRows(animated: false)
         self.isSearchActive = true
+        if self.forYou == nil { self.updateFeedVisibility() }
 
         let contentNode = NewsSearchContentNode(context: self.context, presentationData: self.presentationData, localFeed: self.forYou == nil ? self.added.feed : nil, itemEnvironment: { [weak self] list in
             return self?.itemEnvironment(list: list)
@@ -1498,6 +1531,10 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
             self.searchDisplayController = nil
         }
         self.searchContentNode = nil
+        if self.forYou == nil {
+            self.updateFeedVisibility()
+            self.trackAddedReading()
+        }
         self.updatePill(transition: .immediate)
     }
 }

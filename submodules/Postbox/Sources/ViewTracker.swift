@@ -10,13 +10,26 @@ public enum ViewUpdateType: Equatable {
 }
 
 final class ViewTracker {
+    /// An explicit request stays at its ID even when a history view would advance to a neighbour.
+    private final class HistoryAnchor {
+        let id: MessageId
+        var isMissing: Bool
+
+        init(id: MessageId, transaction: Transaction) {
+            self.id = id
+            self.isMissing = transaction.getHole(containing: id)[.everywhere] != nil
+        }
+    }
+
     private let queue: Queue
     
     private var chatListViews = Bag<(MutableChatListView, ValuePipe<(ChatListView, ViewUpdateType)>)>()
+    private let chatListPeerIndexViews = Bag<(MutableChatListPeerIndexView, (ChatListPeerIndexUpdate) -> Void)>()
     private var messageHistoryViews = Bag<(MutableMessageHistoryView, ValuePipe<(MessageHistoryView, ViewUpdateType)>)>()
     private var contactPeerIdsViews = Bag<(MutableContactPeerIdsView, ValuePipe<ContactPeerIdsView>)>()
     
     private let messageHistoryHolesView = MutableMessageHistoryHolesView()
+    private let historyAnchors = Bag<HistoryAnchor>()
     private let messageHistoryHolesViewSubscribers = Bag<ValuePipe<MessageHistoryHolesView>>()
     
     private let externalMessageHistoryHolesView = MutableMessageHistoryExternalHolesView()
@@ -92,6 +105,45 @@ final class ViewTracker {
         self.updateTrackedHoles()
     }
     
+    func trackMessageHistoryHole(at id: MessageId, transaction: Transaction) -> Disposable {
+        let anchor = HistoryAnchor(id: id, transaction: transaction)
+        let index = self.historyAnchors.add(anchor)
+        if anchor.isMissing { self.updateTrackedHoles() }
+        return ActionDisposable { [weak self] in
+            self?.queue.async { [weak self] in
+                guard let self else { return }
+                self.historyAnchors.remove(index)
+                if anchor.isMissing { self.updateTrackedHoles() }
+            }
+        }
+    }
+
+    private func refreshHistoryAnchors(_ current: Transaction, changes: PostboxTransaction?) -> Bool {
+        var updated = false
+        for anchor in self.historyAnchors.copyItems() {
+            let id = anchor.id
+            if let changes {
+                let key = MessageHistoryIndexHoleOperationKey(peerId: id.peerId, namespace: id.namespace, threadId: nil, space: .everywhere)
+                guard changes.currentPeerHoleOperations[key] != nil else { continue }
+            }
+            let missing = current.getHole(containing: id)[.everywhere] != nil
+            if anchor.isMissing != missing {
+                anchor.isMissing = missing
+                updated = true
+            }
+        }
+        return updated
+    }
+
+    func addChatListPeerIndexView(_ view: MutableChatListPeerIndexView, updated: @escaping (ChatListPeerIndexUpdate) -> Void) -> Disposable {
+        let index = self.chatListPeerIndexViews.add((view, updated))
+        return ActionDisposable { [weak self] in
+            self?.queue.async { [weak self] in
+                self?.chatListPeerIndexViews.remove(index)
+            }
+        }
+    }
+
     func addChatListView(_ view: MutableChatListView) -> (Bag<(MutableChatListView, ValuePipe<(ChatListView, ViewUpdateType)>)>.Index, Signal<(ChatListView, ViewUpdateType), NoError>) {
         let record = (view, ValuePipe<(ChatListView, ViewUpdateType)>())
         let index = self.chatListViews.add(record)
@@ -228,7 +280,11 @@ final class ViewTracker {
     }
     
     func refreshViewsDueToExternalTransaction(postbox: PostboxImpl, currentTransaction: Transaction, fetchUnsentMessageIds: () -> [MessageId], fetchSynchronizePeerReadStateOperations: () -> [PeerId: PeerReadStateSynchronizationOperation]) {
-        var updateTrackedHoles = false
+        var updateTrackedHoles = self.refreshHistoryAnchors(currentTransaction, changes: nil)
+
+        for (view, updated) in self.chatListPeerIndexViews.copyItems() {
+            updated(view.reset(postbox: postbox))
+        }
         
         for (mutableView, pipe) in self.messageHistoryViews.copyItems() {
             if mutableView.refreshDueToExternalTransaction(postbox: postbox) {
@@ -265,7 +321,13 @@ final class ViewTracker {
     }
     
     func updateViews(postbox: PostboxImpl, currentTransaction: Transaction, transaction: PostboxTransaction) {
-        var updateTrackedHoles = false
+        var updateTrackedHoles = self.refreshHistoryAnchors(currentTransaction, changes: transaction)
+
+        for (view, updated) in self.chatListPeerIndexViews.copyItems() {
+            if let update = view.replay(postbox: postbox, transaction: transaction) {
+                updated(update)
+            }
+        }
         
         if let currentUpdatedState = transaction.currentUpdatedState {
             for (mutableView, pipe) in self.postboxStateViews.copyItems() {
@@ -475,6 +537,11 @@ final class ViewTracker {
     
     private func updateTrackedHoles() {
         var firstHolesAndTags = Set<MessageHistoryHolesViewEntry>()
+        for anchor in self.historyAnchors.copyItems() where anchor.isMissing {
+            let id = anchor.id
+            let hole = MessageHistoryViewPeerHole(peerId: id.peerId, namespace: id.namespace, threadId: nil)
+            firstHolesAndTags.insert(MessageHistoryHolesViewEntry(hole: .peer(hole), direction: .aroundId(id), space: .everywhere, count: 100, userId: nil))
+        }
         for (view, _) in self.messageHistoryViews.copyItems() {
             if let (hole, direction, count, userId) = view.firstHole() {
                 let space: MessageHistoryHoleOperationSpace

@@ -858,22 +858,7 @@ final class MutableMessageHistoryView: MutablePostboxView {
         for i in 0 ..< additionalDatas.count {
             switch additionalDatas[i] {
             case let .historyChanges(peerId, namespace, _):
-                var ids = Set<MessageId>()
-                for operation in transaction.currentOperationsByPeerId[peerId] ?? [] {
-                    switch operation {
-                    case let .InsertMessage(message):
-                        if message.id.namespace == namespace { ids.insert(message.id) }
-                    case let .Remove(indices):
-                        for (index, _, _) in indices where index.id.namespace == namespace {
-                            ids.insert(index.id)
-                        }
-                    case let .UpdateEmbeddedMedia(index, _), let .UpdateTimestamp(index, _):
-                        if index.id.namespace == namespace { ids.insert(index.id) }
-                    case .UpdateGroupInfos, .UpdateReadState:
-                        // A grouping key change is a remove/insert pair. Group infos are local layout IDs.
-                        break
-                    }
-                }
+                let ids = transaction.changedMessageIds(peerId: peerId, namespace: namespace)
                 updated[i] = .historyChanges(peerId: peerId, namespace: namespace, ids: ids)
                 if !ids.isEmpty { hasChanges = true }
             case let .cachedPeerData(peerId, currentData):
