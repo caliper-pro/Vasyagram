@@ -8460,7 +8460,9 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                             case .none:
                                 break
                             case .reply:
-                                item.controllerInteraction.setupReply(item.message.id)
+                                if item.controllerInteraction.sgMessageSwipe?(item.message, abs(translation.x) - swipeOffset) != true {
+                                    item.controllerInteraction.setupReply(item.message.id)
+                                }
                             }
                         }
                     }

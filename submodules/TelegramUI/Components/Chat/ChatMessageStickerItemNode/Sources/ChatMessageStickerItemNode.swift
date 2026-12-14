@@ -1115,6 +1115,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                     strongSelf.updateAttachedDateHeader(hasDate: dateHeaderAtBottom.hasDate, hasPeer: dateHeaderAtBottom.hasTopic)
                     
                     transition.updateFrame(node: strongSelf.imageNode, frame: updatedImageFrame)
+                    let shape = UserDefaults.standard.integer(forKey: "sg.extera.stickerShape")
+                    strongSelf.imageNode.clipsToBounds = shape != 0
+                    strongSelf.imageNode.cornerRadius = shape == 2 ? min(updatedImageFrame.width, updatedImageFrame.height) / 2 : (shape == 3 ? 16 : 0)
                     
                     if let bubblelessHeader {
                         let headerNode = bubblelessHeader.apply()
@@ -1882,7 +1885,9 @@ public class ChatMessageStickerItemNode: ChatMessageItemView {
                             case .none:
                                 break
                             case .reply:
-                                item.controllerInteraction.setupReply(item.message.id)
+                                if item.controllerInteraction.sgMessageSwipe?(item.message, abs(translation.x) - swipeOffset) != true {
+                                    item.controllerInteraction.setupReply(item.message.id)
+                                }
                             }
                         }
                     }

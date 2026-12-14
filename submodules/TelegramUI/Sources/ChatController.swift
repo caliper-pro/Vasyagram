@@ -6194,6 +6194,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         controllerInteraction.enableFullTranslucency = context.sharedContext.energyUsageSettings.fullTranslucency
         
         self.controllerInteraction = controllerInteraction
+        controllerInteraction.sgMessageSwipe = { [weak self] message, distance in
+            guard let self else { return false }
+            let action = SGExteraSettings.swipeAction(distance: Double(distance))
+            guard action != .reply else { return false }
+            return self.sgPerformMessageDoubleTap(message, overrideAction: action)
+        }
         controllerInteraction.sgPerformMessageDoubleTap = { [weak self] message in
             return self?.sgPerformMessageDoubleTap(message) ?? false
         }

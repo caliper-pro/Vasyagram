@@ -712,6 +712,14 @@ public class GlassBackgroundView: UIView {
     public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {
         let shape: Shape = .roundedRect(cornerRadius: cornerRadius)
         self.update(size: size, shape: shape, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible, transition: transition)
+        let outline = UserDefaults.standard.integer(forKey: "sg.extera.glassOutlineStyle")
+        if outline == 1 && isVisible {
+            self.layer.cornerRadius = cornerRadius
+            self.layer.borderColor = UIColor.white.withAlphaComponent(isDark ? 0.35 : 0.7).cgColor
+            self.layer.borderWidth = 1
+        } else {
+            self.layer.borderWidth = 0
+        }
     }
 
     public func update(size: CGSize, cornerRadii: CornerRadii, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {

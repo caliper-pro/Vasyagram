@@ -298,7 +298,11 @@ public func drawAvatarNodeContent(bounds: CGRect, parameters: Any?, isRasterizin
     if let parameters = parameters as? AvatarNodeParameters {
         colors = parameters.colors
         
-        if case .round = parameters.clipStyle {
+        if let radius = exteraAvatarRadius(parameters.clipStyle, width: bounds.width) {
+            context.beginPath()
+            context.addPath(UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath)
+            context.clip()
+        } else if case .round = parameters.clipStyle {
             context.beginPath()
             context.addEllipse(in: CGRect(x: 0.0, y: 0.0, width: bounds.size.width, height:
                 bounds.size.height))

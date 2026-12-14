@@ -233,7 +233,7 @@ final class NotificationItemContainerNode: ASDisplayNode {
         let toBlurRadius: CGFloat = presenting ? 0.0 : Self.blurRadius
         self.motion = Motion(springs: springs, startTime: startTime, duration: duration, durationFactor: durationFactor, fromBlurRadius: snapshot.blurRadius, toBlurRadius: toBlurRadius)
 
-        if UIAccessibility.isReduceMotionEnabled || self.validLayout == nil || self.bannerFrame.isEmpty {
+        if UIAccessibility.isReduceMotionEnabled || (presenting && UserDefaults.standard.bool(forKey: "sg.extera.disableNotificationDelay")) || self.validLayout == nil || self.bannerFrame.isEmpty {
             self.finishMotion(presenting: presenting, generation: generation)
             return
         }

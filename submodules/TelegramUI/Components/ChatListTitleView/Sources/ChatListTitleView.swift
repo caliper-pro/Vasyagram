@@ -375,6 +375,9 @@ public final class ChatListTitleView: UIView, NavigationBarTitleView, Navigation
         var titleContentRect = CGRect(origin: CGPoint(x: indicatorPadding + floor((size.width - combinedWidth - indicatorPadding) / 2.0), y: floor((size.height - combinedHeight) / 2.0)), size: titleSize)
         
         titleContentRect.origin.x = min(titleContentRect.origin.x, size.width - proxyPadding - titleContentRect.width)
+        if UserDefaults.standard.bool(forKey: "sg.extera.centerTitle") {
+            titleContentRect.origin.x = max(indicatorPadding, min(floor((size.width - titleContentRect.width) / 2), size.width - proxyPadding - titleContentRect.width))
+        }
         
         let titleFrame = titleContentRect
         var titleTransition = transition

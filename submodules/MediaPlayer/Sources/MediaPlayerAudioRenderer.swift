@@ -234,6 +234,7 @@ private final class AudioPlayerRendererContext {
     
     var audioGraph: AUGraph?
     var timePitchAudioUnit: AudioComponentInstance?
+    private let speedChangesPitch = UserDefaults.standard.bool(forKey: "sg.extera.playerSpeedPitch")
     var mixerAudioUnit: AudioComponentInstance?
     var equalizerAudioUnit: AudioComponentInstance?
     var outputAudioUnit: AudioComponentInstance?
@@ -320,7 +321,7 @@ private final class AudioPlayerRendererContext {
     fileprivate func setBaseRate(_ baseRate: Double) {
         if let timePitchAudioUnit = self.timePitchAudioUnit, !self.baseRate.isEqual(to: baseRate) {
             self.baseRate = baseRate
-            AudioUnitSetParameter(timePitchAudioUnit, kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(baseRate), 0)
+            AudioUnitSetParameter(timePitchAudioUnit, self.speedChangesPitch ? kVarispeedParam_PlaybackRate : kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(baseRate), 0)
             self.bufferContext.with { context in
                 if case .playing = context.state {
                     context.state = .playing(rate: baseRate, didSetRate: false)
@@ -516,7 +517,7 @@ private final class AudioPlayerRendererContext {
             var timePitchNode: AUNode = 0
             var timePitchDescription = AudioComponentDescription()
             timePitchDescription.componentType = kAudioUnitType_FormatConverter
-            timePitchDescription.componentSubType = kAudioUnitSubType_AUiPodTimeOther
+            timePitchDescription.componentSubType = self.speedChangesPitch ? kAudioUnitSubType_Varispeed : kAudioUnitSubType_AUiPodTimeOther
             timePitchDescription.componentManufacturer = kAudioUnitManufacturer_Apple
             guard AUGraphAddNode(audioGraph, &timePitchDescription, &timePitchNode) == noErr else {
                 return
@@ -584,7 +585,7 @@ private final class AudioPlayerRendererContext {
             guard AUGraphNodeInfo(audioGraph, timePitchNode, &timePitchDescription, &maybeTimePitchAudioUnit) == noErr, let timePitchAudioUnit = maybeTimePitchAudioUnit else {
                 return
             }
-            AudioUnitSetParameter(timePitchAudioUnit, kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(self.baseRate), 0)
+            AudioUnitSetParameter(timePitchAudioUnit, self.speedChangesPitch ? kVarispeedParam_PlaybackRate : kTimePitchParam_Rate, kAudioUnitScope_Global, 0, Float32(self.baseRate), 0)
             
             var maybeMixerAudioUnit: AudioComponentInstance?
             guard AUGraphNodeInfo(audioGraph, mixerNode, &mixerDescription, &maybeMixerAudioUnit) == noErr, let mixerAudioUnit = maybeMixerAudioUnit else {

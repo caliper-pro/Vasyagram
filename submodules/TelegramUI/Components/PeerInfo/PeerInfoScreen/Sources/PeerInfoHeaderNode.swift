@@ -2003,7 +2003,9 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         let avatarScale: CGFloat
         let avatarOffset: CGFloat
         //
-        avatarScale = 1.0 * (1.0 - titleCollapseFraction) + avatarMinScale * titleCollapseFraction
+            let elastic = UserDefaults.standard.bool(forKey: "sg.extera.gooeyAvatarAnimation") && !UIAccessibility.isReduceMotionEnabled
+            let fraction = elastic ? titleCollapseFraction + 0.11 * sin(2 * .pi * titleCollapseFraction) : titleCollapseFraction
+            avatarScale = 1.0 * (1.0 - fraction) + avatarMinScale * fraction
         avatarOffset = apparentTitleLockOffset + 0.0 * (1.0 - titleCollapseFraction) + 10.0 * titleCollapseFraction
         
         if subtitleIsButton {

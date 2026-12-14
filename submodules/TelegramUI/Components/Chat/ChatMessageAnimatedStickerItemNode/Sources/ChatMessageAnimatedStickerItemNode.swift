@@ -1822,7 +1822,12 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                     
                     if strongSelf.animationNode?.supernode === strongSelf.contextSourceNode.contentNode {
                         if let animationNode = strongSelf.animationNode {
-                            animation.animator.updateFrame(layer: animationNode.layer, frame: animationNodeFrame, completion: nil)
+                        animation.animator.updateFrame(layer: animationNode.layer, frame: animationNodeFrame, completion: nil)
+                        let shape = UserDefaults.standard.integer(forKey: "sg.extera.stickerShape")
+                        for layer in [animationNode.layer, strongSelf.imageNode.layer, strongSelf.placeholderNode.layer] {
+                            layer.masksToBounds = shape != 0
+                            layer.cornerRadius = shape == 2 ? min(animationNodeFrame.width, animationNodeFrame.height) / 2 : (shape == 3 ? 16 : 0)
+                        }
                         }
                         if let animationNode = strongSelf.animationNode as? AnimatedStickerNode {
                             animationNode.updateLayout(size: updatedContentFrame.insetBy(dx: imageInset, dy: imageInset).size)
@@ -2919,7 +2924,9 @@ public class ChatMessageAnimatedStickerItemNode: ChatMessageItemView {
                             case .none:
                                 break
                             case .reply:
-                                item.controllerInteraction.setupReply(item.message.id)
+                                if item.controllerInteraction.sgMessageSwipe?(item.message, abs(translation.x) - swipeOffset) != true {
+                                    item.controllerInteraction.setupReply(item.message.id)
+                                }
                             }
                         }
                     }

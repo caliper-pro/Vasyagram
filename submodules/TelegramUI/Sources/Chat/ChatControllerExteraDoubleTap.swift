@@ -13,9 +13,9 @@ import TelegramPresentationData
 
 extension ChatControllerImpl {
     /// False preserves the legacy Swiftgram gesture path. Disabled consumes it.
-    func sgPerformMessageDoubleTap(_ initialMessage: EngineRawMessage) -> Bool {
+    func sgPerformMessageDoubleTap(_ initialMessage: EngineRawMessage, overrideAction: SGExteraSettings.DoubleTapAction? = nil) -> Bool {
         let incoming = initialMessage.effectivelyIncoming(self.context.account.peerId)
-        let action = incoming ? SGExteraSettings.doubleTapIncomingAction : SGExteraSettings.doubleTapOutgoingAction
+        let action = overrideAction ?? (incoming ? SGExteraSettings.doubleTapIncomingAction : SGExteraSettings.doubleTapOutgoingAction)
         self.sgMessageDoubleTapDisposable.set(nil)
         if action == .swiftgram { return false }
         if action == .disabled { return true }

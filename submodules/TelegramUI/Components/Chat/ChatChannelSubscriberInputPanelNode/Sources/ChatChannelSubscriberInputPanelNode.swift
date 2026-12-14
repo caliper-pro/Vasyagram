@@ -36,6 +36,7 @@ private enum SubscriberAction: Equatable, Hashable {
     case hidePinnedMessages
     case openChannel
     case openGroup
+    case linkedDiscussion
     case openChat
     case addToNews
     case addedToNews
@@ -62,7 +63,7 @@ private func titleAndColorForAction(_ action: SubscriberAction, theme: Presentat
             return (strings.Chat_PanelHidePinnedMessages, theme.chat.inputPanel.panelControlAccentColor)
         case .openChannel:
             return (strings.SavedMessages_OpenChannel, theme.chat.inputPanel.panelControlAccentColor)
-        case .openGroup:
+        case .openGroup, .linkedDiscussion:
             return (strings.SavedMessages_OpenGroup, theme.chat.inputPanel.panelControlAccentColor)
         case .openChat:
             return (strings.SavedMessages_OpenChat, theme.chat.inputPanel.panelControlAccentColor)
@@ -163,6 +164,13 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
                         return .join
                     }
                 case .member:
+                    if case .broadcast = channel.info, interfaceState.peerDiscussionId != nil {
+                        switch UserDefaults.standard.integer(forKey: "sg.extera.bottomButton") {
+                        case 2: return .linkedDiscussion
+                        case 3: return nil
+                        default: break
+                        }
+                    }
                     if isMuted {
                         return .unmuteNotifications
                     } else {
@@ -401,7 +409,9 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
             }
         case .hidePinnedMessages, .unpinMessages:
             self.interfaceInteraction?.unpinAllMessages()
-        case .openChannel, .openGroup, .openChat:
+            case .linkedDiscussion:
+                if let id = self.presentationInterfaceState?.peerDiscussionId { self.interfaceInteraction?.navigateToChat(id) }
+            case .openChannel, .openGroup, .openChat:
             if let presentationInterfaceState = self.presentationInterfaceState, let savedMessagesTopicPeer = presentationInterfaceState.savedMessagesTopicPeer {
                 self.interfaceInteraction?.navigateToChat(savedMessagesTopicPeer.id)
             }

@@ -87,7 +87,11 @@ public final class ActivityIndicator: ASDisplayNode {
     private var indicatorView: UIActivityIndicatorView?
     
     public init(type: ActivityIndicatorType, speed: ActivityIndicatorSpeed = .regular) {
-        self.type = type
+        if case let .custom(color, diameter, lineWidth, _) = type, UserDefaults.standard.bool(forKey: "sg.extera.newLoadingStyle") {
+            self.type = .custom(color, diameter, lineWidth, false)
+        } else {
+            self.type = type
+        }
         self.speed = speed
         
         self.indicatorNode = ASImageNode()
@@ -100,7 +104,7 @@ public final class ActivityIndicator: ASDisplayNode {
             //self.isLayerBacked = true
         }
         
-        switch type {
+        switch self.type {
         case let .navigationAccent(color):
             self.indicatorNode.image = generateIndefiniteActivityIndicatorImage(color: color)
         case let .custom(color, diameter, lineWidth, forceCustom):

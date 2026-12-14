@@ -168,7 +168,8 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     private var seekRate: AudioPlaybackRate = .x2
     private var previousRate: AudioPlaybackRate?
     
-    private var currentIsPaused: Bool?
+    private(set) var currentIsPaused: Bool?
+    var canvasPaused: ((Bool) -> Void)?
     private let playPauseButton: IconButtonNode
     private let playPauseIconNode: PlayPauseIconNode
     
@@ -211,6 +212,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     private var displayData: SharedMediaPlaybackDisplayData?
     private var currentAlbumArtInitialized = false
     private var currentAlbumArt: SharedMediaPlaybackAlbumArt?
+    private var openCoverOnLoad = UserDefaults.standard.integer(forKey: "sg.extera.playerMode") == 1
     private(set) var currentFileReference: FileMediaReference?
     private var statusDisposable: Disposable?
     private var chapterDisposable: Disposable?
@@ -227,6 +229,60 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     
     private var currentDuration: Double = 0.0
     private var currentPosition: Double = 0.0
+    private var lyricsTask: URLSessionDataTask?
+    private var lyricsGeneration = 0
+    private var lyrics: [(Double, String)] = []
+    private var lyricIndex: Int?
+    private let coverTint = ASDisplayNode()
+
+    private func requestLyrics(title: String, artist: String, mux: Bool, fallback: Bool = false) {
+        let generation = self.lyricsGeneration
+        var url = URLComponents(string: mux ? "https://api.lrcmux.dev/get" : "https://lrclib.net/api/get")!
+        url.queryItems = [URLQueryItem(name: mux ? "title" : "track_name", value: title), URLQueryItem(name: mux ? "artist" : "artist_name", value: artist)]
+        if mux { url.queryItems?.append(URLQueryItem(name: "format", value: "json")) }
+        guard let endpoint = url.url else { return }
+        var request = URLRequest(url: endpoint, timeoutInterval: 12)
+        request.setValue("Vasyagram iOS (https://github.com/caliper-pro/Vasyagram)", forHTTPHeaderField: "User-Agent")
+        self.lyricsTask = URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
+            var result: [(Double, String)] = []
+            if let data, data.count <= 1_000_000, (response as? HTTPURLResponse)?.statusCode == 200,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if let lines = json["lines"] as? [[String: Any]] {
+                    for line in lines {
+                        if let start = line["start"] as? NSNumber, let text = line["text"] as? String {
+                            result.append((start.doubleValue / 1000, text))
+                        }
+                    }
+                } else if let lrc = json["syncedLyrics"] as? String {
+                    for line in lrc.split(whereSeparator: { $0.isNewline }) where line.first == "[" {
+                        guard let end = line.firstIndex(of: "]") else { continue }
+                        let time = line[..<end].dropFirst().split(separator: ":")
+                        guard time.count == 2, let minute = Double(time[0]), let second = Double(time[1]), minute.isFinite, second.isFinite else { continue }
+                        result.append((minute * 60 + second, line[line.index(after: end)...].trimmingCharacters(in: .whitespaces)))
+                    }
+                }
+            }
+            let lines = result.sorted { $0.0 < $1.0 }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.lyricsGeneration == generation, UserDefaults.standard.bool(forKey: "sg.extera.lyricsOnline") else { return }
+                if lines.isEmpty && fallback {
+                    self.requestLyrics(title: title, artist: artist, mux: true)
+                } else {
+                    self.lyrics = lines
+                    self.updateLyricPosition()
+                }
+            }
+        }
+        self.lyricsTask?.resume()
+    }
+
+    private func updateLyricPosition() {
+        let index = self.lyrics.lastIndex { $0.0 <= self.currentPosition }
+        if index != self.lyricIndex || (index != nil && UserDefaults.standard.integer(forKey: "sg.extera.lyricsProgress") == 1) {
+            self.lyricIndex = index
+            self.updateLabels(transition: .immediate)
+        }
+    }
     
     private var validLayout: (width: CGFloat, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat, maxHeight: CGFloat, savedMusic: Bool?)?
     private var hasCompletedLayout = false
@@ -308,6 +364,23 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
         super.init()
         
         self.addSubnode(self.backgroundNode)
+        self.coverTint.isUserInteractionEnabled = false
+        self.addSubnode(self.coverTint)
+        let settings = UserDefaults.standard
+        if settings.bool(forKey: "sg.extera.playerCoverColors") || settings.bool(forKey: "sg.extera.playerMiniCoverColors") || settings.bool(forKey: "sg.extera.playerRhythmBackground") {
+            self.albumArtNode.imageUpdated = { [weak self] image in
+                guard let self else { return }
+                guard let image = image?.cgImage else { self.coverTint.backgroundColor = nil; return }
+                var pixel = [UInt8](repeating: 0, count: 4)
+                pixel.withUnsafeMutableBytes { bytes in
+                    let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                    context?.interpolationQuality = .medium
+                    context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                }
+                let color = UIColor(red: CGFloat(pixel[0])/255, green: CGFloat(pixel[1])/255, blue: CGFloat(pixel[2])/255, alpha: 0.24)
+                self.coverTint.backgroundColor = color
+            }
+        }
                 
         self.addSubnode(self.albumArtNode)
         //self.addSubnode(self.titleNode)
@@ -394,8 +467,10 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 let isFirstTime = strongSelf.currentIsPaused == nil
                 if strongSelf.currentIsPaused != isPaused {
                     strongSelf.currentIsPaused = isPaused
+                    strongSelf.canvasPaused?(isPaused)
                     
                     strongSelf.updatePlayPauseButton(paused: isPaused, animated: !isFirstTime)
+                    strongSelf.requestLayout(transition: .immediate)
                 }
                 
                 strongSelf.playPauseButton.isEnabled = true
@@ -437,6 +512,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 strongSelf.rateButton.isHidden = rateButtonIsHidden
                 
                 strongSelf.currentPosition = value.status.timestamp
+                strongSelf.updateLyricPosition()
             } else {
                 strongSelf.playPauseButton.isEnabled = false
                 strongSelf.backwardButton.isEnabled = false
@@ -447,10 +523,22 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             
             if strongSelf.displayData != displayData {
                 strongSelf.displayData = displayData
+                strongSelf.lyricsTask?.cancel()
+                strongSelf.lyricsGeneration += 1
+                strongSelf.lyrics = []
+                strongSelf.lyricIndex = nil
+                if let displayData, case let .music(title?, artist?, _, _, _) = displayData,
+                   !title.isEmpty, !artist.isEmpty, UserDefaults.standard.bool(forKey: "sg.extera.lyricsOnline") {
+                    let provider = UserDefaults.standard.integer(forKey: "sg.extera.lyricsProviders")
+                    strongSelf.requestLyrics(title: title, artist: artist, mux: provider == 1, fallback: provider == 2)
+                }
                           
                 if let (_, valueOrLoading, _) = value, case let .state(value) = valueOrLoading, let source = value.item.playbackData?.source {
                     switch source {
                         case let .telegramFile(fileReference, _, _):
+                            if strongSelf.currentFileReference?.media.fileId != fileReference.media.fileId {
+                                strongSelf.currentAlbumArtInitialized = false
+                            }
                             strongSelf.currentFileReference = fileReference
                             if let size = fileReference.media.size {
                                 strongSelf.scrubberNode.bufferingStatus = strongSelf.engine.resources.resourceRangesStatus(resource: EngineMediaResource(fileReference.media.resource))
@@ -563,6 +651,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     }
     
     deinit {
+        self.lyricsTask?.cancel()
         self.statusDisposable?.dispose()
         self.chapterDisposable?.dispose()
     }
@@ -706,7 +795,24 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
         
         let infoVerticalOrigin: CGFloat = 21.0
         
-        let (titleString, descriptionString, hasArtist, caption) = stringsForDisplayData(self.displayData, presentationData: self.presentationData)
+        var (titleString, descriptionString, hasArtist, caption) = stringsForDisplayData(self.displayData, presentationData: self.presentationData)
+        if let index = self.lyricIndex, self.lyrics.indices.contains(index), !self.lyrics[index].1.isEmpty {
+            let settings = UserDefaults.standard
+            let progress = settings.integer(forKey: "sg.extera.lyricsProgress")
+            let theme = self.presentationData.theme.list
+            let line = NSMutableAttributedString(string: self.lyrics[index].1, attributes: [.font: Font.medium(15), .foregroundColor: progress == 0 ? theme.itemAccentColor : theme.itemPrimaryTextColor])
+            if progress == 1, index + 1 < self.lyrics.count {
+                let fraction = (self.currentPosition - self.lyrics[index].0) / max(0.01, self.lyrics[index + 1].0 - self.lyrics[index].0)
+                line.addAttribute(.foregroundColor, value: theme.itemAccentColor, range: NSRange(location: 0, length: Int(Double(line.length) * max(0, min(1, fraction)))))
+            }
+            if settings.integer(forKey: "sg.extera.playerMode") == 2 {
+                titleString = line
+                let subtitle = settings.integer(forKey: "sg.extera.lyricsSubtitle")
+                let adjacent = index + (subtitle == 1 ? -1 : 1)
+                descriptionString = subtitle != 2 && self.lyrics.indices.contains(adjacent) ? NSAttributedString(string: self.lyrics[adjacent].1, font: Font.regular(13), textColor: theme.itemSecondaryTextColor) : nil
+            } else { descriptionString = line }
+            hasArtist = false
+        }
         
         if self.previousCaption?.string != caption?.string {
             self.previousCaption = caption
@@ -761,6 +867,13 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             self.currentAlbumArt = albumArt
             self.albumArtNode.setSignal(playerAlbumArt(engine: self.engine, fileReference: self.currentFileReference, albumArt: albumArt, thumbnail: true))
             self.requestAlbumArtDisplay?(nil)
+            if self.openCoverOnLoad, let albumArt, let file = self.currentFileReference {
+                self.openCoverOnLoad = false
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.currentAlbumArt == albumArt else { return }
+                    self.requestAlbumArtDisplay?((file, albumArt))
+                }
+            }
         }
     }
     
@@ -853,10 +966,55 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
         
         let albumArtSize = CGSize(width: 46.0, height: 46.0)
         let makeAlbumArtLayout = self.albumArtNode.asyncLayout()
-        let applyAlbumArt = makeAlbumArtLayout(TransformImageArguments(corners: ImageCorners(radius: 10.0), imageSize: albumArtSize, boundingSize: albumArtSize, intrinsicInsets: UIEdgeInsets()))
+        let style = UserDefaults.standard
+        let applyAlbumArt = makeAlbumArtLayout(TransformImageArguments(corners: ImageCorners(radius: style.bool(forKey: "sg.extera.newPlayerStyle") ? 23 : 10), imageSize: albumArtSize, boundingSize: albumArtSize, intrinsicInsets: UIEdgeInsets()))
         applyAlbumArt()
         let albumArtFrame = CGRect(origin: CGPoint(x: leftInset + sideInset, y: infoVerticalOrigin - 3.0), size: albumArtSize)
         transition.updateFrame(node: self.albumArtNode, frame: albumArtFrame)
+        let mini = style.bool(forKey: "sg.extera.playerMiniCoverColors") && !style.bool(forKey: "sg.extera.playerCoverColors")
+        self.coverTint.frame = CGRect(x: 0, y: 0, width: width, height: mini ? infoVerticalOrigin + 58 : panelHeight)
+        if !UIAccessibility.isReduceMotionEnabled, self.currentIsPaused == false {
+            if style.bool(forKey: "sg.extera.playerMotionCovers"), self.albumArtNode.layer.animation(forKey: "sg.motion") == nil {
+                let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
+                rotation.fromValue = -0.08
+                rotation.toValue = 0.08
+                rotation.duration = 2.5
+                rotation.autoreverses = true
+                rotation.repeatCount = .infinity
+                self.albumArtNode.layer.add(rotation, forKey: "sg.motion")
+            }
+            if style.bool(forKey: "sg.extera.playerRhythmBackground"), self.coverTint.layer.animation(forKey: "sg.pulse") == nil {
+                let pulse = CABasicAnimation(keyPath: "opacity")
+                pulse.fromValue = 0.3
+                pulse.toValue = 1
+                pulse.duration = 0.6
+                pulse.autoreverses = true
+                pulse.repeatCount = .infinity
+                self.coverTint.layer.add(pulse, forKey: "sg.pulse")
+            }
+            if style.bool(forKey: "sg.extera.playerParticles"), self.coverTint.layer.sublayers?.isEmpty != false {
+                let emitter = CAEmitterLayer()
+                emitter.emitterShape = .line
+                emitter.emitterPosition = CGPoint(x: width / 2, y: self.coverTint.frame.height)
+                emitter.emitterSize = CGSize(width: width, height: 1)
+                let dot = CAEmitterCell()
+                dot.contents = UIImage(systemName: "circle.fill")?.withTintColor(self.presentationData.theme.list.itemAccentColor).cgImage
+                dot.scale = 0.1
+                dot.birthRate = 8
+                dot.lifetime = 3
+                dot.velocity = 65
+                dot.emissionLongitude = -.pi / 2
+                dot.emissionRange = 0.4
+                dot.alphaSpeed = -0.33
+                emitter.emitterCells = [dot]
+                self.coverTint.layer.masksToBounds = true
+                self.coverTint.layer.addSublayer(emitter)
+            }
+        } else {
+            self.albumArtNode.layer.removeAnimation(forKey: "sg.motion")
+            self.coverTint.layer.removeAnimation(forKey: "sg.pulse")
+            self.coverTint.layer.sublayers?.compactMap { $0 as? CAEmitterLayer }.forEach { $0.removeFromSuperlayer() }
+        }
         
         let scrubberVerticalOrigin: CGFloat = infoVerticalOrigin + 58.0
         let scrubberInset: CGFloat = 9.0

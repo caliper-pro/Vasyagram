@@ -130,6 +130,13 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
 
     private func showPicker(_ url: URL) {
         let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        if UserDefaults.standard.bool(forKey: "sg.extera.customSavePath"),
+           let bookmark = UserDefaults.standard.data(forKey: "sg.extera.historyFolder") {
+            var stale = false
+            if let folder = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI], relativeTo: nil, bookmarkDataIsStale: &stale), !stale {
+                picker.directoryURL = folder
+            }
+        }
         picker.delegate = self
         self.present(picker, animated: true)
     }
@@ -245,7 +252,14 @@ final class SGHistoryExportController: UITableViewController, UIDocumentPickerDe
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        if !urls.isEmpty { self.close() }
+        if let url = urls.first {
+            if UserDefaults.standard.bool(forKey: "sg.extera.customSavePath") {
+                let folder = url.deletingLastPathComponent()
+                let bookmark = try? folder.bookmarkData(options: [.minimalBookmark], includingResourceValuesForKeys: nil, relativeTo: nil)
+                UserDefaults.standard.set(bookmark, forKey: "sg.extera.historyFolder")
+            }
+            self.close()
+        }
     }
 
     override func numberOfSections(in tableView: UITableView) -> Int { return self.sections.count }

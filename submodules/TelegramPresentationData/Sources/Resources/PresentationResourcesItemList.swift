@@ -388,7 +388,8 @@ public struct PresentationResourcesItemList {
                     corners.insert(.bottomLeft)
                     corners.insert(.bottomRight)
                 }
-                let cornerRadius: CGFloat = glass ? 26.0 : 11.0
+            let radius = UserDefaults.standard.integer(forKey: "sg.extera.sectionRadius")
+            let cornerRadius: CGFloat = radius == 0 ? (glass ? 26.0 : 11.0) : CGFloat(radius == 1 ? 0 : radius)
                 let path = UIBezierPath(roundedRect: bounds, byRoundingCorners: corners, cornerRadii: CGSize(width: cornerRadius, height: cornerRadius))
                 context.addPath(path.cgPath)
                 context.fillPath()

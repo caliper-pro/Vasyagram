@@ -345,7 +345,16 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         self.webView.alpha = 0.0
         
         if let request {
-            self.webView.load(request)
+            if UserDefaults.standard.bool(forKey: "sg.extera.enableAdBlock"), !request.url!.isFileURL {
+                let rules = #"[{"trigger":{"url-filter":"^https?://([^/]+\\.)?(doubleclick\\.net|googlesyndication\\.com|adservice\\.google\\.com|amazon-adsystem\\.com|adnxs\\.com|taboola\\.com|outbrain\\.com)/","load-type":["third-party"]},"action":{"type":"block"}}]"#
+                WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "Vasyagram.BrowserAds.1", encodedContentRuleList: rules) { [weak self] list, _ in
+                    guard let self else { return }
+                    if let list { self.webView.configuration.userContentController.add(list) }
+                    if self.webView.url == nil && self.pendingMainFrameUrl == request.url { self.webView.load(request) }
+                }
+            } else {
+                self.webView.load(request)
+            }
         }
         
         self.webView.allowsBackForwardNavigationGestures = true

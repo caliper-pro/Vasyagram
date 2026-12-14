@@ -2,6 +2,16 @@ import Foundation
 import SGSimpleSettings
 
 struct SGExteraChoice {
+    private var labels: (ru: [String], en: [String])? = nil
+    private static func preset(_ key: String, _ section: String, _ ru: String, _ en: String, _ russian: [String], _ english: [String], values: [Int]? = nil) -> Self {
+        let ids = values ?? Array(english.indices)
+        precondition(ids.count == russian.count && ids.count == english.count)
+        let path = "sg.extera." + key
+        return Self(labels: (russian, english), key: key, section: section, ru: ru, en: en, values: ids, read: {
+            let value = UserDefaults.standard.integer(forKey: path)
+            return ids.contains(value) ? value : ids[0]
+        }, write: { if ids.contains($0) { UserDefaults.standard.set($0, forKey: path) } })
+    }
     let key: String
     let section: String
     let ru: String
@@ -10,6 +20,7 @@ struct SGExteraChoice {
     let read: () -> Int
     let write: (Int) -> Void
     func title(for value: Int, russian: Bool = false) -> String {
+        if let labels, let index = values.firstIndex(of: value) { return (russian ? labels.ru : labels.en)[index] }
         if key == "inlineAngleUnit" {
             return value == SGInlineResults.AngleUnit.radians.rawValue ? (russian ? "Радианы" : "Radians") : (russian ? "Градусы" : "Degrees")
         }
@@ -52,6 +63,25 @@ struct SGExteraChoice {
         return values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        preset("iconPack", "appearance", "Значки разделов Vasyagram", "Vasyagram section icons", ["Обычные", "Заливка", "В круге"], ["Regular", "Filled", "Circled"]),
+        preset("customThemes", "appearance", "Тема разделов Vasyagram", "Vasyagram settings theme", ["Системная", "Светлая", "Тёмная"], ["System", "Light", "Dark"]),
+        preset("eventType", "appearance", "Сезонный значок Vasyagram", "Seasonal Vasyagram icon", ["Обычный", "Зима", "Праздник"], ["Default", "Winter", "Celebration"]),
+        preset("avatarCorners", "appearance", "Углы аватаров", "Avatar corners", ["По умолчанию", "Квадрат", "7", "14", "21", "Круг"], ["Default", "Square", "7", "14", "21", "Circle"], values: [0, 1, 7, 14, 21, 28]),
+        preset("sectionRadius", "appearance", "Радиус секций", "Section radius", ["Системный", "0", "8", "16", "24"], ["System", "0", "8", "16", "24"], values: [0, 1, 8, 16, 24]),
+        preset("dividerStyle", "appearance", "Разделители", "Dividers", ["Линии", "Скрытые", "Сегменты"], ["Lines", "Hidden", "Segments"]),
+        preset("titleText", "dialogs", "Заголовок", "Title", ["Чаты", "Vasyagram", "Имя пользователя", "Имя"], ["Chats", "Vasyagram", "Username", "First name"]),
+        preset("tabIcons", "dialogs", "Вкладки папок", "Folder tabs", ["Названия", "Значки и названия", "Значки"], ["Titles", "Icons and titles", "Icons"]),
+        preset("tabCounterMode", "dialogs", "Счётчики папок", "Folder badges", ["Все", "Со звуком", "Скрыть"], ["All", "Unmuted", "Hidden"]),
+        preset("glassOutlineStyle", "appearance", "Контур стекла", "Glass outline", ["Блик", "Сплошной", "Скрытый"], ["Glare", "Solid", "Hidden"]),
+        preset("headerBlurStyle", "appearance", "Фон заголовка", "Header blur", ["По умолчанию", "Размытие", "Затухание"], ["Default", "Blur", "Fade"]),
+        preset("stickerShape", "chats", "Форма стикеров", "Sticker shape", ["По умолчанию", "Квадрат", "Круг", "Как сообщение"], ["Default", "Square", "Circle", "Message"]),
+        preset("swipeActions", "chats", "Смахивание сообщения", "Message swipe", ["Ответить", "Копировать", "Переслать", "Перевести", "Ответ • Копия • Перевод", "Ответ • Пересылка • Избранное"], ["Reply", "Copy", "Forward", "Translate", "Reply • Copy • Translate", "Reply • Forward • Save"]),
+        preset("bottomButton", "chats", "Кнопка в канале", "Channel button", ["По умолчанию", "Уведомления", "Обсуждение", "Скрыть"], ["Default", "Notifications", "Discussion", "Hide"]),
+        preset("playerMode", "player", "При открытии", "Open player to", ["По умолчанию", "Обложка", "Текст", "Очередь"], ["Default", "Cover", "Lyrics", "Queue"]),
+        preset("lyricsProviders", "player", "Источник текстов", "Lyrics provider", ["LRCLIB", "LRC Mux", "LRCLIB → LRC Mux"], ["LRCLIB", "LRC Mux", "LRCLIB → LRC Mux"]),
+        preset("lyricsProgress", "player", "Подсветка текста", "Lyrics progress", ["Строка", "Заливка", "Без подсветки"], ["Line", "Fill", "Off"]),
+        preset("lyricsSubtitle", "player", "Подстрочник", "Lyrics subtitle", ["Следующая строка", "Предыдущая строка", "Скрыть"], ["Next line", "Previous line", "Hide"]),
+        preset("doNotUseProxy", "network", "Прямое подключение без прокси", "Connect directly without proxy", ["Никогда", "Мобильная сеть", "Wi-Fi", "Обе сети"], ["Never", "Cellular", "Wi-Fi", "Both networks"], values: [0, 2, 4, 6]),
         .init(key: "inlineAngleUnit", section: "inline", ru: "Единицы угла", en: "Angle units", values: SGInlineResults.AngleUnit.allCases.map { $0.rawValue }, read: { SGExteraSettings.inlineAngleUnit.rawValue }, write: { if let value = SGInlineResults.AngleUnit(rawValue: $0) { SGExteraSettings.inlineAngleUnit = value } }),
         .init(key: "inlineMeasureSystem", section: "inline", ru: "Система мер", en: "Measurement system", values: SGInlineResults.MeasureSystem.allCases.map { $0.rawValue }, read: { SGExteraSettings.inlineMeasureSystem.rawValue }, write: { if let value = SGInlineResults.MeasureSystem(rawValue: $0) { SGExteraSettings.inlineMeasureSystem = value } }),
         .init(key: "videoMessagesCamera", section: "media", ru: "Камера кружков", en: "Video-message camera", values: SGExteraSettings.VideoMessagesCamera.allCases.map { $0.rawValue }, read: { SGExteraSettings.videoMessagesCamera.rawValue }, write: { if let value = SGExteraSettings.VideoMessagesCamera(rawValue: $0) { SGExteraSettings.videoMessagesCamera = value } }),
@@ -87,6 +117,10 @@ struct SGExteraStringChoice {
 }
 
 struct SGExteraOption {
+    private static func toggle(_ key: String, _ section: String, _ ru: String, _ en: String, defaultValue: Bool = false) -> Self {
+        let path = "sg.extera." + key
+        return Self(key: key, section: section, ru: ru, en: en, read: { UserDefaults.standard.object(forKey: path) as? Bool ?? defaultValue }, write: { UserDefaults.standard.set($0, forKey: path) })
+    }
     let key: String
     let section: String
     let ru: String
@@ -94,6 +128,45 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        toggle("immersiveDrawerAnimation", "appearance", "Плавное открытие разделов Vasyagram", "Fade between Vasyagram sections"),
+        .init(key: "hideAllChats", section: "dialogs", ru: "Скрыть «Все чаты»", en: "Hide All Chats", read: { SGSimpleSettings.shared.allChatsHidden }, write: { SGSimpleSettings.shared.allChatsHidden = $0 }),
+        toggle("singleCornerRadius", "appearance", "Одинаковые углы форумов и чатов", "Match forum and chat corners"),
+        toggle("centerTitle", "dialogs", "Заголовок по центру", "Center title"),
+        toggle("hideFloatingButton", "dialogs", "Скрыть кнопку создания чата", "Hide compose button"),
+        toggle("hideDialogsSearchBar", "dialogs", "Скрыть строку поиска", "Hide search bar"),
+        toggle("squareFab", "dialogs", "Квадратная кнопка создания", "Square compose button"),
+        toggle("newFabStyle", "dialogs", "Плавающая кнопка создания", "Floating compose button"),
+        toggle("newLoadingStyle", "appearance", "Индикатор загрузки iOS", "iOS loading indicator"),
+        toggle("newSliderStyle", "appearance", "Контрастные ползунки", "High contrast sliders"),
+        toggle("newSwitchStyle", "appearance", "Метки переключателей", "Switch labels"),
+        toggle("newChatHeaderStyle", "appearance", "Крупный заголовок чата", "Large chat title"),
+        toggle("newNavigationBarStyle", "appearance", "Компактная навигация", "Compact navigation"),
+        toggle("newProfileActionsStyle", "profile", "Скруглённые действия", "Rounded profile actions"),
+        toggle("useSystemFonts", "appearance", "Системный шрифт", "System font"),
+        toggle("gooeyAvatarAnimation", "profile", "Пружинящая анимация аватара", "Spring avatar animation"),
+        toggle("glassMessageMenu", "menu", "Стеклянное меню сообщений", "Glass message menu"),
+        toggle("swipeActionsLoop", "chats", "Повторять действия при смахивании", "Loop swipe actions"),
+        toggle("swipeActionsReversed", "chats", "Обратный порядок действий", "Reverse action order"),
+        toggle("quickAdminShortcuts", "chats", "Быстрые действия администратора", "Quick admin shortcuts"),
+        toggle("enableAdBlock", "network", "Блокировать рекламу в браузере", "Block browser ads"),
+        toggle("disableNotificationDelay", "network", "Мгновенный показ баннеров в приложении", "Show in-app banners instantly"),
+        toggle("newPlayerStyle", "player", "Обновлённый плеер", "Restyled player"),
+        toggle("playerCoverColors", "player", "Цвета обложки", "Cover colors"),
+        toggle("playerMiniCoverColors", "player", "Цвета обложки в мини-плеере", "Mini player cover colors"),
+        toggle("lyricsOnline", "player", "Искать тексты онлайн", "Look up lyrics online"),
+        toggle("playerMotionCovers", "player", "Анимированные обложки", "Motion covers"),
+        toggle("playerSpotifyCanvas", "player", "Spotify Canvas из файла MP4", "Spotify Canvas from MP4"),
+        toggle("playerYandexCanvas", "player", "Яндекс Canvas из файла MP4", "Yandex Canvas from MP4"),
+        toggle("checkAppUpdates", "network", "Проверять сборки GitHub раз в сутки", "Check GitHub builds daily"),
+        toggle("pluginsPySdkAutoUpdate", "plugins", "Проверять обновления SDK iOS на GitHub", "Check GitHub for iOS SDK updates"),
+        toggle("pluginsPySdkBetaVersions", "plugins", "Учитывать изменения SDK до сборки", "Include unbuilt SDK changes"),
+        toggle("playerRhythmBackground", "player", "Пульсация фона", "Pulsing background"),
+        toggle("playerParticles", "player", "Частицы", "Particles"),
+        toggle("playerSpeedPitch", "player", "Менять тон со скоростью", "Change pitch with speed"),
+        toggle("pluginsDevMode", "plugins", "Режим разработчика", "Developer mode"),
+        toggle("pluginsUnknownSources", "plugins", "Разрешить сторонние скрипты", "Allow third-party scripts", defaultValue: true),
+        toggle("customSavePath", "export", "Запоминать папку экспорта истории", "Remember history export folder"),
+        toggle("pluginsStaticAnalysis", "plugins", "Анализ скриптов при импорте", "Analyze scripts on import", defaultValue: true),
         .init(key: "postprocessingWithAi", section: "speech", ru: "Пунктуация с Apple Intelligence", en: "Punctuation with Apple Intelligence", read: { SGSpeechSettings.postprocessingWithAi }, write: { SGSpeechSettings.postprocessingWithAi = $0 }),
         .init(key: "telegramAiEditor", section: "chats", ru: "ИИ-редактор Telegram", en: "Telegram AI editor", read: { SGExteraSettings.telegramAiEditor }, write: { SGExteraSettings.telegramAiEditor = $0 }),
         .init(key: "telegramAiSummaries", section: "chats", ru: "Пересказ сообщений", en: "Message summaries", read: { SGExteraSettings.telegramAiSummaries }, write: { SGExteraSettings.telegramAiSummaries = $0 }),
