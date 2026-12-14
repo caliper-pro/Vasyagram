@@ -18,6 +18,8 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         self.fixture = try StateSyncFixture(name: "local-feed")
         self.fixture.transaction { transaction in
             for group in [PeerGroupId.root, Namespaces.PeerGroup.archive] {
+                // Reading the list creates its initial hole lazily, including for the archive.
+                _ = transaction.getTopChatListEntries(groupId: group, count: 1)
                 for hole in transaction.allChatListHoles(groupId: group) {
                     transaction.replaceChatListHole(groupId: group, index: hole.index, hole: nil)
                 }
@@ -80,6 +82,8 @@ final class LocalChannelsFeedContextTests: XCTestCase {
     func testDeferredMarkAllAndChatReadsRespectCategoryAndArchive() {
         self.seed(self.a)
         self.seed(self.b, group: Namespaces.PeerGroup.archive)
+        let archived = self.fixture.transaction { $0.getPeerChatListIndex(self.b)?.0 } ?? nil
+        XCTAssertEqual(archived, Namespaces.PeerGroup.archive)
         var category = SGLocalFeedSettings()
         category.includeArchived = true
         XCTAssertTrue(category.saveCategory(id: nil, title: "Selected"))
@@ -109,10 +113,19 @@ final class LocalChannelsFeedContextTests: XCTestCase {
             self.fixture.storeMessage(peerId: self.a, id: id, timestamp: self.date + 1, authorId: self.a, text: "Photo", groupingKey: 7)
         }
         self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 10, count: 10)
+        XCTAssertEqual(self.fixture.holes(peerId: self.a), IndexSet(integersIn: 1 ... 7))
         let states = self.open()
         states.wait { $0.last?.entries.count == 2 }
         XCTAssertEqual(states.values.last?.entries.first?.messageIds.map(\.id), [9, 10])
         XCTAssertEqual(states.values.last?.unreadCount, 9)
+
+        // A fill can close the gap without returning any posts. The same IDs then describe the entire history.
+        self.fixture.removeAllHoles(peerId: self.a)
+        states.wait { $0.last?.entries.count == 2 && $0.last?.unreadCount == 2 }
+        self.fixture.transaction { transaction in
+            transaction.addHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... 7)
+        }
+        states.wait { $0.last?.entries.count == 2 && $0.last?.unreadCount == 9 }
         self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date, peerId: self.a, id: 8)) }
         states.wait { $0.last?.unreadCount == 1 }
         self.queue.sync { self.feed?.markAllRead() }

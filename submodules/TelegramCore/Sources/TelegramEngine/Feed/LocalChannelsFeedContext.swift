@@ -250,7 +250,9 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                 }
                 result.append(feedMessage)
             }
-            return (result, incomingMessages, view.earlierId == nil && !view.holeEarlier, view.isLoading || view.holeLater || view.laterId != nil)
+            // In an upper-bound view a short page can still be waiting for older history.
+            let isExhausted = view.earlierId == nil && !view.hasHolesInRange
+            return (result, incomingMessages, isExhausted, view.isLoading || view.holeLater || view.laterId != nil)
         }
     }
 
