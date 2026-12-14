@@ -123,8 +123,12 @@ public final class NewsScreen: ViewController {
         self.badgeDisposable.set(nil)
         self.tabBarItem.badgeValue = nil
         guard SGLocalFeedSettings.showUnreadCounter else { return }
+        let localOnly = self.localOnly
         self.badgeDisposable.set((self.addedFeed.state
         |> map { state -> Int in
+            if localOnly {
+                return state.unreadCount
+            }
             guard let readMark = state.readMaxPosition else { return state.entries.count }
             return state.entries.prefix(while: { $0.position > readMark }).count
         }

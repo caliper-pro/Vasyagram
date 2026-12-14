@@ -506,7 +506,7 @@
       "android_key": "showFeedUnreadCounter",
       "android_type": "BooleanPref",
       "status": "partial_iOS",
-      "ios_detail": "News tab counts loaded posts newer than the local read mark, one per album. The count is limited to the loaded window. Marks are separate per account and category.",
+      "ios_detail": "News tab counts unread posts across selected channels, including posts outside the visible feed window. It combines the per-account/category local read mark with each channel's live dialog read state; loaded albums count once. For history not loaded from Postbox, the channel unread-message count is used, so albums in that remainder may temporarily count as separate messages.",
       "implementation_paths": [
         "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsScreen.swift",
         "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift"
@@ -1778,7 +1778,7 @@
       "id": "feed",
       "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
-      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, named and hidden categories with separate read marks. Search and badge cover loaded posts. Android category emoji and unrestricted history coverage are pending. Device checks are pending."
+      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, named and hidden categories with separate read marks. The unread badge combines the local category read mark and live channel read state, and covers known history beyond the visible window; incomplete-history remainder uses the dialog unread-message count, so unseen albums may be counted as multiple messages. Android category emoji and unrestricted history coverage are pending. Device checks are pending."
     },
     {
       "id": "pillstack",

@@ -46,21 +46,39 @@ struct CachedForYouFeed: Codable, Equatable {
 
 /// The read mark of one feed, written by this session's reads and by `updateReadFeed` from other sessions.
 struct FeedReadState: Codable, Equatable {
-    var maxPosition: EngineFeedPosition
-}
+    // A local dialog may have a cloud id but no message from which to take a real date.
+    var maxPosition: EngineFeedPosition?
+    // Absent in older caches and server feeds. Store a flat array for Postbox's Codable adapter.
+    var channelReadIds: [MessageId]? = nil
 
-/// The state to store after a read mark arrives, or nil to keep the current one (it never moves back).
-func updatedFeedReadState(current: FeedReadState?, maxPosition: EngineFeedPosition) -> FeedReadState? {
-    guard let advanced = advancedFeedReadPosition(current: current?.maxPosition, candidate: maxPosition) else {
-        return nil
+    var readIdsByPeer: [PeerId: Int32] {
+        return Dictionary((self.channelReadIds ?? []).map { ($0.peerId, $0.id) }, uniquingKeysWith: max)
     }
-    return FeedReadState(maxPosition: advanced)
 }
 
-func applyFeedReadState(transaction: Transaction, filterId: Int32, maxPosition: EngineFeedPosition) {
+/// A delayed write from a previous window must never roll back the position or another channel's id.
+func updatedFeedReadState(current: FeedReadState?, maxPosition: EngineFeedPosition?, channelReadIds: [MessageId] = []) -> FeedReadState? {
+    var updated = current ?? FeedReadState(maxPosition: nil)
+    if let maxPosition, let advanced = advancedFeedReadPosition(current: updated.maxPosition, candidate: maxPosition) {
+        updated.maxPosition = advanced
+    }
+    if !channelReadIds.isEmpty {
+        var ids = updated.readIdsByPeer
+        for id in channelReadIds where id.namespace == Namespaces.Message.Cloud && id.id > 0 && id.id < Int32.max - 1 {
+            ids[id.peerId] = max(ids[id.peerId] ?? 0, id.id)
+        }
+        if !ids.isEmpty {
+            updated.channelReadIds = ids.map { MessageId(peerId: $0.key, namespace: Namespaces.Message.Cloud, id: $0.value) }.sorted()
+        }
+    }
+    guard updated != current, updated.maxPosition != nil || updated.channelReadIds != nil else { return nil }
+    return updated
+}
+
+func applyFeedReadState(transaction: Transaction, filterId: Int32, maxPosition: EngineFeedPosition?, channelReadIds: [MessageId] = []) {
     let entryId = feedReadStateEntryId(filterId: filterId)
     let current = transaction.retrieveItemCacheEntry(id: entryId)?.get(FeedReadState.self)
-    if let updated = updatedFeedReadState(current: current, maxPosition: maxPosition), let entry = CodableEntry(updated) {
+    if let updated = updatedFeedReadState(current: current, maxPosition: maxPosition, channelReadIds: channelReadIds), let entry = CodableEntry(updated) {
         transaction.putItemCacheEntry(id: entryId, entry: entry)
     }
 }
