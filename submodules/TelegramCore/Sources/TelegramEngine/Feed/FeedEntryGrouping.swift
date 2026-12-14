@@ -24,7 +24,8 @@ struct LocalFeedUnreadChannel {
     let peerId: PeerId
     let readState: CombinedPeerReadState?
     let posts: [FeedPageMessage]
-    let incomingMessages: [FeedPageMessage]
+    /// All loaded cloud messages, including outgoing, service and empty messages.
+    let history: [FeedPageMessage]
     let isHistoryComplete: Bool
     var dialogPosition: EngineFeedPosition?
     var hasNewerHole = false
@@ -35,7 +36,7 @@ struct LocalFeedUnreadChannel {
 
     // The history view is oldest first. Either it or the chat list can see an update first.
     var newestKnownPosition: EngineFeedPosition? {
-        return [self.dialogPosition, self.posts.last?.position, self.incomingMessages.last?.position].compactMap { $0 }.max()
+        return [self.dialogPosition, self.history.last?.position].compactMap { $0 }.max()
     }
 
     var newestKnownId: Int32 {
@@ -53,7 +54,7 @@ struct LocalFeedUnreadChannel {
             if let newest = self.newestKnownPosition, newest <= position {
                 id = newest.id
             } else {
-                id = self.incomingMessages.last(where: { $0.position <= position })?.id.id ?? 0
+                id = self.history.last(where: { $0.position <= position })?.id.id ?? 0
             }
         } else {
             return nil
@@ -89,11 +90,11 @@ func localFeedUnreadPostCount(channels: [LocalFeedUnreadChannel], readPosition: 
 
         let dialogUnread = Int(cloudState.count)
         var loadedUnread = 0
-        var loadedAfterMark = 0
-        for message in channel.incomingMessages where message.isIncoming {
-            if !readState.isIncomingMessageIndexRead(MessageIndex(id: message.id, timestamp: message.timestamp)) {
+        var knownAfterMark = 0
+        for message in channel.history {
+            if message.id.id > readId { knownAfterMark += 1 }
+            if message.isIncoming && !readState.isIncomingMessageIndexRead(MessageIndex(id: message.id, timestamp: message.timestamp)) {
                 loadedUnread += 1
-                if message.id.id > readId { loadedAfterMark += 1 }
             }
         }
         var albums = Set<Int64>()
@@ -108,11 +109,11 @@ func localFeedUnreadPostCount(channels: [LocalFeedUnreadChannel], readPosition: 
         // A mark inside a contiguous upper window covers the missing older tail. If the upper end
         // is missing too, the dialog may already contain new messages above the loaded range.
         guard !channel.isHistoryComplete, loadedUnread < dialogUnread else { continue }
-        if !channel.hasNewerHole, let oldest = channel.incomingMessages.first, covered(oldest.position) { continue }
+        if !channel.hasNewerHole, let oldest = channel.history.first, covered(oldest.position) { continue }
         var missing = dialogUnread - loadedUnread
         if readId > 0 {
-            // IDs can have gaps. This is an upper bound until actual messages and album keys arrive.
-            missing = min(missing, max(0, Int(newestId) - Int(readId) - loadedAfterMark))
+            // Every known ID occupies a slot, even if it contributes nothing to the unread count.
+            missing = min(missing, max(0, Int(newestId) - Int(readId) - knownAfterMark))
         }
         result += missing
     }

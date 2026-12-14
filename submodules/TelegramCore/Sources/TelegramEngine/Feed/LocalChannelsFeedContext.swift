@@ -71,8 +71,8 @@ private final class LocalFeedChannel {
     let disposable = MetaDisposable()
     /// Nil until its history view first arrives.
     var posts: [FeedPageMessage]?
-    /// Incoming cloud messages in the loaded range, including service messages filtered out of the feed.
-    var incomingMessages: [FeedPageMessage] = []
+    /// Preserve the complete ID range before filtering out non-posts.
+    var history: [FeedPageMessage] = []
     var hasNewerHole = true
     /// The view reaches the channel's first post: nothing older is left to load.
     var isExhausted = false
@@ -211,12 +211,12 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             let channel = LocalFeedChannel()
             self.channels[peerId] = channel
             channel.disposable.set((self.channelPosts(peerId: peerId, count: self.postsPerChannel)
-            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, incomingMessages, isExhausted, hasNewerHole in
+            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, history, isExhausted, hasNewerHole in
                 guard let self, let channel else {
                     return
                 }
                 channel.posts = posts
-                channel.incomingMessages = incomingMessages
+                channel.history = history
                 channel.isExhausted = isExhausted
                 channel.hasNewerHole = hasNewerHole
                 self.postsUpdated()
@@ -230,7 +230,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         return self.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: true, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [])
         |> map { view, _, _ -> ([FeedPageMessage], [FeedPageMessage], Bool, Bool) in
             var result: [FeedPageMessage] = []
-            var incomingMessages: [FeedPageMessage] = []
+            var history: [FeedPageMessage] = []
             for entry in view.entries {
                 let message = entry.message
                 guard message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0 else {
@@ -238,9 +238,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                 }
                 let isIncoming = !message.flags.intersection(.IsIncomingMask).isEmpty
                 let feedMessage = FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey, isIncoming: isIncoming)
-                if isIncoming {
-                    incomingMessages.append(feedMessage)
-                }
+                history.append(feedMessage)
                 // Service messages (a pinned post, a changed photo) are no posts; nor is an empty message.
                 if message.media.contains(where: { $0 is TelegramMediaAction }) {
                     continue
@@ -252,7 +250,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             }
             // In an upper-bound view a short page can still be waiting for older history.
             let isExhausted = view.earlierId == nil && !view.hasHolesInRange
-            return (result, incomingMessages, isExhausted, view.isLoading || view.holeLater || view.laterId != nil)
+            return (result, history, isExhausted, view.isLoading || view.holeLater || view.laterId != nil)
         }
     }
 
@@ -262,7 +260,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             let peerId = candidate.channel.id
             let channel = self.channels[peerId]
             let hasNewerHole = channel?.hasNewerHole ?? true
-            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], incomingMessages: channel?.incomingMessages ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole)
+            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], history: channel?.history ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole)
         }
     }
 
