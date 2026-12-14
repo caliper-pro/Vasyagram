@@ -552,7 +552,7 @@ final class MutableMessageHistoryView: MutablePostboxView {
         
         switch self.state {
         case let .loading(loadingState):
-            for (key, holeOperations) in transaction.currentPeerHoleOperations {
+            for (key, holeOperations) in transaction.currentPeerHoleOperations where self.namespaces.contains(key.namespace) {
                 var matchesSpace = false
                 if !isExternal {
                     switch key.space {
@@ -741,7 +741,7 @@ final class MutableMessageHistoryView: MutablePostboxView {
                 break
             }
             
-            for (key, holeOperations) in transaction.currentPeerHoleOperations {
+            for (key, holeOperations) in transaction.currentPeerHoleOperations where self.namespaces.contains(key.namespace) {
                 if key.threadId != currentThreadId {
                     continue
                 }
@@ -1037,7 +1037,7 @@ final class MutableMessageHistoryView: MutablePostboxView {
                 space = .everywhere
             }
             
-            for key in transaction.currentPeerHoleOperations.keys {
+            for key in transaction.currentPeerHoleOperations.keys where self.namespaces.contains(key.namespace) {
                 if holePeerIdsSet.contains(key.peerId) && threadId == key.threadId && key.space == space {
                     hasChanges = true
                 }
@@ -1278,6 +1278,9 @@ public final class MessageHistoryView: PostboxView {
     public let laterId: MessageIndex?
     public let holeEarlier: Bool
     public let holeLater: Bool
+    /// Includes a gap just beyond the last available entry when the requested range is not full.
+    /// Such a gap can be sampled for filling without clipping any entry at either edge.
+    public let hasHolesInRange: Bool
     public let entries: [MessageHistoryEntry]
     public let maxReadIndex: MessageIndex?
     public let fixedReadStates: MessageHistoryViewReadState?
@@ -1298,6 +1301,7 @@ public final class MessageHistoryView: PostboxView {
         self.laterId = nil
         self.holeEarlier = holeEarlier
         self.holeLater = holeLater
+        self.hasHolesInRange = holeEarlier || holeLater
         self.entries = entries
         self.maxReadIndex = nil
         self.fixedReadStates = nil
@@ -1340,6 +1344,7 @@ public final class MessageHistoryView: PostboxView {
             entries = loadingEntries
             self.holeEarlier = true
             self.holeLater = true
+            self.hasHolesInRange = true
             self.earlierId = nil
             self.laterId = nil
             self.isLoadingEarlier = true
@@ -1357,6 +1362,7 @@ public final class MessageHistoryView: PostboxView {
             }
             self.holeEarlier = state.holesToLower
             self.holeLater = state.holesToHigher
+            self.hasHolesInRange = state.holesToLower || state.holesToHigher || state.hole != nil
             if state.entries.isEmpty && state.hole != nil {
                 isLoading = true
             }
@@ -1613,6 +1619,7 @@ public final class MessageHistoryView: PostboxView {
         self.laterId = nil
         self.holeEarlier = true
         self.holeLater = true
+        self.hasHolesInRange = true
         self.entries = entries
         self.maxReadIndex = nil
         self.fixedReadStates = base.fixedReadStates
@@ -1634,6 +1641,7 @@ public final class MessageHistoryView: PostboxView {
         self.laterId = base.laterId
         self.holeEarlier = base.holeEarlier
         self.holeLater = base.holeLater
+        self.hasHolesInRange = base.hasHolesInRange
         self.entries = base.entries
         self.fixedReadStates = combinedReadStates
         self.transientReadStates = transientReadStates

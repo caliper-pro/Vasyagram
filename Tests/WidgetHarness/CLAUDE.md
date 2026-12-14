@@ -45,7 +45,7 @@ From the worktree root:
 BZL=./build-input/bazel-9.2.0-darwin-arm64
 CACHE=--disk_cache=$HOME/telegram-bazel-cache
 $BZL build $CACHE --ios_multi_cpus=sim_arm64 //Tests/WidgetHarness:WidgetHarness
-$BZL test $CACHE //Tests/WidgetHarness:WidgetHarnessTests      # Tier 1, in the app process (iPhone 17 / 26.5)
+$BZL test $CACHE //Tests/WidgetHarness:WidgetHarnessTests      # Tier 1, in the app process (iPhone 18 Pro / 27.0)
 $BZL test $CACHE //Tests/WidgetHarness:WidgetHarnessUITests    # Tier 2, XCUITest (iPhone 18 Pro / 27.0)
 ```
 
@@ -71,6 +71,7 @@ One leading dash (`--widget-set` is ignored silently).
 | `-widget-set` | `conformance` (widget-sandbox v0.5.0's `channel.json`, with the reference pictures), `corpus`, `fixture` (`Fixtures/*.html`; `Fixtures/resize/` only by `-widget-posts`) | `conformance` |
 | `-widget-post` | a part of a widget path; only matching posts | all |
 | `-widget-posts` | whole widget paths, comma-separated: only these posts, in this order (oldest first), e.g. `fixture/tall-box.html,fixture/resize/grow-top.html` | all |
+| `-widget-manual-start` | use the app's tap-to-start default. Without this flag the harness registers auto-run on every process launch, including restored scenes. | absent |
 | `-widget-kill-switch` | `on` (the app config's `ios_killswitch_disable_message_widgets` engaged: every widget a pill) | `off` |
 | `-widget-anchors` | `<W>x<H>`, overriding every post's anchors | the post's |
 | `-widget-caption` | `off` (the widget alone in its bubble: its corners, the tail, the date over it) | on |
@@ -101,8 +102,8 @@ contextMenuEnded fixture/open-link.html
 
 - The size is the widget area's (the clip view, or the pill); the `@x,y` is its centre in the window's coordinates,
   which a Tier 2 test taps (the root view sits about 10 pt off them inside the system's presentation views; aim for
-  text needs the window's). A widget reports its height after its boot: wait for the readout to leave the 160 pt
-  placeholder (`x160 `) before aiming inside a widget.
+  text needs the window's). Before aiming inside a widget, wait for its own bubble line to say `widget` at its
+  reported height. The 160 pt boot height and the manual-start button (60 pt plus any date inset) are temporary.
 - The state is `widget` (a live `MessageWidgetView` is attached), `pill` (the unsupported pill) or `placeholder`.
 - `+caption`: the bubble holds another content node (the caption's text); ` +share`: the chat's share button sits
   beside the bubble (never, for a widget); ` pressed`: its context gesture's press (the shrink while it waits for a long press) is on.

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Acceptance checks for the iOS port, not test results. GitHub Actions check runs host-level Swift feature tests; full iOS compilation and simulator/device UI checks are still pending.",
+  "note": "Acceptance scenarios for the iOS port; each check below tracks its own status. The portable plugin simulator suite passed in GitHub Actions run 49216080036, but that does not mark unrelated feature checks as passed.",
   "checks": [
     {
       "id": "account_export_scope",

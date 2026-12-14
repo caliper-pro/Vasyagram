@@ -906,16 +906,12 @@ struct HistoryViewHoles {
     var holesBySpace: [PeerIdAndNamespace: IndexSet]
     
     mutating func insertHole(space: PeerIdAndNamespace, range: ClosedRange<MessageId.Id>) -> Bool {
-        if self.holesBySpace[space] == nil {
-            self.holesBySpace[space] = IndexSet()
-        }
         let intRange = Int(range.lowerBound) ... Int(range.upperBound)
-        if self.holesBySpace[space]!.contains(integersIn: intRange) {
-            self.holesBySpace[space]!.insert(integersIn: intRange)
-            return true
-        } else {
+        if self.holesBySpace[space]?.contains(integersIn: intRange) == true {
             return false
         }
+        self.holesBySpace[space, default: IndexSet()].insert(integersIn: intRange)
+        return true
     }
     
     mutating func removeHole(space: PeerIdAndNamespace, range: ClosedRange<MessageId.Id>) -> Bool {

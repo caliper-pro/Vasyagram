@@ -193,6 +193,9 @@ paths += [
 paths += [
     "Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift",
     "mod-tools/tests/SGLocalFeedSettingsTests.swift",
+    "submodules/Postbox/Sources/MessageHistoryView.swift",
+    "submodules/Postbox/Sources/MessageHistoryViewState.swift",
+    "submodules/Postbox/Tests/MessageHistoryViewHoleTests.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedEntryGrouping.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedCache.swift",
