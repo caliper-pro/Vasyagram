@@ -99,6 +99,68 @@ final class FeedEntryGroupingTests: XCTestCase {
         XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: EngineFeedPosition(date: 100, peerId: self.channelA, id: 100)), 0)
     }
 
+    func testStoredHistoryCountsAnAlbumAcrossTheWindowAndBothReadEdges() {
+        let stored = LocalFeedStoredHistory()
+        let album = [Int32(1), 2, 3].map { self.message(self.channelA, $0, date: 20, group: 7) }
+        let latest = self.message(self.channelA, 4, date: 21)
+        for message in (album + [latest]).reversed() {
+            stored.update(id: message.id.id, message: message, isPost: true)
+        }
+        let state = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 1, maxOutgoingReadId: 0, maxKnownId: 4, count: 3, markedUnread: false))])
+        let channel = LocalFeedUnreadChannel(peerId: self.channelA, readState: state, posts: [latest], history: [latest], isHistoryComplete: false, storedHistory: stored)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: nil), 2)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: album[1].position), 2)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: album[2].position), 1)
+        XCTAssertEqual(channel.readId(upTo: album[1].position, markAll: false), album[1].id)
+        stored.update(id: 3, message: nil, isPost: false)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: album[1].position), 1)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: nil), 2)
+        stored.update(id: 2, message: self.message(self.channelA, 2, date: 20), isPost: false)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: nil), 1)
+    }
+
+    func testStoredHistoryRestrictsTheRemainderToUnoccupiedHolesAboveBothMarks() {
+        let stored = LocalFeedStoredHistory()
+        var holes = IndexSet(integersIn: 1 ... 7)
+        holes.insert(integersIn: 11 ... 15)
+        stored.updateHoles(holes)
+        let outgoing = FeedPageMessage(id: MessageId(peerId: self.channelA, namespace: Namespaces.Message.Cloud, id: 12), timestamp: 12, groupingKey: nil, isIncoming: false)
+        stored.update(id: 12, message: outgoing, isPost: true)
+        stored.update(id: 13, message: self.message(self.channelA, 13, date: 13), isPost: false)
+        stored.update(id: 14, message: self.message(self.channelA, 14, date: 14, group: 8), isPost: true)
+        stored.update(id: 15, message: self.message(self.channelA, 15, date: 15, group: 8), isPost: true)
+        // Only 6, 7 and 11 are unoccupied. IDs 8 ... 10 are known absent, even with a stale dialog count.
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 0, newestId: 15, dialogUnread: 9), 4)
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 7, newestId: 15, dialogUnread: 9), 2)
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 11, newestId: 15, dialogUnread: 9), 1)
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 0, newestId: 15, dialogUnread: 3), 1)
+        stored.updateHoles([])
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 0, newestId: 15, dialogUnread: 9), 1)
+        stored.updateHoles(holes)
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 0, newestId: 15, dialogUnread: 9), 4)
+        stored.update(id: 12, message: nil, isPost: false)
+        XCTAssertEqual(stored.unreadCount(chatReadId: 5, feedReadId: 0, newestId: 15, dialogUnread: 9), 5)
+    }
+
+    func testStoredHistoryFindsSparseDatedMarksAndKeepsLateSameSecondPosts() {
+        let stored = LocalFeedStoredHistory()
+        let first = self.message(self.channelA, 400, date: 9)
+        let second = self.message(self.channelA, 10_000, date: 10)
+        let late = self.message(self.channelA, 10_001, date: 10)
+        let last = self.message(self.channelA, 2_000_000, date: 12)
+        for message in [first, second, late, last] {
+            stored.update(id: message.id.id, message: message, isPost: true)
+        }
+        let mark = EngineFeedPosition(date: 10, peerId: self.channelB, id: 1)
+        XCTAssertEqual(stored.readId(peerId: self.channelA, upTo: mark, after: 0), 10_001)
+        XCTAssertEqual(stored.readId(peerId: self.channelA, upTo: mark, after: 10_000), 10_000)
+        XCTAssertEqual(stored.readId(peerId: self.channelA, upTo: first.position, after: 0), 400)
+        let state = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 2_000_000, count: 4, markedUnread: false))])
+        let channel = LocalFeedUnreadChannel(peerId: self.channelA, readState: state, posts: [last], history: [last], isHistoryComplete: false, storedHistory: stored)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: mark, readIdsByPeer: [self.channelA: 10_000]), 2)
+        XCTAssertEqual(localFeedUnreadPostCount(channels: [channel], readPosition: mark), 1)
+    }
+
     func testUnreadCounterKeepsCategoryReadPositionsIndependent() {
         let posts = (1 ... 10).map { self.message(self.channelA, Int32($0), date: Int32($0)) }
         let state = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 10, count: 10, markedUnread: false))])

@@ -20,6 +20,92 @@ struct FeedPageMessage: Equatable {
     }
 }
 
+/// ID-based cloud history, independent of the small, date-ordered window used for rendering.
+/// Only the last post ID of each album contributes, even across a scan page or a read boundary.
+final class LocalFeedStoredHistory {
+    private var dates: [Int32: Int32] = [:]
+    private var groups: [Int32: Int64] = [:]
+    private var albums: [Int64: Set<Int32>] = [:]
+    private var incoming = IndexSet()
+    private var posts = IndexSet()
+    private var known = IndexSet()
+    private var missing = IndexSet()
+    private var holes = IndexSet()
+
+    func updateHoles(_ holes: IndexSet) {
+        guard self.holes != holes else { return }
+        self.holes = holes
+        // Randomly fetched messages can still lie in a Postbox hole.
+        self.missing = holes.subtracting(self.known)
+    }
+
+    func update(id: Int32, message: FeedPageMessage?, isPost: Bool) {
+        let index = Int(id)
+        self.posts.remove(index)
+        if let previous = self.groups.removeValue(forKey: id) {
+            self.albums[previous]?.remove(id)
+            if let last = self.albums[previous]?.max() {
+                self.posts.insert(Int(last))
+            } else {
+                self.albums.removeValue(forKey: previous)
+            }
+        }
+        self.incoming.remove(index)
+        guard let message else {
+            self.dates.removeValue(forKey: id)
+            self.known.remove(index)
+            if self.holes.contains(index) { self.missing.insert(index) }
+            return
+        }
+        self.known.insert(index)
+        self.missing.remove(index)
+        self.dates[id] = message.timestamp
+        guard message.isIncoming else { return }
+        self.incoming.insert(index)
+        guard isPost else { return }
+        if let group = message.groupingKey {
+            self.groups[id] = group
+            if let last = self.albums[group]?.max() { self.posts.remove(Int(last)) }
+            self.albums[group, default: []].insert(id)
+            self.posts.insert(Int(self.albums[group]!.max()!))
+        } else {
+            self.posts.insert(index)
+        }
+    }
+
+    /// Cloud channel IDs advance in publication order. Find the dated edge of an older mark
+    /// without walking the whole stored range on each scroll, including when IDs are sparse.
+    func readId(peerId: PeerId, upTo position: EngineFeedPosition, after readId: Int32) -> Int32 {
+        var lower = Int(readId)
+        var upper = self.known.last ?? 0
+        while lower < upper {
+            let middle = lower + (upper - lower + 1) / 2
+            guard let id = self.known.integerGreaterThanOrEqualTo(middle), id <= upper,
+                  let date = self.dates[Int32(id)] else {
+                upper = middle - 1
+                continue
+            }
+            let covered = date == position.date && readId > 0 ? false : EngineFeedPosition(date: date, peerId: peerId, id: Int32(id)) <= position
+            if covered {
+                lower = id
+            } else {
+                upper = middle - 1
+            }
+        }
+        return Int32(lower)
+    }
+
+    func unreadCount(chatReadId: Int32, feedReadId: Int32, newestId: Int32, dialogUnread: Int) -> Int {
+        let start = Int(max(0, chatReadId)) + 1
+        let end = Int(newestId) + 1
+        let firstUnread = max(start, Int(feedReadId) + 1)
+        guard firstUnread < end else { return 0 }
+        let posts = self.posts.count(in: firstUnread ..< end)
+        let remainder = max(0, dialogUnread - self.incoming.count(in: start ..< end))
+        return min(dialogUnread, posts + min(remainder, self.missing.count(in: firstUnread ..< end)))
+    }
+}
+
 struct LocalFeedUnreadChannel {
     let peerId: PeerId
     let readState: CombinedPeerReadState?
@@ -29,6 +115,7 @@ struct LocalFeedUnreadChannel {
     let isHistoryComplete: Bool
     var dialogPosition: EngineFeedPosition?
     var hasNewerHole = false
+    var storedHistory: LocalFeedStoredHistory?
 
     var cloudState: PeerReadState? {
         return self.readState?.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1
@@ -54,7 +141,7 @@ struct LocalFeedUnreadChannel {
             if let newest = self.newestKnownPosition, newest <= position {
                 id = newest.id
             } else {
-                id = self.history.last(where: { $0.position <= position })?.id.id ?? 0
+                id = self.history.last(where: { $0.position <= position })?.id.id ?? self.storedHistory?.readId(peerId: self.peerId, upTo: position, after: 0) ?? 0
             }
         } else {
             return nil
@@ -89,6 +176,11 @@ func localFeedUnreadPostCount(channels: [LocalFeedUnreadChannel], readPosition: 
         if let newest = channel.newestKnownPosition, newest.id >= newestId && covered(newest) { continue }
 
         let dialogUnread = Int(cloudState.count)
+        if let stored = channel.storedHistory, case let .idBased(chatReadId, _, _, _, _) = cloudState {
+            let edge = readPosition.map { stored.readId(peerId: channel.peerId, upTo: $0, after: readId) } ?? readId
+            result += stored.unreadCount(chatReadId: chatReadId, feedReadId: edge, newestId: newestId, dialogUnread: dialogUnread)
+            continue
+        }
         var loadedUnread = 0
         var knownAfterMark = 0
         for message in channel.history {

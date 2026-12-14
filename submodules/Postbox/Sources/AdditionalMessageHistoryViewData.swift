@@ -12,6 +12,8 @@ public enum AdditionalMessageHistoryViewData: Equatable {
     case peer(PeerId)
     case peerIsContact(PeerId)
     case message(MessageId)
+    /// Also notify this view about changes outside its visible history window.
+    case historyChanges(peerId: PeerId, namespace: MessageId.Namespace)
 }
 
 public enum AdditionalMessageHistoryViewDataEntry {
@@ -26,4 +28,7 @@ public enum AdditionalMessageHistoryViewDataEntry {
     case peerIsContact(PeerId, Bool)
     case peer(PeerId, Peer?)
     case message(MessageId, [Message])
+    /// Changed stored messages since the previous sample. Nil requests a fresh snapshot on
+    /// subscription or after an external write. An empty set can still accompany a hole change.
+    case historyChanges(peerId: PeerId, namespace: MessageId.Namespace, ids: Set<MessageId>?)
 }

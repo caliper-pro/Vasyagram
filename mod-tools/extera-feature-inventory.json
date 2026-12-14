@@ -506,10 +506,14 @@
       "android_key": "showFeedUnreadCounter",
       "android_type": "BooleanPref",
       "status": "partial_iOS",
-      "ios_detail": "News tab counts unread posts across selected channels, including posts outside the visible feed window. It combines the per-account/category local read mark with each channel's live dialog read state; loaded albums count once. For history not loaded from Postbox, the channel unread-message count is used, so albums in that remainder may temporarily count as separate messages.",
+      "ios_detail": "News combines the chat and account-local category read marks. An initial dialog estimate is refined by scanning stored unread cloud messages beyond the visible window. Albums count once per channel, excluding outgoing, service and empty messages. Only unoccupied IDs in Postbox holes above both marks can contribute the remaining dialog count. Albums still missing from the device may temporarily count as separate messages.",
       "implementation_paths": [
         "submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsScreen.swift",
-        "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift"
+        "submodules/TelegramCore/Sources/TelegramEngine/Feed/LocalChannelsFeedContext.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedEntryGrouping.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Feed/FeedCache.swift",
+        "submodules/Postbox/Sources/MessageHistoryView.swift",
+        "submodules/Postbox/Sources/Postbox.swift"
       ]
     },
     {
@@ -1778,7 +1782,7 @@
       "id": "feed",
       "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
-      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, named and hidden categories with separate read marks. The unread badge combines the local category read mark and live channel read state, and covers known history beyond the visible window; incomplete-history remainder uses the dialog unread-message count, so unseen albums may be counted as multiple messages. Android category emoji and unrestricted history coverage are pending. Device checks are pending."
+      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, named and hidden categories with separate read marks. The badge tracks edits, deletions, regrouping and changes in stored history outside the visible window. Only unoccupied gaps use an estimate from the dialog. Android category emoji and unrestricted history coverage are pending. Device checks are pending."
     },
     {
       "id": "pillstack",
