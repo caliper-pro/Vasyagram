@@ -289,6 +289,12 @@ paths += [
     "submodules/TelegramUI/Sources/OverlayAudioPlayerControllerNode.swift",
     "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift",
 ]
+paths += [
+    "submodules/Display/Source/TransformImageNode.swift",
+    "submodules/TelegramUI/Sources/MediaManager.swift",
+    "submodules/TelegramBaseController/Sources/MediaNavigationAccessoryHeaderNode.swift",
+    "submodules/TelegramUI/Components/MediaPlaybackHeaderPanelComponent/Sources/MediaNavigationAccessoryHeaderNode.swift",
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

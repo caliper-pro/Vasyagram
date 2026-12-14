@@ -345,7 +345,7 @@ final class BrowserWebContent: UIView, BrowserContent, WKNavigationDelegate, WKU
         self.webView.alpha = 0.0
         
         if let request {
-            if UserDefaults.standard.bool(forKey: "sg.extera.enableAdBlock"), !request.url!.isFileURL {
+            if UserDefaults.standard.bool(forKey: "sg.extera.enableAdBlock"), request.url?.isFileURL == false {
                 let rules = #"[{"trigger":{"url-filter":"^https?://([^/]+\\.)?(doubleclick\\.net|googlesyndication\\.com|adservice\\.google\\.com|amazon-adsystem\\.com|adnxs\\.com|taboola\\.com|outbrain\\.com)/","load-type":["third-party"]},"action":{"type":"block"}}]"#
                 WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "Vasyagram.BrowserAds.1", encodedContentRuleList: rules) { [weak self] list, _ in
                     guard let self else { return }

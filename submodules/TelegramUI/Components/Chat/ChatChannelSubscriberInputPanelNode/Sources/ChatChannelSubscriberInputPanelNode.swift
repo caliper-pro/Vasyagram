@@ -164,9 +164,9 @@ private func actionForPeer(context: AccountContext, peer: EnginePeer, interfaceS
                         return .join
                     }
                 case .member:
-                    if case .broadcast = channel.info, interfaceState.peerDiscussionId != nil {
+                    if case .broadcast = channel.info {
                         switch UserDefaults.standard.integer(forKey: "sg.extera.bottomButton") {
-                        case 2: return .linkedDiscussion
+                        case 2 where interfaceState.peerDiscussionId != nil: return .linkedDiscussion
                         case 3: return nil
                         default: break
                         }
@@ -898,6 +898,7 @@ public final class ChatChannelSubscriberInputPanelNode: ChatInputPanelNode {
         }
         
         var centerAction: (title: String, isAccent: Bool)?
+        self.action = nil
         if let context = self.context, let peer = interfaceState.renderedPeer?.peer, let action = actionForPeer(context: context, peer: EnginePeer(peer), interfaceState: interfaceState, isJoining: self.isJoining, pending: self.pending, isMuted: interfaceState.peerIsMuted) {
             self.action = action
             let (title, _) = titleAndColorForAction(action, theme: interfaceState.theme, strings: interfaceState.strings)

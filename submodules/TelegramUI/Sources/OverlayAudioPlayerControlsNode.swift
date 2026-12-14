@@ -367,18 +367,9 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
         self.coverTint.isUserInteractionEnabled = false
         self.addSubnode(self.coverTint)
         let settings = UserDefaults.standard
-        if settings.bool(forKey: "sg.extera.playerCoverColors") || settings.bool(forKey: "sg.extera.playerMiniCoverColors") || settings.bool(forKey: "sg.extera.playerRhythmBackground") {
+        if settings.bool(forKey: "sg.extera.playerCoverColors") || settings.bool(forKey: "sg.extera.playerRhythmBackground") {
             self.albumArtNode.imageUpdated = { [weak self] image in
-                guard let self else { return }
-                guard let image = image?.cgImage else { self.coverTint.backgroundColor = nil; return }
-                var pixel = [UInt8](repeating: 0, count: 4)
-                pixel.withUnsafeMutableBytes { bytes in
-                    let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-                    context?.interpolationQuality = .medium
-                    context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-                }
-                let color = UIColor(red: CGFloat(pixel[0])/255, green: CGFloat(pixel[1])/255, blue: CGFloat(pixel[2])/255, alpha: 0.24)
-                self.coverTint.backgroundColor = color
+                self?.coverTint.backgroundColor = PlaybackCoverTint.color(image)
             }
         }
                 
@@ -512,7 +503,6 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 strongSelf.rateButton.isHidden = rateButtonIsHidden
                 
                 strongSelf.currentPosition = value.status.timestamp
-                strongSelf.updateLyricPosition()
             } else {
                 strongSelf.playPauseButton.isEnabled = false
                 strongSelf.backwardButton.isEnabled = false
@@ -521,7 +511,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 displayData = nil
             }
             
-            if strongSelf.displayData != displayData {
+            if itemUpdated || strongSelf.displayData != displayData {
                 strongSelf.displayData = displayData
                 strongSelf.lyricsTask?.cancel()
                 strongSelf.lyricsGeneration += 1
@@ -550,9 +540,13 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                             }
                     }
                 } else {
+                    strongSelf.currentFileReference = nil
+                    strongSelf.currentAlbumArtInitialized = false
                     strongSelf.scrubberNode.bufferingStatus = nil
                 }
                 strongSelf.updateLabels(transition: .immediate)
+            } else {
+                strongSelf.updateLyricPosition()
             }
             
             if let (_, valueOrLoading, _) = value, case let .state(value) = valueOrLoading, let source = value.item.playbackData?.source {
@@ -870,7 +864,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             if self.openCoverOnLoad, let albumArt, let file = self.currentFileReference {
                 self.openCoverOnLoad = false
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.currentAlbumArt == albumArt else { return }
+                    guard let self, self.currentAlbumArt == albumArt, self.currentFileReference?.media.fileId == file.media.fileId else { return }
                     self.requestAlbumArtDisplay?((file, albumArt))
                 }
             }
@@ -971,8 +965,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
         applyAlbumArt()
         let albumArtFrame = CGRect(origin: CGPoint(x: leftInset + sideInset, y: infoVerticalOrigin - 3.0), size: albumArtSize)
         transition.updateFrame(node: self.albumArtNode, frame: albumArtFrame)
-        let mini = style.bool(forKey: "sg.extera.playerMiniCoverColors") && !style.bool(forKey: "sg.extera.playerCoverColors")
-        self.coverTint.frame = CGRect(x: 0, y: 0, width: width, height: mini ? infoVerticalOrigin + 58 : panelHeight)
+        self.coverTint.frame = CGRect(x: 0, y: 0, width: width, height: panelHeight)
         if !UIAccessibility.isReduceMotionEnabled, self.currentIsPaused == false {
             if style.bool(forKey: "sg.extera.playerMotionCovers"), self.albumArtNode.layer.animation(forKey: "sg.motion") == nil {
                 let rotation = CABasicAnimation(keyPath: "transform.rotation.z")

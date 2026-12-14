@@ -446,10 +446,13 @@
       "android_key": "playerMiniCoverColors",
       "android_type": "BooleanPref",
       "status": "partial_iOS",
-      "ios_detail": "Tint limited to the playback metadata strip. No global minimized bar tint.",
+      "ios_detail": "Both minimized audio headers use a single average tint from Now Playing artwork. No multi-color palette.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
-        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+        "submodules/Display/Source/TransformImageNode.swift",
+        "submodules/TelegramUI/Sources/MediaManager.swift",
+        "submodules/TelegramBaseController/Sources/MediaNavigationAccessoryHeaderNode.swift",
+        "submodules/TelegramUI/Components/MediaPlaybackHeaderPanelComponent/Sources/MediaNavigationAccessoryHeaderNode.swift"
       ]
     },
     {

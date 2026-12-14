@@ -330,6 +330,7 @@ public final class MediaManagerImpl: NSObject, MediaManager {
         |> distinctUntilChanged(isEqual: { $0?.0 === $1?.0 && $0?.1 == $1?.1 })
         |> mapToSignal { value -> Signal<UIImage?, NoError> in
             if let (account, value) = value {
+                PlaybackCoverTint.miniPlayer.set(nil)
                 return playerAlbumArt(engine: TelegramEngine(account: account), fileReference: value.fullSizeResource.file, albumArt: value, thumbnail: false)
                 |> map { generator -> UIImage? in
                     let arguments = TransformImageArguments(corners: ImageCorners(), imageSize: CGSize(width: 640, height: 640), boundingSize: CGSize(width: 640, height: 640), intrinsicInsets: .zero)
@@ -339,6 +340,7 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                 return .single(nil)
             }
         } |> deliverOnMainQueue).startStrict(next: { image in
+            PlaybackCoverTint.miniPlayer.set(UserDefaults.standard.bool(forKey: "sg.extera.playerMiniCoverColors") ? PlaybackCoverTint.color(image) : nil)
             if var nowPlayingInfo = baseNowPlayingInfo {
                 if let image = image {
                     if #available(iOSApplicationExtension 10.0, iOS 10.0, *) {

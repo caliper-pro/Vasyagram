@@ -5,6 +5,23 @@ import SwiftSignalKit
 import AVFoundation
 import UIKitRuntimeUtils
 
+public enum PlaybackCoverTint {
+    public static let miniPlayer = ValuePromise<UIColor?>(nil)
+
+    public static func color(_ image: UIImage?) -> UIColor? {
+        guard let image = image?.cgImage else { return nil }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+            context?.interpolationQuality = .high
+            context?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        guard pixel[3] > 0 else { return nil }
+        let alpha = CGFloat(pixel[3])
+        return UIColor(red: CGFloat(pixel[0]) / alpha, green: CGFloat(pixel[1]) / alpha, blue: CGFloat(pixel[2]) / alpha, alpha: 0.24)
+    }
+}
+
 public struct TransformImageNodeContentAnimations: OptionSet {
     public var rawValue: Int32
     
