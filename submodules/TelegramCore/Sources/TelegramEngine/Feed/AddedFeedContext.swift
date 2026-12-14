@@ -135,7 +135,7 @@ private final class AddedFeedContextImpl: AddedFeedContextSource {
             guard let self, let readState = (views.views[readStateKey] as? CachedItemView)?.value?.get(FeedReadState.self) else {
                 return
             }
-            if let advanced = advancedFeedReadPosition(current: self.state.readMaxPosition, candidate: readState.maxPosition) {
+            if let position = readState.maxPosition, let advanced = advancedFeedReadPosition(current: self.state.readMaxPosition, candidate: position) {
                 self.state.readMaxPosition = advanced
                 self.pushState()
             }
@@ -406,6 +406,8 @@ public final class AddedFeedContext {
         public var hasNewer: Bool
         public var hasOlder: Bool
         public var readMaxPosition: EngineFeedPosition?
+        /// Unread local feed posts across selected channels, including posts outside the screen window.
+        public var unreadCount: Int = 0
         public var newestKnownPosition: EngineFeedPosition?
         public var isLoadingInitial: Bool
         public var isLoadingNewer: Bool

@@ -6,6 +6,117 @@ struct FeedPageMessage: Equatable {
     let id: MessageId
     let timestamp: Int32
     let groupingKey: Int64?
+    let isIncoming: Bool
+
+    init(id: MessageId, timestamp: Int32, groupingKey: Int64?, isIncoming: Bool = true) {
+        self.id = id
+        self.timestamp = timestamp
+        self.groupingKey = groupingKey
+        self.isIncoming = isIncoming
+    }
+
+    var position: EngineFeedPosition {
+        return EngineFeedPosition(date: self.timestamp, peerId: self.id.peerId, id: self.id.id)
+    }
+}
+
+struct LocalFeedUnreadChannel {
+    let peerId: PeerId
+    let readState: CombinedPeerReadState?
+    let posts: [FeedPageMessage]
+    let incomingMessages: [FeedPageMessage]
+    let isHistoryComplete: Bool
+    var dialogPosition: EngineFeedPosition?
+    var hasNewerHole = false
+
+    var cloudState: PeerReadState? {
+        return self.readState?.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1
+    }
+
+    // The history view is oldest first. Either it or the chat list can see an update first.
+    var newestKnownPosition: EngineFeedPosition? {
+        return [self.dialogPosition, self.posts.last?.position, self.incomingMessages.last?.position].compactMap { $0 }.max()
+    }
+
+    var newestKnownId: Int32 {
+        let id = self.cloudState?.maxKnownId ?? 0
+        // Int32.max - 1 means "everything" for a non-member. Never carry it across a rejoin.
+        return max(self.newestKnownPosition?.id ?? 0, id < Int32.max - 1 ? id : 0)
+    }
+
+    /// Mark all can cover a dialog with no dated message. Scrolling can only cover dated messages.
+    func readId(upTo position: EngineFeedPosition?, markAll: Bool) -> MessageId? {
+        let id: Int32
+        if markAll {
+            id = self.newestKnownId
+        } else if let position {
+            if let newest = self.newestKnownPosition, newest <= position {
+                id = newest.id
+            } else {
+                id = self.incomingMessages.last(where: { $0.position <= position })?.id.id ?? 0
+            }
+        } else {
+            return nil
+        }
+        guard id > 0 else { return nil }
+        return MessageId(peerId: self.peerId, namespace: Namespaces.Message.Cloud, id: id)
+    }
+}
+
+/// Counts unread incoming feed posts across loaded channel histories, not the screen's current window.
+/// Chat read state removes posts read in a conversation; the category-local mark removes posts read in that feed.
+/// When older history is missing, the dialog's unread message count supplies the unread portion not in the cache.
+func localFeedUnreadPostCount(channels: [LocalFeedUnreadChannel], readPosition: EngineFeedPosition?, readIdsByPeer: [PeerId: Int32] = [:]) -> Int {
+    var result = 0
+    for channel in channels {
+        guard let readState = channel.readState,
+              let cloudState = channel.cloudState,
+              cloudState.count > 0 else {
+            continue
+        }
+
+        let readId = max(readIdsByPeer[channel.peerId] ?? 0, readPosition?.peerId == channel.peerId ? (readPosition?.id ?? 0) : 0)
+        func covered(_ position: EngineFeedPosition) -> Bool {
+            if position.id <= readId { return true }
+            guard let readPosition else { return false }
+            // A different channel may publish a new post in the very same second as Mark all.
+            if readId > 0 && position.date == readPosition.date { return false }
+            return position <= readPosition
+        }
+        let newestId = channel.newestKnownId
+        if readId > 0 && newestId <= readId { continue }
+        if let newest = channel.newestKnownPosition, newest.id >= newestId && covered(newest) { continue }
+
+        let dialogUnread = Int(cloudState.count)
+        var loadedUnread = 0
+        var loadedAfterMark = 0
+        for message in channel.incomingMessages where message.isIncoming {
+            if !readState.isIncomingMessageIndexRead(MessageIndex(id: message.id, timestamp: message.timestamp)) {
+                loadedUnread += 1
+                if message.id.id > readId { loadedAfterMark += 1 }
+            }
+        }
+        var albums = Set<Int64>()
+        var posts = 0
+        for message in channel.posts where message.isIncoming && !covered(message.position) {
+            guard !readState.isIncomingMessageIndexRead(MessageIndex(id: message.id, timestamp: message.timestamp)) else { continue }
+            if let group = message.groupingKey, !albums.insert(group).inserted { continue }
+            posts += 1
+        }
+        result += min(posts, dialogUnread)
+
+        // A mark inside a contiguous upper window covers the missing older tail. If the upper end
+        // is missing too, the dialog may already contain new messages above the loaded range.
+        guard !channel.isHistoryComplete, loadedUnread < dialogUnread else { continue }
+        if !channel.hasNewerHole, let oldest = channel.incomingMessages.first, covered(oldest.position) { continue }
+        var missing = dialogUnread - loadedUnread
+        if readId > 0 {
+            // IDs can have gaps. This is an upper bound until actual messages and album keys arrive.
+            missing = min(missing, max(0, Int(newestId) - Int(readId) - loadedAfterMark))
+        }
+        result += missing
+    }
+    return result
 }
 
 enum ForYouBatchElement: Equatable {

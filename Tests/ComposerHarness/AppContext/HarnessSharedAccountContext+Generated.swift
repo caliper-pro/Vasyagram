@@ -10,6 +10,8 @@
 // Every member here TRAPS and names itself. A stub returning a plausible constant is
 // indistinguishable from a correct answer at the call site, which has already cost this
 // project five debugging sessions. A path that becomes reached must say so.
+import SGSimpleSettings
+import SGIAP
 import Foundation
 import UIKit
 import AsyncDisplayKit
@@ -53,6 +55,24 @@ extension HarnessSharedAccountContext {
     }
     public var currentAutodownloadSettings : Atomic<AutodownloadSettings> {
         fatalError("harness: SharedAccountContext.currentAutodownloadSettings is not provided")
+    }
+    public var immediateSGStatus : SGStatus {
+        fatalError("harness: SharedAccountContext.immediateSGStatus is not provided")
+    }
+    public var SGIAP : SGIAPManager? {
+        fatalError("harness: SharedAccountContext.SGIAP is not provided")
+    }
+    public func makeSGProController(context: AccountContext) -> ViewController {
+        fatalError("harness: SharedAccountContext.makeSGProController is not provided")
+    }
+    @MainActor public func makeSGAccountExportController(context: AccountContext) -> UIViewController? {
+        fatalError("harness: SharedAccountContext.makeSGAccountExportController is not provided")
+    }
+    public func makeSGPayWallController(context: AccountContext) -> ViewController? {
+        fatalError("harness: SharedAccountContext.makeSGPayWallController is not provided")
+    }
+    public func makeSGUpdateIOSController() -> ViewController {
+        fatalError("harness: SharedAccountContext.makeSGUpdateIOSController is not provided")
     }
     public var currentInAppNotificationSettings : Atomic<InAppNotificationSettings> {
         fatalError("harness: SharedAccountContext.currentInAppNotificationSettings is not provided")

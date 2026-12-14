@@ -16,16 +16,33 @@ private let localFeedWindowPage = 100
 /// Channel histories arrive one hole at a time: updates within this interval are merged into one window.
 private let localFeedCoalesceInterval: Double = 0.4
 
+private struct LocalChannelCandidate: Equatable {
+    let index: ChatListIndex
+    let channel: TelegramChannel
+    let archived: Bool
+    let readState: CombinedPeerReadState?
+    let newestKnownPosition: EngineFeedPosition?
+
+    static func == (lhs: LocalChannelCandidate, rhs: LocalChannelCandidate) -> Bool {
+        return lhs.index == rhs.index && lhs.channel.id == rhs.channel.id && lhs.channel.title == rhs.channel.title && lhs.archived == rhs.archived && lhs.readState == rhs.readState && lhs.newestKnownPosition == rhs.newestKnownPosition
+    }
+}
+
 /// The picker and the feed use the same candidate lists. Filter before imposing the 40-channel budget.
-private func localChannelCandidates(account: Account, queue: Queue, includeArchived: Bool) -> Signal<[(TelegramChannel, Bool)], NoError> {
+private func localChannelCandidates(postbox: Postbox, accountPeerId: PeerId, queue: Queue, includeArchived: Bool) -> Signal<[LocalChannelCandidate], NoError> {
     let groupIds: [PeerGroupId] = includeArchived ? [.root, Namespaces.PeerGroup.archive] : [.root]
-    let lists = groupIds.map { groupId -> Signal<[(ChatListIndex, TelegramChannel, Bool)], NoError> in
-        return account.postbox.tailChatListView(groupId: groupId, filterPredicate: nil, count: 500, summaryComponents: ChatListEntrySummaryComponents(), extractCachedData: nil, accountPeerId: account.peerId)
+    let lists = groupIds.map { groupId -> Signal<[LocalChannelCandidate], NoError> in
+        return postbox.tailChatListView(groupId: groupId, filterPredicate: nil, count: 500, summaryComponents: ChatListEntrySummaryComponents(), extractCachedData: nil, accountPeerId: accountPeerId)
         |> map { view, _ in
-            var result: [(ChatListIndex, TelegramChannel, Bool)] = []
+            var result: [LocalChannelCandidate] = []
             for entry in view.entries {
                 if case let .MessageEntry(data) = entry, let channel = data.renderedPeer.peer as? TelegramChannel, case .broadcast = channel.info, channel.participationStatus == .member {
-                    result.append((data.index, channel, groupId != .root))
+                    // The sorting index can represent a draft, even when the dialog has no messages.
+                    let newest = data.messages.compactMap { message -> EngineFeedPosition? in
+                        guard message.id.peerId == channel.id, message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0 else { return nil }
+                        return EngineFeedPosition(date: message.timestamp, peerId: channel.id, id: message.id.id)
+                    }.max()
+                    result.append(LocalChannelCandidate(index: data.index, channel: channel, archived: groupId != .root, readState: data.readState?.state, newestKnownPosition: newest))
                 }
             }
             return result
@@ -34,14 +51,18 @@ private func localChannelCandidates(account: Account, queue: Queue, includeArchi
     return combineLatest(queue: queue, lists)
     |> map { groups in
         var seen = Set<PeerId>()
-        return groups.flatMap { $0 }.sorted { $0.0 > $1.0 }.filter { seen.insert($0.1.id).inserted }.map { ($0.1, $0.2) }
+        return groups.flatMap { $0 }.sorted { $0.index > $1.index }.filter { seen.insert($0.channel.id).inserted }
     }
+    |> distinctUntilChanged(isEqual: { lhs, rhs in
+        guard lhs.count == rhs.count else { return false }
+        return zip(lhs, rhs).allSatisfy { $0.0 == $0.1 }
+    })
 }
 
 public func localFeedChannelChoices(account: Account) -> Signal<[(id: Int64, title: String, archived: Bool)], NoError> {
-    return localChannelCandidates(account: account, queue: Queue(), includeArchived: true)
+    return localChannelCandidates(postbox: account.postbox, accountPeerId: account.peerId, queue: Queue(), includeArchived: true)
     |> map { channels in
-        channels.map { (id: $0.0.id.toInt64(), title: $0.0.title, archived: $0.1) }
+        channels.map { (id: $0.channel.id.toInt64(), title: $0.channel.title, archived: $0.archived) }
     }
 }
 
@@ -50,6 +71,9 @@ private final class LocalFeedChannel {
     let disposable = MetaDisposable()
     /// Nil until its history view first arrives.
     var posts: [FeedPageMessage]?
+    /// Incoming cloud messages in the loaded range, including service messages filtered out of the feed.
+    var incomingMessages: [FeedPageMessage] = []
+    var hasNewerHole = true
     /// The view reaches the channel's first post: nothing older is left to load.
     var isExhausted = false
 }
@@ -64,7 +88,8 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     private let queue: Queue
     /// The chat lists' flattening and the posts' merge run here, off `queue` (the main queue).
     private let workQueue = Queue()
-    private let account: Account
+    private let postbox: Postbox
+    private let accountPeerId: PeerId
     private let filter: SGLocalFeedSettings
 
     private var state: AddedFeedContext.State
@@ -72,41 +97,51 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
 
     private var postsPerChannel = localFeedInitialPostsPerChannel
     private var windowSize = localFeedWindowPage
-    private var channelIds: [PeerId] = []
+    private var candidates: [LocalChannelCandidate] = []
+    private var hasCandidates = false
+    private var markAllOnFirstList = false
     private var channels: [PeerId: LocalFeedChannel] = [:]
     private var merged: [EngineFeedEntry] = []
     private var mergeGeneration = 0
     private var hasPendingPosts = false
     private var coalesceTimer: SwiftSignalKit.Timer?
     private var hasReadState = false
-    private var pendingReadPosition: EngineFeedPosition?
+    private var readState: FeedReadState?
+    private var pendingReadState: FeedReadState?
+    private var lastVisiblePosition: EngineFeedPosition?
     private var readTimer: SwiftSignalKit.Timer?
 
     private let readStateDisposable = MetaDisposable()
     private let channelsDisposable = MetaDisposable()
-    private let readWriteDisposable = MetaDisposable()
 
     var stateSignal: Signal<AddedFeedContext.State, NoError> {
         return self.statePromise.get()
     }
 
-    init(queue: Queue, account: Account) {
+    convenience init(queue: Queue, account: Account) {
+        self.init(queue: queue, postbox: account.postbox, accountPeerId: account.peerId, filter: SGLocalFeedSettings.load(accountId: account.id.int64))
+    }
+
+    init(queue: Queue, postbox: Postbox, accountPeerId: PeerId, filter: SGLocalFeedSettings) {
         self.queue = queue
-        self.account = account
-        self.filter = SGLocalFeedSettings.load(accountId: account.id.int64)
+        self.postbox = postbox
+        self.accountPeerId = accountPeerId
+        self.filter = filter
         self.state = AddedFeedContext.State(entries: [], hasNewer: false, hasOlder: true, readMaxPosition: nil, newestKnownPosition: nil, isLoadingInitial: true, isLoadingNewer: false, isLoadingOlder: false, hasError: false, windowGeneration: 0, windowAnchor: .readMark, windowReadMarkPosition: nil)
         self.pushState()
 
         // The read mark first: the first window opens at it.
         let readStateKey = PostboxViewKey.cachedItem(feedReadStateEntryId(filterId: self.filter.readFilterId))
-        self.readStateDisposable.set((account.postbox.combinedView(keys: [readStateKey])
+        self.readStateDisposable.set((postbox.combinedView(keys: [readStateKey])
         |> deliverOn(queue)).start(next: { [weak self] views in
             guard let self else {
                 return
             }
-            if let readState = (views.views[readStateKey] as? CachedItemView)?.value?.get(FeedReadState.self), let advanced = advancedFeedReadPosition(current: self.state.readMaxPosition, candidate: readState.maxPosition) {
-                self.state.readMaxPosition = advanced
+            if let cached = (views.views[readStateKey] as? CachedItemView)?.value?.get(FeedReadState.self),
+               let updated = updatedFeedReadState(current: self.readState, maxPosition: cached.maxPosition, channelReadIds: cached.channelReadIds ?? []) {
+                self.readState = updated
             }
+            self.updateUnreadCount()
             if !self.hasReadState {
                 self.hasReadState = true
                 self.state.windowReadMarkPosition = self.state.readMaxPosition
@@ -122,16 +157,10 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         for channel in self.channels.values {
             channel.disposable.dispose()
         }
-        self.readWriteDisposable.dispose()
         self.readTimer?.invalidate()
         self.coalesceTimer?.invalidate()
         // A category switch can tear down the source inside the read coalescing interval.
-        if let position = self.pendingReadPosition {
-            let filterId = self.filter.readFilterId
-            let _ = self.account.postbox.transaction { transaction -> Void in
-                applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: position)
-            }.start()
-        }
+        self.commitRead()
     }
 
     private func pushState() {
@@ -141,40 +170,55 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     /// The subscribed broadcast channels, most recently active first, from the main and archived chat lists.
     private func subscribeChannels() {
         let filter = self.filter
-        let channels = localChannelCandidates(account: self.account, queue: self.workQueue, includeArchived: filter.includeArchived)
-        |> map { candidates -> [PeerId] in
-            candidates.lazy.map { $0.0.id }.filter { filter.includes($0.toInt64()) }.prefix(localFeedChannelLimit).map { $0 }
+        let channels = localChannelCandidates(postbox: self.postbox, accountPeerId: self.accountPeerId, queue: self.workQueue, includeArchived: filter.includeArchived)
+        |> map { candidates -> [LocalChannelCandidate] in
+            candidates.filter { filter.includes($0.channel.id.toInt64()) }.prefix(localFeedChannelLimit).map { $0 }
         }
         |> distinctUntilChanged
         self.channelsDisposable.set((channels
-        |> deliverOn(self.queue)).start(next: { [weak self] channelIds in
+        |> deliverOn(self.queue)).start(next: { [weak self] candidates in
             guard let self else {
                 return
             }
-            self.channelIds = channelIds
-            self.updateChannelSubscriptions(resubscribe: false)
+            let membershipChanged = !self.hasCandidates || Set(candidates.map(\.channel.id)) != Set(self.channels.keys)
+            self.candidates = candidates
+            self.hasCandidates = true
+            if membershipChanged {
+                self.updateChannelSubscriptions(resubscribe: false)
+            }
+            if self.markAllOnFirstList {
+                self.markAllOnFirstList = false
+                self.markAllRead()
+            }
+            // A read in a chat changes the badge even when neither its posts nor its rank changed.
+            self.updateUnreadCount()
+            self.pushState()
         }))
     }
 
-    /// Follows each channel in `channelIds`: a channel that leaves the list is dropped and one that joins it is
+    /// Follows each candidate: a channel that leaves the list is dropped and one that joins it is
     /// added, the others keep their views (a reorder changes nothing). `resubscribe` re-opens every view, for a
     /// new `postsPerChannel`.
     private func updateChannelSubscriptions(resubscribe: Bool) {
-        let ids = Set(self.channelIds)
+        let ids = Set(self.candidates.map(\.channel.id))
+        // A merge already on the work queue can still contain a channel we just dropped.
+        self.mergeGeneration += 1
         for (peerId, channel) in self.channels where !ids.contains(peerId) || resubscribe {
             channel.disposable.dispose()
             self.channels.removeValue(forKey: peerId)
         }
-        for peerId in self.channelIds where self.channels[peerId] == nil {
+        for peerId in ids where self.channels[peerId] == nil {
             let channel = LocalFeedChannel()
             self.channels[peerId] = channel
             channel.disposable.set((self.channelPosts(peerId: peerId, count: self.postsPerChannel)
-            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, isExhausted in
+            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, incomingMessages, isExhausted, hasNewerHole in
                 guard let self, let channel else {
                     return
                 }
                 channel.posts = posts
+                channel.incomingMessages = incomingMessages
                 channel.isExhausted = isExhausted
+                channel.hasNewerHole = hasNewerHole
                 self.postsUpdated()
             }))
         }
@@ -182,14 +226,20 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     }
 
     /// A channel's latest `count` posts, newest last, and whether they reach its first post.
-    private func channelPosts(peerId: PeerId, count: Int) -> Signal<([FeedPageMessage], Bool), NoError> {
-        return self.account.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: false, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [])
-        |> map { view, _, _ -> ([FeedPageMessage], Bool) in
+    private func channelPosts(peerId: PeerId, count: Int) -> Signal<([FeedPageMessage], [FeedPageMessage], Bool, Bool), NoError> {
+        return self.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: true, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [])
+        |> map { view, _, _ -> ([FeedPageMessage], [FeedPageMessage], Bool, Bool) in
             var result: [FeedPageMessage] = []
+            var incomingMessages: [FeedPageMessage] = []
             for entry in view.entries {
                 let message = entry.message
-                guard message.id.namespace == Namespaces.Message.Cloud else {
+                guard message.id.namespace == Namespaces.Message.Cloud, message.id.id > 0 else {
                     continue
+                }
+                let isIncoming = !message.flags.intersection(.IsIncomingMask).isEmpty
+                let feedMessage = FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey, isIncoming: isIncoming)
+                if isIncoming {
+                    incomingMessages.append(feedMessage)
                 }
                 // Service messages (a pinned post, a changed photo) are no posts; nor is an empty message.
                 if message.media.contains(where: { $0 is TelegramMediaAction }) {
@@ -198,10 +248,27 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                 if message.text.isEmpty && message.media.isEmpty {
                     continue
                 }
-                result.append(FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey))
+                result.append(feedMessage)
             }
-            return (result, view.earlierId == nil && !view.holeEarlier)
+            return (result, incomingMessages, view.earlierId == nil && !view.holeEarlier, view.isLoading || view.holeLater || view.laterId != nil)
         }
+    }
+
+    // Keep dialog metadata independently of history subscriptions, including while widening the window.
+    private var unreadChannels: [LocalFeedUnreadChannel] {
+        return self.candidates.map { candidate in
+            let peerId = candidate.channel.id
+            let channel = self.channels[peerId]
+            let hasNewerHole = channel?.hasNewerHole ?? true
+            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], incomingMessages: channel?.incomingMessages ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole)
+        }
+    }
+
+    private func updateUnreadCount() {
+        let channels = self.unreadChannels
+        self.state.readMaxPosition = self.readState?.maxPosition
+        self.state.newestKnownPosition = channels.compactMap(\.newestKnownPosition).max()
+        self.state.unreadCount = localFeedUnreadPostCount(channels: channels, readPosition: self.state.readMaxPosition, readIdsByPeer: self.readState?.readIdsByPeer ?? [:])
     }
 
     /// The first window goes out once every channel has answered; while channel histories keep arriving, later
@@ -266,6 +333,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     private func applyWindow() {
         let entries = Array(self.merged.prefix(self.windowSize))
         let isFirstWindow = self.state.isLoadingInitial
+        self.lastVisiblePosition = nil
         self.state.entries = entries
         self.state.isLoadingInitial = false
         self.state.isLoadingOlder = false
@@ -273,7 +341,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         self.state.hasError = false
         self.state.hasNewer = false
         self.state.hasOlder = !entries.isEmpty && (self.merged.count > entries.count || self.postsPerChannel < localFeedMaxPostsPerChannel)
-        self.state.newestKnownPosition = entries.first?.position
+        self.updateUnreadCount()
         if isFirstWindow {
             self.state.windowGeneration += 1
             self.state.windowAnchor = .readMark
@@ -340,13 +408,35 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
     }
 
     func markRead(upTo position: EngineFeedPosition) {
-        guard let advanced = advancedFeedReadPosition(current: self.state.readMaxPosition, candidate: position) else {
+        // A new post can sort below the current mark in the same second. Its channel id can
+        // still advance without moving the global position backwards. Recheck after each merge.
+        if let current = self.state.readMaxPosition, position.date < current.date { return }
+        guard position != self.lastVisiblePosition else { return }
+        self.lastVisiblePosition = position
+        self.recordRead(position: position, channels: self.unreadChannels, markAll: false)
+    }
+
+    func markAllRead() {
+        guard self.hasCandidates else {
+            self.markAllOnFirstList = true
             return
         }
-        self.state.readMaxPosition = advanced
+        let channels = self.unreadChannels
+        self.recordRead(position: channels.compactMap(\.newestKnownPosition).max(), channels: channels, markAll: true)
+    }
+
+    private func recordRead(position: EngineFeedPosition?, channels: [LocalFeedUnreadChannel], markAll: Bool) {
+        let ids = channels.compactMap { $0.readId(upTo: position, markAll: markAll) }
+        guard let updated = updatedFeedReadState(current: self.readState, maxPosition: position, channelReadIds: ids) else { return }
+        self.readState = updated
+        self.pendingReadState = updated
+        self.updateUnreadCount()
         self.pushState()
-        self.pendingReadPosition = advanced
-        if self.readTimer == nil {
+        if markAll {
+            self.readTimer?.invalidate()
+            self.readTimer = nil
+            self.commitRead()
+        } else if self.readTimer == nil {
             let timer = SwiftSignalKit.Timer(timeout: 0.5, repeat: false, completion: { [weak self] in
                 guard let self else {
                     return
@@ -359,20 +449,13 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
         }
     }
 
-    func markAllRead() {
-        if let position = self.state.newestKnownPosition ?? self.state.entries.first?.position {
-            self.markRead(upTo: position)
-        }
-    }
-
     private func commitRead() {
-        guard let position = self.pendingReadPosition else {
-            return
-        }
-        self.pendingReadPosition = nil
+        guard let pending = self.pendingReadState else { return }
+        self.pendingReadState = nil
         let filterId = self.filter.readFilterId
-        self.readWriteDisposable.set(self.account.postbox.transaction({ transaction -> Void in
-            applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: position)
-        }).start())
+        // The transaction belongs to this category even when its screen has already been replaced.
+        let _ = self.postbox.transaction { transaction -> Void in
+            applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: pending.maxPosition, channelReadIds: pending.channelReadIds ?? [])
+        }.start()
     }
 }
