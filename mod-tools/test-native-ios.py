@@ -30,7 +30,10 @@ def download_bazel(directory):
 required_suites = {
     "//submodules/TelegramCore:TelegramCoreTests": [
         f"submodules/TelegramCore/Tests/{suite}.swift"
-        for suite in ("FeedEntryGroupingTests", "FeedReadStateTests", "LocalChannelsFeedContextTests")
+        for suite in ("FeedEntryGroupingTests", "FeedReadStateTests", "LocalChannelsFeedContextTests", "LocalFeedHistoryFillTests")
+    ],
+    "//submodules/TelegramUI/Components/News/NewsFeedSupport:NewsFeedSupportTests": [
+        "submodules/TelegramUI/Components/News/NewsFeedSupport/Tests/NewsLocalFeedPagingTests.swift"
     ],
     "//submodules/Postbox:PostboxTests": ["submodules/Postbox/Tests/MessageHistoryViewHoleTests.swift"],
     "//Tests/WidgetHarness:WidgetHarnessUITests": ["Tests/WidgetHarness/UITests/WidgetHarnessUITests.swift"],
@@ -68,6 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "simulator.json"
     path.write_text(json.dumps(config))
     for target in ["//submodules/TelegramCore:TelegramCoreTests", "//submodules/Postbox:PostboxTests",
+                   "//submodules/TelegramUI/Components/News/NewsFeedSupport:NewsFeedSupportTests",
                    "//submodules/MediaPlayer:UniversalMediaPlayerTests", "//submodules/HLSPlayback:HLSPlaybackTests",
                    "//Tests/WidgetHarness:WidgetHarnessTests", "//Tests/WidgetHarness:WidgetHarnessUITests"]:
         print(f"::group::{target}")
