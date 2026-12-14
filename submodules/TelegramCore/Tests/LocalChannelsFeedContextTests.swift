@@ -107,6 +107,32 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         XCTAssertEqual(reopened.values.last?.windowReadMarkPosition?.peerId, self.b)
     }
 
+    func testMissingHistoryBeforeCategoryMarkDoesNotResurfaceAsOutgoingOrServicePosts() {
+        self.fixture.seedChannel(StateSyncFixture.makeChannel(id: self.a, accessHash: 1, title: "Feed"), state: nil)
+        self.fixture.seedChat(peerId: self.a)
+        self.fixture.storeMessage(peerId: self.a, id: 9, timestamp: self.date, authorId: self.a, text: "My post", incoming: false)
+        self.fixture.storeMessage(peerId: self.a, id: 10, timestamp: self.date + 1, authorId: self.a, text: "", media: [TelegramMediaAction(action: .pinnedMessageUpdated)])
+        self.fixture.storeMessage(peerId: self.a, id: 11, timestamp: self.date + 2, authorId: self.a, text: "")
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 11, count: 10)
+        XCTAssertEqual(self.fixture.holes(peerId: self.a), IndexSet(integersIn: 1 ... 8))
+        var category = SGLocalFeedSettings()
+        XCTAssertTrue(category.saveCategory(id: nil, title: "Selected"))
+        category.setIncluded(true, channel: self.a.toInt64())
+        let filterId = category.readFilterId
+        let readId = MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: 8)
+        self.fixture.transaction { transaction in
+            applyFeedReadState(transaction: transaction, filterId: filterId, maxPosition: nil, channelReadIds: [readId])
+        }
+
+        let states = self.open(category)
+        states.wait { $0.last?.entries.first?.position.id == 9 }
+        XCTAssertEqual(states.values.last?.entries.count, 1)
+        XCTAssertEqual(states.values.last?.unreadCount, 0)
+        self.fixture.storeMessage(peerId: self.a, id: 12, timestamp: self.date + 3, authorId: self.a, text: "New post")
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 12, count: 11)
+        states.wait { $0.last?.entries.first?.position.id == 12 && $0.last?.unreadCount == 1 }
+    }
+
     func testLoadedAlbumAndMissingOlderMessages() {
         self.seed(self.a, id: 8)
         for id: Int32 in 9 ... 10 {
