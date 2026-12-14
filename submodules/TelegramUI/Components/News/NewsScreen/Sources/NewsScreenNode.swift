@@ -159,8 +159,7 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
 
         super.init()
         if controller.localOnly {
-            self.headerView.segmentNode.localOnly = true
-            self.headerView.segmentNode.categoryTitle = SGLocalFeedSettings.load(accountId: context.account.id.int64).selectedCategory?.title
+            self.headerView.segmentNode.setLocalCategory(SGLocalFeedSettings.load(accountId: context.account.id.int64).selectedCategory)
         }
 
         self.backgroundColor = self.presentationData.theme.list.plainBackgroundColor
@@ -293,16 +292,18 @@ final class NewsScreenNode: ASDisplayNode, ASGestureRecognizerDelegate {
         }
     }
 
-    func replaceLocalFeed(_ feed: AddedFeedContext) {
-        self.refreshController.detach()
-        self.closeSwipedRows(animated: false)
-        self.added = NewsAddedFeedBinding(context: self.context, feed: feed)
-        self.bindAddedFeed()
-        self.pendingAddedReposition = true
-        self.addedUserScrolledSinceReposition = false
-        self.appliedAddedJump = nil
-        self.previousAddedCount = 0
-        self.headerView.segmentNode.categoryTitle = SGLocalFeedSettings.load(accountId: self.context.account.id.int64).selectedCategory?.title
+    func updateLocalFeed(category: SGLocalFeedSettings.Category?, replacement: AddedFeedContext?) {
+        if let replacement {
+            self.refreshController.detach()
+            self.closeSwipedRows(animated: false)
+            self.added = NewsAddedFeedBinding(context: self.context, feed: replacement)
+            self.bindAddedFeed()
+            self.pendingAddedReposition = true
+            self.addedUserScrolledSinceReposition = false
+            self.appliedAddedJump = nil
+            self.previousAddedCount = 0
+        }
+        self.headerView.segmentNode.setLocalCategory(category)
         self.refreshLocalLayout()
     }
 

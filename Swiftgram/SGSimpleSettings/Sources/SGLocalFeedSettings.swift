@@ -35,10 +35,27 @@ public struct SGLocalFeedSettings: Codable, Equatable {
     }
 
     public struct Category: Codable, Equatable {
+        /// The Unicode text is also the fallback for a Telegram custom emoji.
+        public struct Icon: Codable, Equatable {
+            public let emoji: String
+            public let fileId: Int64?
+
+            public init(emoji: String, fileId: Int64? = nil) {
+                self.emoji = emoji
+                self.fileId = fileId
+            }
+        }
+
         public let id: Int32
         public var title: String
+        public var icon: Icon?
         public var channels: Set<Int64> = []
         public var isHidden = false
+
+        public var displayTitle: String {
+            guard let icon else { return title }
+            return "\(icon.emoji) \(title)"
+        }
     }
 
     public var includeArchived = false
@@ -56,17 +73,33 @@ public struct SGLocalFeedSettings: Codable, Equatable {
     /// The base feed keeps its original -1 cache slot. Server filters are nonnegative.
     public var readFilterId: Int32 { -1 - (selectedCategory?.id ?? 0) }
 
+    /// Renaming, reordering or decorating a category can keep the live window and its subscriptions.
+    public func hasSameFeed(as other: Self) -> Bool {
+        guard includeArchived == other.includeArchived, readFilterId == other.readFilterId else { return false }
+        if let selectedCategory { return selectedCategory.channels == other.selectedCategory?.channels }
+        return excludedChannels == other.excludedChannels
+    }
+
     public func includes(_ channel: Int64) -> Bool {
         selectedCategory?.channels.contains(channel) ?? !excludedChannels.contains(channel)
     }
 
     public mutating func setIncluded(_ included: Bool, channel: Int64) {
+        setIncluded(included, channels: [channel])
+    }
+
+    /// Only change the channels in the editor's current archive and search results.
+    public mutating func setIncluded(_ included: Bool, channels: [Int64]) {
         if let index = categories.firstIndex(where: { $0.id == selectedId && !$0.isHidden }) {
-            if included { categories[index].channels.insert(channel) } else { categories[index].channels.remove(channel) }
+            if included {
+                categories[index].channels.formUnion(channels)
+            } else {
+                categories[index].channels.subtract(channels)
+            }
         } else if included {
-            excludedChannels.remove(channel)
+            excludedChannels.subtract(channels)
         } else {
-            excludedChannels.insert(channel)
+            excludedChannels.formUnion(channels)
         }
     }
 
@@ -88,6 +121,22 @@ public struct SGLocalFeedSettings: Codable, Equatable {
             nextId += 1
         }
         return true
+    }
+
+    public mutating func setIcon(_ icon: Category.Icon?, id: Int32) {
+        guard let index = categories.firstIndex(where: { $0.id == id }) else { return }
+        categories[index].icon = icon
+    }
+
+    /// Keep any categories omitted from the editor in their original slots.
+    public mutating func moveCategory(id: Int32, to destinationId: Int32, includingHidden: Bool) {
+        let slots = categories.indices.filter { includingHidden || !categories[$0].isHidden }
+        guard let from = slots.firstIndex(where: { categories[$0].id == id }),
+              let to = slots.firstIndex(where: { categories[$0].id == destinationId }), from != to else { return }
+        let step = from < to ? 1 : -1
+        for index in stride(from: from, to: to, by: step) {
+            categories.swapAt(slots[index], slots[index + step])
+        }
     }
 
     public mutating func setHidden(_ hidden: Bool, id: Int32) {

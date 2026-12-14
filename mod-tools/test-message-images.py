@@ -63,7 +63,8 @@ with tempfile.TemporaryDirectory() as work:
     objects = []
     for module, sources in [
         ('Camera', [root / 'submodules/Camera/Sources/RoundVideoControls.swift']),
-        ('SGSimpleSettings', [root / 'Swiftgram/SGSimpleSettings/Sources/SGSpeechSettings.swift']),
+        ('SGSimpleSettings', [root / 'Swiftgram/SGSimpleSettings/Sources/SGSpeechSettings.swift',
+                              root / 'Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift']),
         ('SwiftSignalKit', sorted((root / 'submodules/SSignalKit/SwiftSignalKit/Source').rglob('*.swift')) +
                            sorted((root / 'Swiftgram/SGSwiftSignalKit/Sources').rglob('*.swift'))),
         ('LocalAudioTranscription', sorted((root / 'submodules/Media/LocalAudioTranscription/Sources').glob('*.swift'))),
@@ -76,6 +77,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run([*swiftc, '-I', work, *objects,
                     root / 'submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift',
                     root / 'Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift',
+                    root / 'submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsLocalChannelsController.swift',
                     root / 'submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',
                     chat / 'SGMessageGeneration.swift', chat / 'SGMessageGenerationController.swift',

@@ -4,6 +4,8 @@ import AsyncDisplayKit
 import Display
 import ComponentFlow
 import AccountContext
+import SGSimpleSettings
+import TelegramCore
 import TelegramPresentationData
 import GlassBackgroundComponent
 import HorizontalTabsComponent
@@ -13,10 +15,8 @@ import NewsFeedSupport
 /// (`PeerInfoPaneContainerNode`), on a `GlassBackgroundView` inside a `GlassBackgroundContainerView`, in its `.fill`
 /// layout so each tab gets half. The header sizes and places it as the mockup's island (Feed2 FeedScreen.swift:216-249).
 final class NewsSegmentNode: ASDisplayNode {
-    var localOnly = false
-    var categoryTitle: String? {
-        didSet { self.fittingWidthCache = nil }
-    }
+    private var localOnly = false
+    private var categoryTitle: HorizontalTabsComponent.Tab.Title?
     private let backgroundContainer = GlassBackgroundContainerView(spacing: NewsRefreshMetrics.pullSpacing)
     private let backgroundView = GlassBackgroundView()
     /// The pull-to-refresh drop: in the same glass container as the island, so they merge on iOS 26.
@@ -36,8 +36,20 @@ final class NewsSegmentNode: ASDisplayNode {
         self.view.addSubview(self.backgroundContainer)
     }
 
+    func setLocalCategory(_ category: SGLocalFeedSettings.Category?) {
+        self.localOnly = true
+        self.fittingWidthCache = nil
+        self.categoryTitle = category.map { category in
+            var entities: [MessageTextEntity] = []
+            if let icon = category.icon, let fileId = icon.fileId {
+                entities.append(MessageTextEntity(range: 0 ..< icon.emoji.utf16.count, type: .CustomEmoji(stickerPack: nil, fileId: fileId)))
+            }
+            return HorizontalTabsComponent.Tab.Title(text: category.displayTitle, entities: entities, enableAnimations: !entities.isEmpty && !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+
     private func tabsComponent(context: AccountContext, theme: PresentationTheme, strings: PresentationStrings, selectedIndex: Int, layout: HorizontalTabsComponent.Layout, liftWhileSwitching: Bool, action: @escaping (Int) -> Void) -> HorizontalTabsComponent {
-        let titles = self.localOnly ? [self.categoryTitle ?? strings.News_Title] : [strings.News_Segment_ForYou, strings.News_Segment_Added]
+        let titles = self.localOnly ? [strings.News_Title] : [strings.News_Segment_ForYou, strings.News_Segment_Added]
         let localOnly = self.localOnly
         return HorizontalTabsComponent(
             context: context,
@@ -45,7 +57,7 @@ final class NewsSegmentNode: ASDisplayNode {
             tabs: titles.enumerated().map { index, title -> HorizontalTabsComponent.Tab in
                 return HorizontalTabsComponent.Tab(
                     id: AnyHashable(index),
-                    content: .title(HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false)),
+                    content: .title(self.categoryTitle ?? HorizontalTabsComponent.Tab.Title(text: title, entities: [], enableAnimations: false)),
                     badge: nil,
                     action: {
                         action(localOnly ? 1 : index)
