@@ -227,7 +227,7 @@ and api_id never gets it, and the official api_id/api_hash in such a build is re
 `dev` the Added page runs on `AddedFeedSource.localChannels` (`LocalChannelsFeedContextImpl` in TelegramCore): the
 40 most recently active subscribed broadcast channels after filtering the latest 500 dialogs per selected chat list
 (main, plus archive when enabled). A named category uses its own membership in place of the main exclusions.
-The context loads each channel's latest 10 posts
+The context loads each channel's latest 10 cloud messages
 through a plain Postbox history view, merged newest first by `EngineFeedPosition` (off the main queue), live, and
 handed to the screen as its newest 100 (history updates merged at most every 0.4 s after the first window).
 **Never through `viewTracker`**: its history views poll each channel (`polledChannel`, a `getChannelDifference`
@@ -236,8 +236,16 @@ every server timeout), 40 at once for every account that opened News. A Postbox 
 a reorder of the chat list adds and drops channels, it never reopens the others. The merge stops at the frontier,
 the newest of the oldest posts loaded from each channel that has older ones left: below it a busier channel's posts
 are not loaded yet, and a quieter one's listed there would be out of order (Load older would insert rows above
-them, already counted read). Load older widens that window by 100 and, when the merged posts run short, asks every
-channel for 10 more, up to 60. The local window is live and always has `hasNewer == false`.
+them, already counted read). Service messages also set that edge. Group albums before clipping the merged rows.
+When the edge itself is in an album, defer the album and the rows below it until the next range is known.
+
+Load older makes room for 100 more rows. When the merged rows run short, `LocalFeedOlderHistory` reads the
+channel at the frontier, walking its Postbox ID index backwards in batches of 32. Each channel keeps its live
+view and unread scan. Only the ID, date and grouping metadata of older posts stay in the page. A temporary
+view anchored at the first missing ID lets Postbox fill a gap. Keep going through service-only batches until
+the bottom advances. The scanned ID range includes deleted messages, so external transactions can rebuild the
+same range and live posts can enter above the reader. Reload releases those pages and any pending gap views.
+The local window is live and always has `hasNewer == false`.
 
 ### Local unread count and read marks
 

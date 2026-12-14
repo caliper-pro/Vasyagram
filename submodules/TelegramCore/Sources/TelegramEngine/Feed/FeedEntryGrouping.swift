@@ -20,6 +20,42 @@ struct FeedPageMessage: Equatable {
     }
 }
 
+/// A continuous range at the top of a channel. Even a service message establishes a dated bound.
+struct LocalFeedChannelPage {
+    var posts: [Int32: FeedPageMessage]
+    var oldest: EngineFeedPosition?
+    /// All cloud IDs from here through the top have been considered, including deleted IDs.
+    var lowerBound: Int32
+
+    var hasOlder: Bool { self.lowerBound > 1 }
+
+    init(posts: [FeedPageMessage], oldest: EngineFeedPosition?, hasOlder: Bool) {
+        self.posts = Dictionary(uniqueKeysWithValues: posts.map { ($0.id.id, $0) })
+        self.oldest = oldest
+        self.lowerBound = hasOlder ? (oldest?.id ?? Int32.max) : 1
+    }
+
+    /// If the oldest record belongs to an album, wait for its lower neighbour before showing
+    /// any of its photos. An interleaved post from another channel must wait with it.
+    var frontier: EngineFeedPosition? {
+        guard self.hasOlder, let oldest = self.oldest else { return nil }
+        guard let group = self.posts[oldest.id]?.groupingKey else { return oldest }
+        return self.posts.values.lazy.filter { $0.groupingKey == group }.map(\.position).max()
+    }
+}
+
+/// A busier channel may still have posts above a quieter channel's oldest ones. Group before
+/// clipping so a second channel's boundary never cuts photos out of an otherwise visible album.
+func localFeedWindow(_ pages: [LocalFeedChannelPage]) -> (entries: [EngineFeedEntry], nextPeer: PeerId?) {
+    let frontier = pages.compactMap(\.frontier).max()
+    var entries = groupFeedMessages(pages.flatMap { $0.posts.values })
+    if let frontier {
+        entries.removeAll { $0.position < frontier || ($0.position == frontier && $0.groupingKey != nil) }
+    }
+    entries.sort { $0.position > $1.position }
+    return (entries, frontier?.peerId)
+}
+
 /// ID-based cloud history, independent of the small, date-ordered window used for rendering.
 /// Only the last post ID of each album contributes, even across a scan page or a read boundary.
 final class LocalFeedStoredHistory {

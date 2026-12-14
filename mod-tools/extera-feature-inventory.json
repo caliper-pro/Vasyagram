@@ -1785,7 +1785,7 @@
       "id": "feed",
       "status": "partial_iOS",
       "source": "TMessagesProj/src/main/java/com/exteragram/messenger/feed/FeedConfig.kt",
-      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, filtered bulk selection, named and hidden categories with separate read marks, ordering, Unicode and Telegram emoji. The badge tracks edits, deletions, regrouping and changes in stored history outside the visible window. Only unoccupied gaps use an estimate from the dialog. Unrestricted history coverage, live emoji picker and device checks are pending."
+      "note": "Local timeline from up to 40 active subscriptions within the latest 500 dialogs per folder. Account-scoped exclusions, archive switch, filtered bulk selection, named and hidden categories with separate read marks, ordering, Unicode and Telegram emoji. The badge tracks edits, deletions, regrouping and changes in stored history outside the visible window. Only unoccupied gaps use an estimate from the dialog. Scrolling pages back through each selected channel as needed, keeping albums together and using Postbox to request missing history. Coverage beyond the subscription and dialog limits, live network fills, emoji picker and device checks are pending."
     },
     {
       "id": "pillstack",

@@ -26,6 +26,54 @@ final class FeedEntryGroupingTests: XCTestCase {
         XCTAssertEqual(entries[1].messageIds.map(\.id), [5])
     }
 
+    func testLocalWindowAdvancesOnlyTheChannelAtTheNewestIncompleteEdge() {
+        let fast = (1 ... 90).map { self.message(self.channelA, Int32($0), date: Int32($0)) }
+        let slow = (1 ... 12).map { self.message(self.channelB, Int32($0), date: Int32($0 * 7)) }
+        func page(_ posts: [FeedPageMessage], _ count: Int) -> LocalFeedChannelPage {
+            let suffix = Array(posts.suffix(count))
+            return LocalFeedChannelPage(posts: suffix, oldest: suffix.first?.position, hasOlder: count < posts.count)
+        }
+
+        var fastCount = 10
+        var slowCount = 10
+        var shown: [EngineFeedEntry] = []
+        for peerId in [self.channelA, self.channelA, self.channelB, self.channelA] {
+            let window = localFeedWindow([page(slow, slowCount), page(fast, fastCount)])
+            XCTAssertEqual(window.nextPeer, peerId)
+            XCTAssertEqual(Array(window.entries.prefix(shown.count)), shown)
+            shown = window.entries
+            if peerId == self.channelA { fastCount += 32 } else { slowCount += 32 }
+        }
+        let all = localFeedWindow([page(fast, fastCount), page(slow, slowCount)])
+        XCTAssertNil(all.nextPeer)
+        XCTAssertEqual(Array(all.entries.prefix(shown.count)), shown)
+        XCTAssertEqual(all.entries.map(\.position), (slow + fast).map(\.position).sorted(by: >))
+    }
+
+    func testLocalWindowGroupsBeforeClippingAtAServiceOnlyPage() {
+        let service = self.message(self.channelB, 60, date: 60)
+        let posts = [self.message(self.channelA, 1, date: 54), self.message(self.channelA, 2, date: 59, group: 7), self.message(self.channelA, 3, date: 61, group: 7)]
+        let complete = LocalFeedChannelPage(posts: posts, oldest: posts.first?.position, hasOlder: false)
+        let empty = LocalFeedChannelPage(posts: [], oldest: service.position, hasOlder: true)
+        let window = localFeedWindow([complete, empty])
+        XCTAssertEqual(window.nextPeer, self.channelB)
+        XCTAssertEqual(window.entries.map { $0.messageIds.map(\.id) }, [[2, 3]])
+    }
+
+    func testLocalWindowDefersAnAlbumAtThePageSeamAndRowsBelowIt() {
+        let photos = (1 ... 3).map { self.message(self.channelA, Int32($0), date: Int32($0 * 10), group: 7) }
+        let others = [self.message(self.channelB, 1, date: 25), self.message(self.channelB, 2, date: 35)]
+        let complete = LocalFeedChannelPage(posts: others, oldest: others.first?.position, hasOlder: false)
+        let partial = LocalFeedChannelPage(posts: Array(photos.dropFirst()), oldest: photos[1].position, hasOlder: true)
+        let initial = localFeedWindow([complete, partial])
+        XCTAssertEqual(initial.nextPeer, self.channelA)
+        XCTAssertEqual(initial.entries.map(\.position), [others[1].position])
+        let final = localFeedWindow([complete, LocalFeedChannelPage(posts: photos, oldest: photos.first?.position, hasOlder: false)])
+        XCTAssertNil(final.nextPeer)
+        XCTAssertEqual(final.entries.map(\.position), [others[1].position, photos[2].position, others[0].position])
+        XCTAssertEqual(final.entries[1].messageIds, photos.map(\.id))
+    }
+
     func testUnreadCounterCoversLoadedPostsBeyondTheVisibleWindow() {
         let posts = (1 ... 120).map { self.message(self.channelA, Int32($0), date: Int32($0)) }
         let readState = CombinedPeerReadState(states: [(Namespaces.Message.Cloud, .idBased(maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 120, count: 120, markedUnread: false))])
