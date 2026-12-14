@@ -5,15 +5,18 @@ The News tab (`NewsScreen`) draws its own header (`NewsHeaderView`) over two Cor
 which has a host-free `ios_unit_test` (`//submodules/TelegramUI/Components/News/NewsFeedSupport:NewsFeedSupportTests`,
 run via `Make.py test --target`).
 
-## Parked: News is off while the feed API is (2026-10-30)
+## Vasyagram's local News tab
 
-Layer 233 as the server serves it has no feed API, so News is parked (`submodules/TelegramApi/CLAUDE.md`, "Parked
-APIs"). `isNewsFeedEnabled` and `isNewsFeedServerAvailable` take `apiIsAvailable` (default `newsFeedApiIsAvailable`,
-false in this build) and are false while it is, before `dev` and `news_feed_enabled`: the tab, the channel bar's News
-states and the title's mute badge are gone for every account, the device-built Added feed included, though it needs no
-feed API. `NewsScreen` is still created, like the hidden Calls tab, and never loads, so no feed context starts. The
-app's News code has no `#if`: it compiles and its tests run; the parameter exists so the tests can pin the app-config
-rules as they apply with the API.
+Layer 233 has no server feed API (`submodules/TelegramApi/CLAUDE.md`, "Parked APIs"). `isNewsFeedEnabled` and
+`isNewsFeedServerAvailable` both return false when `apiIsAvailable` is false. Vasyagram also lets people enable the
+tab with `SGLocalFeedSettings.showTab` (off by default). `ApplicationContext` observes that preference and
+`TelegramRootController` creates or releases `NewsScreen` as the tab appears or disappears. In local mode the screen
+opens on Added alone. It omits the For you binding and searches only the current window.
+
+`NewsScreen` shares one `AddedFeedContext` between the badge and `NewsAddedFeedBinding`. With the counter enabled,
+the badge subscribes even before the first visit. Switching categories replaces the context for both subscribers.
+Only the three presentation switches (tab, counter and width) enter the settings backup. Channel selections and
+categories belong to the account on this device.
 
 ## Compact / Expanded posts (2026-10-23)
 
@@ -216,7 +219,9 @@ only when the server sends the switch true or nonzero (missing means off). The s
 `dev` per authorization and only to sessions created by the official app: a build signed with a personal team
 and api_id never gets it, and the official api_id/api_hash in such a build is refused at login. So without
 `dev` the Added page runs on `AddedFeedSource.localChannels` (`LocalChannelsFeedContextImpl` in TelegramCore): the
-40 most recently active subscribed broadcast channels (main and archived chat lists), each one's latest 10 posts
+40 most recently active subscribed broadcast channels after filtering the latest 500 dialogs per selected chat list
+(main, plus archive when enabled). A named category uses its own membership in place of the main exclusions.
+The context loads each channel's latest 10 posts
 through a plain Postbox history view, merged newest first by `EngineFeedPosition` (off the main queue), live, and
 handed to the screen as its newest 100 (history updates merged at most every 0.4 s after the first window).
 **Never through `viewTracker`**: its history views poll each channel (`polledChannel`, a `getChannelDifference`
@@ -226,10 +231,24 @@ a reorder of the chat list adds and drops channels, it never reopens the others.
 the newest of the oldest posts loaded from each channel that has older ones left: below it a busier channel's posts
 are not loaded yet, and a quieter one's listed there would be out of order (Load older would insert rows above
 them, already counted read). Load older widens that window by 100 and, when the merged posts run short, asks every
-channel for 10 more, up to 60; nothing is ever "newer" than the live window, so the New posts pill never shows; the
-read mark is kept under its own cache key (`localChannelsFeedFilterId = -1`) and never sent to the server. The screen
-opens on Added in that case; For you stays the server's and shows its error row for accounts without the feed. The UI
-is the same in both modes: `NewsAddedFeedBinding` chooses the source, nothing else changes.
+channel for 10 more, up to 60. The local window is live and always has `hasNewer == false`.
+
+### Local unread count and read marks
+
+`AddedFeedContext.State.unreadCount` covers all selected channels, including posts beyond the visible window.
+`localFeedUnreadPostCount` excludes posts read in the chat or in this feed. Loaded incoming posts count once per
+album per channel. Incoming service and empty messages consume part of the dialog's count without adding posts.
+For gaps in history the remaining dialog count is an estimate bounded by available message IDs. Until the history
+arrives, an album in a gap can count as several messages. A chat read alone updates the count without reopening
+history views.
+
+Each account's Postbox stores `FeedReadState` under `SGLocalFeedSettings.readFilterId` (`-1` for the main feed,
+`-1 - category.id` for a category). Reading News never changes the channel's chat read state. The global position
+and each channel's highest read cloud ID advance independently, including for a late post in the same second.
+Scrolling marks dated positions only and coalesces writes for 0.5 s. Releasing the context flushes the pending
+write to its original key. Mark all waits for the first channel list and also covers known IDs with no date.
+`FeedEntryGroupingTests`, `FeedReadStateTests` and `LocalChannelsFeedContextTests` exercise these rules in
+`//submodules/TelegramCore:TelegramCoreTests`.
 
 ## Pinch, per-row expansion, and what a mode switch animates (2026-10-26)
 
