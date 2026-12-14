@@ -193,6 +193,8 @@ paths += [
 paths += [
     "Swiftgram/SGSimpleSettings/Sources/SGLocalFeedSettings.swift",
     "mod-tools/tests/SGLocalFeedSettingsTests.swift",
+    "submodules/Postbox/Sources/AdditionalMessageHistoryViewData.swift",
+    "submodules/Postbox/Sources/Postbox.swift",
     "submodules/Postbox/Sources/MessageHistoryView.swift",
     "submodules/Postbox/Sources/MessageHistoryViewState.swift",
     "submodules/Postbox/Tests/MessageHistoryViewHoleTests.swift",

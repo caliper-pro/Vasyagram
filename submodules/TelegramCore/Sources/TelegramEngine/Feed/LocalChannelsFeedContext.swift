@@ -66,9 +66,101 @@ public func localFeedChannelChoices(account: Account) -> Signal<[(id: Int64, tit
     }
 }
 
+private func isLocalFeedPost(text: String, media: [Media]) -> Bool {
+    return (!text.isEmpty || !media.isEmpty) && !media.contains(where: { $0 is TelegramMediaAction })
+}
+
+/// Reads only the cloud IDs above the chat's read edge. Each transaction yields to other channels
+/// and the rest of Postbox. Changes arriving during the scan are replayed against the final page.
+private final class LocalFeedHistoryScan {
+    private struct Batch {
+        let holes: IndexSet?
+        let messages: [(id: Int32, message: FeedPageMessage?, isPost: Bool)]
+    }
+
+    private let postbox: Postbox
+    private let queue: Queue
+    private let peerId: PeerId
+    private let updated: () -> Void
+    private let disposable = MetaDisposable()
+    private let history = LocalFeedStoredHistory()
+    let chatReadId: Int32
+    private var nextId: Int32?
+    private var pendingIds = Set<MessageId>()
+    private var needsHoles = true
+    private var inFlight = false
+
+    var snapshot: LocalFeedStoredHistory? {
+        return self.nextId == nil ? self.history : nil
+    }
+
+    init(postbox: Postbox, queue: Queue, peerId: PeerId, chatReadId: Int32, updated: @escaping () -> Void) {
+        self.postbox = postbox
+        self.queue = queue
+        self.peerId = peerId
+        self.chatReadId = chatReadId
+        self.nextId = chatReadId + 1
+        self.updated = updated
+    }
+
+    deinit {
+        self.disposable.dispose()
+    }
+
+    func refresh(ids: Set<MessageId>, holesChanged: Bool) {
+        for id in ids where id.id > self.chatReadId { self.pendingIds.insert(id) }
+        self.needsHoles = self.needsHoles || holesChanged
+        if !self.inFlight && (self.nextId != nil || !self.pendingIds.isEmpty || self.needsHoles) {
+            self.loadBatch()
+        }
+    }
+
+    private func loadBatch() {
+        let limit = 32
+        let peerId = self.peerId
+        let nextId = self.nextId
+        let changes = nextId == nil ? Array(self.pendingIds.prefix(limit)) : []
+        self.pendingIds.subtract(changes)
+        let loadHoles = self.needsHoles
+        self.needsHoles = false
+        self.inFlight = true
+        let batch = self.postbox.transaction { transaction -> Batch in
+            let namespace = Namespaces.Message.Cloud
+            let holes = loadHoles ? transaction.getHoles(peerId: peerId, namespace: namespace) : nil
+            let ids = nextId.map { transaction.messageIdsInRange(peerId: peerId, namespace: namespace, range: $0 ... (Int32.max - 1), limit: limit) } ?? changes
+            return Batch(holes: holes, messages: ids.map { id in
+                guard let content = transaction.getMessageContent(id) else { return (id.id, nil, false) }
+                let message = FeedPageMessage(id: id, timestamp: content.timestamp, groupingKey: content.groupingKey, isIncoming: !content.flags.intersection(.IsIncomingMask).isEmpty)
+                return (id.id, message, isLocalFeedPost(text: content.text, media: content.media))
+            })
+        }
+        self.disposable.set((batch |> deliverOn(self.queue)).start(next: { [weak self] batch in
+            guard let self else { return }
+            if let holes = batch.holes { self.history.updateHoles(holes) }
+            for item in batch.messages {
+                self.history.update(id: item.id, message: item.message, isPost: item.isPost)
+            }
+            if nextId != nil {
+                if batch.messages.count == limit, let last = batch.messages.last, last.id < Int32.max - 1 {
+                    self.nextId = last.id + 1
+                } else {
+                    self.nextId = nil
+                }
+            }
+            self.inFlight = false
+            if self.nextId != nil || !self.pendingIds.isEmpty || self.needsHoles {
+                self.loadBatch()
+            } else {
+                self.updated()
+            }
+        }))
+    }
+}
+
 /// One followed channel's latest posts.
 private final class LocalFeedChannel {
     let disposable = MetaDisposable()
+    var scan: LocalFeedHistoryScan?
     /// Nil until its history view first arrives.
     var posts: [FeedPageMessage]?
     /// Preserve the complete ID range before filtering out non-posts.
@@ -186,6 +278,9 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             if membershipChanged {
                 self.updateChannelSubscriptions(resubscribe: false)
             }
+            for candidate in candidates {
+                self.updateStoredHistory(candidate: candidate)
+            }
             if self.markAllOnFirstList {
                 self.markAllOnFirstList = false
                 self.markAllRead()
@@ -211,24 +306,31 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             let channel = LocalFeedChannel()
             self.channels[peerId] = channel
             channel.disposable.set((self.channelPosts(peerId: peerId, count: self.postsPerChannel)
-            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, history, isExhausted, hasNewerHole in
+            |> deliverOn(self.queue)).start(next: { [weak self, weak channel] posts, history, isExhausted, hasNewerHole, changes, holesChanged in
                 guard let self, let channel else {
                     return
                 }
+                let windowChanged = channel.posts != posts || channel.history != history || channel.isExhausted != isExhausted || channel.hasNewerHole != hasNewerHole
                 channel.posts = posts
                 channel.history = history
                 channel.isExhausted = isExhausted
                 channel.hasNewerHole = hasNewerHole
-                self.postsUpdated()
+                if changes == nil { channel.scan = nil }
+                if let candidate = self.candidates.first(where: { $0.channel.id == peerId }) {
+                    self.updateStoredHistory(candidate: candidate, changes: changes ?? [], holesChanged: holesChanged)
+                }
+                if windowChanged || changes == nil || history.contains(where: { changes?.contains($0.id) == true }) {
+                    self.postsUpdated()
+                }
             }))
         }
         self.postsUpdated()
     }
 
     /// A channel's latest `count` posts, newest last, and whether they reach its first post.
-    private func channelPosts(peerId: PeerId, count: Int) -> Signal<([FeedPageMessage], [FeedPageMessage], Bool, Bool), NoError> {
-        return self.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: true, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [])
-        |> map { view, _, _ -> ([FeedPageMessage], [FeedPageMessage], Bool, Bool) in
+    private func channelPosts(peerId: PeerId, count: Int) -> Signal<([FeedPageMessage], [FeedPageMessage], Bool, Bool, Set<MessageId>?, Bool), NoError> {
+        return self.postbox.aroundMessageHistoryViewForLocation(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), count: count, fixedCombinedReadStates: nil, topTaggedMessageIdNamespaces: [Namespaces.Message.Cloud], tag: nil, appendMessagesFromTheSameGroup: true, namespaces: .not(Namespaces.Message.allNonRegular), orderStatistics: [], additionalData: [.historyChanges(peerId: peerId, namespace: Namespaces.Message.Cloud)])
+        |> map { view, update, _ -> ([FeedPageMessage], [FeedPageMessage], Bool, Bool, Set<MessageId>?, Bool) in
             var result: [FeedPageMessage] = []
             var history: [FeedPageMessage] = []
             for entry in view.entries {
@@ -239,19 +341,38 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
                 let isIncoming = !message.flags.intersection(.IsIncomingMask).isEmpty
                 let feedMessage = FeedPageMessage(id: message.id, timestamp: message.timestamp, groupingKey: message.groupingKey, isIncoming: isIncoming)
                 history.append(feedMessage)
-                // Service messages (a pinned post, a changed photo) are no posts; nor is an empty message.
-                if message.media.contains(where: { $0 is TelegramMediaAction }) {
-                    continue
+                if isLocalFeedPost(text: message.text, media: message.media) {
+                    result.append(feedMessage)
                 }
-                if message.text.isEmpty && message.media.isEmpty {
-                    continue
-                }
-                result.append(feedMessage)
+            }
+            var changes: Set<MessageId>?
+            for data in view.additionalData {
+                if case let .historyChanges(_, _, ids) = data { changes = ids }
             }
             // In an upper-bound view a short page can still be waiting for older history.
             let isExhausted = view.earlierId == nil && !view.hasHolesInRange
-            return (result, history, isExhausted, view.isLoading || view.holeLater || view.laterId != nil)
+            return (result, history, isExhausted, view.isLoading || view.holeLater || view.laterId != nil, changes, update == .FillHole)
         }
+    }
+
+    private func updateStoredHistory(candidate: LocalChannelCandidate, changes: Set<MessageId> = [], holesChanged: Bool = false) {
+        let peerId = candidate.channel.id
+        guard let channel = self.channels[peerId], channel.posts != nil else { return }
+        guard !channel.isExhausted || channel.hasNewerHole,
+              let cloud = candidate.readState?.states.first(where: { $0.0 == Namespaces.Message.Cloud })?.1,
+              case let .idBased(readId, _, _, count, _) = cloud, count > 0, readId < Int32.max - 1 else {
+            channel.scan = nil
+            return
+        }
+        if channel.scan == nil || readId < (channel.scan?.chatReadId ?? 0) {
+            channel.scan = LocalFeedHistoryScan(postbox: self.postbox, queue: self.queue, peerId: peerId, chatReadId: max(0, readId), updated: { [weak self] in
+                guard let self else { return }
+                let previous = self.state.unreadCount
+                self.updateUnreadCount()
+                if self.state.unreadCount != previous { self.pushState() }
+            })
+        }
+        channel.scan?.refresh(ids: changes, holesChanged: holesChanged)
     }
 
     // Keep dialog metadata independently of history subscriptions, including while widening the window.
@@ -260,7 +381,7 @@ final class LocalChannelsFeedContextImpl: AddedFeedContextSource {
             let peerId = candidate.channel.id
             let channel = self.channels[peerId]
             let hasNewerHole = channel?.hasNewerHole ?? true
-            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], history: channel?.history ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole)
+            return LocalFeedUnreadChannel(peerId: peerId, readState: candidate.readState, posts: channel?.posts ?? [], history: channel?.history ?? [], isHistoryComplete: channel?.isExhausted == true && !hasNewerHole, dialogPosition: candidate.newestKnownPosition, hasNewerHole: hasNewerHole, storedHistory: channel?.scan?.snapshot)
         }
     }
 

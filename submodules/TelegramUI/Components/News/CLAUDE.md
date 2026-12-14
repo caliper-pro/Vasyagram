@@ -236,11 +236,18 @@ channel for 10 more, up to 60. The local window is live and always has `hasNewer
 ### Local unread count and read marks
 
 `AddedFeedContext.State.unreadCount` covers all selected channels, including posts beyond the visible window.
-`localFeedUnreadPostCount` excludes posts read in the chat or in this feed. Loaded incoming posts count once per
-album per channel. Incoming service and empty messages consume part of the dialog's count without adding posts.
-For gaps in history the remaining dialog count is an estimate bounded by available message IDs. Until the history
-arrives, an album in a gap can count as several messages. A chat read alone updates the count without reopening
-history views.
+`localFeedUnreadPostCount` excludes posts read in the chat or in this feed. When the window is incomplete,
+`LocalFeedHistoryScan` reads stored cloud IDs above the chat read edge in transactions of at most 32 messages.
+This uses the Postbox index without requesting more history. The window and dialog supply a preliminary estimate.
+The same history view reports `.historyChanges` for edits, deletions and inserts beyond the window. Reread those
+IDs, including changes received during the scan. A nil set on subscription or after an external write requires a
+new snapshot. A `.FillHole` can change the count even with an empty set. A chat read alone updates the count
+without reopening history views.
+
+`LocalFeedStoredHistory` counts each album at its last incoming post ID, including across scan pages. Incoming
+service and empty messages consume part of the dialog's count without adding posts. The remaining dialog count
+is bounded by unoccupied IDs in `.everywhere` holes above both read marks. Even outgoing messages and `.Random`
+inserts inside a hole occupy their IDs. An album still missing from the device can count as several messages.
 
 Each account's Postbox stores `FeedReadState` under `SGLocalFeedSettings.readFilterId` (`-1` for the main feed,
 `-1 - category.id` for a category). Reading News never changes the channel's chat read state. The global position

@@ -133,6 +133,76 @@ final class LocalChannelsFeedContextTests: XCTestCase {
         states.wait { $0.last?.entries.first?.position.id == 12 && $0.last?.unreadCount == 1 }
     }
 
+    func testStoredAlbumAcrossScanPagesTracksEditsAndDeletesBelowAnUnchangedWindow() throws {
+        self.seed(self.a)
+        for id: Int32 in 2 ... 48 {
+            self.fixture.storeMessage(peerId: self.a, id: id, timestamp: self.date + id, authorId: self.a, text: "Post", groupingKey: (32 ... 33).contains(id) ? 7 : nil)
+        }
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 48, count: 48)
+        let states = self.open()
+        let initial = states.wait { $0.last?.entries.count == 10 && $0.last?.unreadCount == 47 }
+        let window = try XCTUnwrap(initial.last?.entries)
+        XCTAssertEqual(window.map(\.position.id), Array((Int32(39) ... 48).reversed()))
+
+        self.fixture.storeMessage(peerId: self.a, id: 33, timestamp: self.date + 33, authorId: self.a, text: "Separate post", location: .Random)
+        states.wait { $0.last?.unreadCount == 48 }
+        self.fixture.storeMessage(peerId: self.a, id: 33, timestamp: self.date + 33, authorId: self.a, text: "Photo", location: .Random, groupingKey: 7)
+        states.wait { $0.last?.unreadCount == 47 }
+        self.fixture.storeMessage(peerId: self.a, id: 21, timestamp: self.date + 21, authorId: self.a, text: "", location: .Random, media: [TelegramMediaAction(action: .pinnedMessageUpdated)])
+        states.wait { $0.last?.unreadCount == 46 }
+        self.fixture.transaction { transaction in
+            transaction.deleteMessages([MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: 20)], forEachMedia: nil)
+        }
+        states.wait { $0.last?.unreadCount == 45 }
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 32, maxOutgoingReadId: 0, maxKnownId: 48, count: 16)
+        states.wait { $0.last?.unreadCount == 16 }
+        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date + 33, peerId: self.a, id: 33)) }
+        XCTAssertEqual(states.values.last?.unreadCount, 15)
+        XCTAssertTrue(states.values.dropFirst(initial.count).allSatisfy { $0.entries == window })
+    }
+
+    func testExternalRegroupingReplacesTheStoredSnapshotWithoutMovingTheWindow() throws {
+        self.seed(self.a)
+        for id: Int32 in 2 ... 16 {
+            self.fixture.storeMessage(peerId: self.a, id: id, timestamp: self.date + id, authorId: self.a, text: "Photo", groupingKey: id <= 3 ? 10 : (id <= 5 ? 20 : nil))
+        }
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 16, count: 16)
+        let states = self.open()
+        let initial = states.wait { $0.last?.entries.count == 10 && $0.last?.unreadCount == 14 }
+        let window = try XCTUnwrap(initial.last?.entries)
+        let ids = [Int32(4), 5].map { MessageId(peerId: self.a, namespace: Namespaces.Message.Cloud, id: $0) }
+        try self.fixture.writeFromNotificationExtension { transaction in
+            transaction.updateMessageGroupingKeysAtomically(ids, groupingKey: 10)
+        }
+        states.wait { $0.last?.unreadCount == 13 }
+        XCTAssertEqual(states.values.last?.entries, window)
+        XCTAssertEqual(self.fixture.combinedReadState(self.a)?.count, 16)
+    }
+
+    func testRandomAlbumInsideAnOlderHoleDoesNotCountTwice() {
+        self.seed(self.a, id: 8)
+        for id: Int32 in 9 ... 20 {
+            self.fixture.storeMessage(peerId: self.a, id: id, timestamp: self.date + id, authorId: self.a, text: "Post")
+        }
+        self.fixture.seedReadState(peerId: self.a, maxIncomingReadId: 0, maxOutgoingReadId: 0, maxKnownId: 20, count: 20)
+        let states = self.open()
+        states.wait { $0.last?.entries.count == 10 && $0.last?.unreadCount == 20 }
+        for id: Int32 in 4 ... 5 {
+            self.fixture.storeMessage(peerId: self.a, id: id, timestamp: self.date - 8 + id, authorId: self.a, text: "Photo", location: .Random, groupingKey: 7)
+        }
+        states.wait { $0.last?.unreadCount == 19 }
+        XCTAssertEqual(self.fixture.holes(peerId: self.a), IndexSet(integersIn: 1 ... 7))
+        self.fixture.removeAllHoles(peerId: self.a)
+        states.wait { $0.last?.unreadCount == 14 }
+        self.fixture.transaction { transaction in
+            transaction.addHole(peerId: self.a, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... 7)
+        }
+        states.wait { $0.last?.unreadCount == 19 }
+        self.queue.sync { self.feed?.markRead(upTo: EngineFeedPosition(date: self.date - 3, peerId: self.a, id: 5)) }
+        XCTAssertEqual(states.values.last?.unreadCount, 15)
+        XCTAssertEqual(states.values.last?.entries.last?.position.id, 11)
+    }
+
     func testLoadedAlbumAndMissingOlderMessages() {
         self.seed(self.a, id: 8)
         for id: Int32 in 9 ... 10 {

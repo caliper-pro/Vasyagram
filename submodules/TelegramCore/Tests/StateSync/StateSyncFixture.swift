@@ -121,6 +121,10 @@ final class StateSyncFixture {
         }, finishInitialization: {
         }))
 
+        self.postbox = try self.openDatabase(profile: profile)
+    }
+
+    private func openDatabase(profile: OpenProfile) throws -> Postbox {
         let isMainProcess: Bool
         let useCaches: Bool
         let removeDatabaseOnError: Bool
@@ -174,7 +178,16 @@ final class StateSyncFixture {
         guard let postbox = opened.with({ $0 }) else {
             throw StateSyncFixtureError.postboxDidNotOpen
         }
-        self.postbox = postbox
+        return postbox
+    }
+
+    /// A second connection commits without delivering its per-message operations to the app.
+    /// The main connection discovers the new transaction version on its next read.
+    func writeFromNotificationExtension(_ write: @escaping (Transaction) -> Void) throws {
+        let writer = try self.openDatabase(profile: .notificationExtension)
+        _ = self.wait(writer.transaction(write))
+        self.waitForStorage(writer.mediaBox)
+        self.transaction { _ in }
     }
 
     // MARK: - Waiting

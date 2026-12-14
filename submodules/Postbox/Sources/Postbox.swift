@@ -826,6 +826,17 @@ public final class Transaction {
         assert(!self.disposed)
         return self.postbox?.getMessage(id)
     }
+
+    /// Read the content needed to classify a stored message without rendering its peers,
+    /// replies, stories or attributes. This does not open a history view or request any holes.
+    public func getMessageContent(_ id: MessageId) -> (timestamp: Int32, flags: MessageFlags, groupingKey: Int64?, text: String, media: [Media])? {
+        assert(!self.disposed)
+        guard let postbox = self.postbox, let index = postbox.messageHistoryIndexTable.getIndex(id), let message = postbox.messageHistoryTable.getMessage(index) else {
+            return nil
+        }
+        let media = postbox.messageHistoryTable.renderMessageMedia(referencedMedia: message.referencedMedia, embeddedMediaData: message.embeddedMediaData)
+        return (message.timestamp, message.flags, message.groupingKey, message.text, media)
+    }
     
     public func getMessageGroup(_ id: MessageId) -> [Message]? {
         assert(!self.disposed)
@@ -3747,6 +3758,8 @@ final class PostboxImpl {
         var additionalDataEntries: [AdditionalMessageHistoryViewDataEntry] = []
         for data in additionalData {
             switch data {
+                case let .historyChanges(peerId, namespace):
+                    additionalDataEntries.append(.historyChanges(peerId: peerId, namespace: namespace, ids: nil))
                 case let .cachedPeerData(peerId):
                     additionalDataEntries.append(.cachedPeerData(peerId, self.cachedPeerDataTable.get(peerId)))
                 case let .cachedPeerDataMessages(peerId):
