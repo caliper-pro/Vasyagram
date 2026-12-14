@@ -332,8 +332,9 @@ public final class SliderComponent: Component {
                         transition.setFrame(view: self.nativeTrackForegroundView, frame: foregroundFrame)
                     }
                 } else {
-                    sliderView.minimumTrackTintColor = component.trackForegroundColor
-                    sliderView.maximumTrackTintColor = component.trackBackgroundColor
+                let contrast = UserDefaults.standard.bool(forKey: "sg.extera.newSliderStyle")
+                sliderView.minimumTrackTintColor = contrast ? .label : component.trackForegroundColor
+                sliderView.maximumTrackTintColor = contrast ? .systemGray4 : component.trackBackgroundColor
                     self.nativeTrackBackgroundView.frame = CGRect()
                     self.nativeTrackForegroundView.frame = CGRect()
                 }

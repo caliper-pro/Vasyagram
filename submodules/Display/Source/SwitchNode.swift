@@ -78,6 +78,12 @@ open class SwitchNode: ASDisplayNode {
         (self.view as! UISwitch).onTintColor = self.contentColor
         
         (self.view as! UISwitch).setOn(self._isOn, animated: false)
+        if UserDefaults.standard.bool(forKey: "sg.extera.newSwitchStyle") {
+            let control = self.view as! UISwitch
+            control.onImage = UIImage(systemName: "checkmark")
+            control.offImage = UIImage(systemName: "minus")
+            control.thumbTintColor = .systemBackground
+        }
         
         (self.view as! UISwitch).addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
     }

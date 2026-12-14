@@ -217,6 +217,7 @@ public final class ChatControllerInteraction: ChatControllerInteractionProtocol 
     public let sgStartMessageEdit: (EngineRawMessage) -> Void
     /// Returns true when a custom action consumes this gesture (including Disabled).
     public var sgPerformMessageDoubleTap: ((EngineRawMessage) -> Bool)?
+    public var sgMessageSwipe: ((EngineRawMessage, CGFloat) -> Bool)?
     public let sgGetChatPredictedLang: () -> String?
     //
     public let openPeer: (EnginePeer, ChatControllerInteractionNavigateToPeer, MessageReference?, OpenPeerSource) -> Void

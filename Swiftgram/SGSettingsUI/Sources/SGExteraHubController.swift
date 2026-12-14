@@ -27,8 +27,61 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     private let mode: Mode
     private let ru: Bool
     private var importSettings = false
+    private var updateTask: URLSessionDataTask?
+
+    private func checkUpdates(sdk: Bool) {
+        let defaults = UserDefaults.standard
+        let enabled = sdk ? "sg.extera.pluginsPySdkAutoUpdate" : "sg.extera.checkAppUpdates"
+        let schedule = sdk ? "sg.extera.sdkUpdateScheduleTimestamp" : "sg.extera.updateScheduleTimestamp"
+        guard defaults.bool(forKey: enabled), updateTask == nil,
+              defaults.double(forKey: schedule) <= Date().timeIntervalSince1970,
+              let commit = Bundle.main.infoDictionary?["SGModCommit"] as? String,
+              commit.count >= 7, commit.allSatisfy({ $0.isHexDigit }) else { return }
+        let base = "https://api.github.com/repos/caliper-pro/Vasyagram/"
+        let beta = sdk && defaults.bool(forKey: "sg.extera.pluginsPySdkBetaVersions")
+        let path = beta ? "commits/master" : "actions/workflows/build-mod.yml/runs?branch=master&status=success&per_page=1"
+        updateTask = URLSession.shared.dataTask(with: URL(string: base + path)!) { [weak self] data, _, _ in
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let builds = json?["workflow_runs"] as? [[String: Any]]
+            let sha = beta ? json?["sha"] as? String : builds?.first?["head_sha"] as? String
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.updateTask = nil
+                guard defaults.bool(forKey: enabled), let sha, sha.count == 40, sha.allSatisfy({ $0.isHexDigit }) else { return }
+                self.updateTask = URLSession.shared.dataTask(with: URL(string: base + "compare/\(commit)...\(sha)")!) { [weak self] data, _, _ in
+                    guard let data, let diff = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let status = diff["status"] as? String else {
+                        DispatchQueue.main.async { [weak self] in self?.updateTask = nil }
+                        return
+                    }
+                    let files = diff["files"] as? [[String: Any]] ?? []
+                    let changed = files.contains { file in
+                        guard let name = file["filename"] as? String else { return false }
+                        return name.hasSuffix("/SGPortablePlugin.swift") || name.hasSuffix("/SGPluginScriptRuntime.swift")
+                    }
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self else { return }
+                        self.updateTask = nil
+                        guard defaults.bool(forKey: enabled) else { return }
+                        defaults.set(Date().timeIntervalSince1970 + 86400, forKey: schedule)
+                        if status == "ahead", !sdk || changed, self.viewIfLoaded?.window != nil, self.presentedViewController == nil {
+                            let title = sdk ? self.text("Изменился SDK iOS", "iOS SDK changed") : self.text("Доступна новая сборка", "New build available")
+                            self.confirm(title: title, message: self.text("Открыть GitHub?", "Open GitHub?")) {
+                                let page = beta ? "commit/\(sha)" : "actions/workflows/build-mod.yml"
+                                UIApplication.shared.open(URL(string: "https://github.com/caliper-pro/Vasyagram/" + page)!)
+                            }
+                        }
+                    }
+                }
+                self.updateTask?.resume()
+            }
+        }
+        updateTask?.resume()
+    }
     private let sections: [(key: String, ru: String, en: String, icon: String)] = [
         ("appearance", "Оформление", "Appearance", "paintpalette"),
+        ("dialogs", "Список чатов", "Chat list", "rectangle.stack"),
+        ("player", "Музыка", "Music", "music.note"),
+        ("network", "Сеть и уведомления", "Network and notifications", "network"),
         ("chats", "Чаты", "Chats", "bubble.left.and.bubble.right"),
         ("speech", "Расшифровка голосовых", "Voice transcription", "waveform"),
         ("profile", "Профили", "Profiles", "person.crop.circle"),
@@ -71,7 +124,32 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         }
         tableView.rowHeight = 60
     }
-    override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); tableView.reloadData() }
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        applyAppearance()
+        switch mode {
+        case .root: checkUpdates(sdk: false)
+        case .plugins, .options("plugins"): checkUpdates(sdk: true)
+        default: break
+        }
+    }
+    private func applyAppearance() {
+        let defaults = UserDefaults.standard
+        overrideUserInterfaceStyle = UIUserInterfaceStyle(rawValue: defaults.integer(forKey: "sg.extera.customThemes")) ?? .unspecified
+        navigationItem.largeTitleDisplayMode = defaults.bool(forKey: "sg.extera.newNavigationBarStyle") ? .never : .automatic
+        tableView.rowHeight = defaults.bool(forKey: "sg.extera.newNavigationBarStyle") ? 48 : 60
+        tableView.reloadData()
+    }
+    private func openSection(_ controller: UIViewController) {
+        let fade = UserDefaults.standard.bool(forKey: "sg.extera.immersiveDrawerAnimation") && !UIAccessibility.isReduceMotionEnabled
+        if fade {
+            let transition = CATransition()
+            transition.type = .fade
+            transition.duration = 0.25
+            navigationController?.view.layer.add(transition, forKey: "sg.sections")
+        }
+        navigationController?.pushViewController(controller, animated: !fade)
+    }
     @objc private func close() { dismiss(animated: true) }
     override func numberOfSections(in tableView: UITableView) -> Int {
         if case .root = mode { return 5 }; return 1
@@ -86,10 +164,14 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
     }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         switch mode {
+        case .options("player"):
+            return text("Онлайн-поиск передаёт название трека и исполнителя выбранному сервису. Для Canvas удерживайте раскрытую обложку и выберите MP4 до 32 МБ. Видео хранится в кеше. Приоритет у Spotify.", "Online lookup sends the song title and artist to the selected provider. Hold the expanded cover to choose a local MP4 up to 32 MB. Videos are cached. Spotify takes priority.")
+        case .options("network"):
+            return text("Прямое подключение отключает прокси Telegram в выбранной сети. Перезапустите приложение после изменения.", "Direct connections bypass the Telegram proxy on the selected network. Restart the app after changing this setting.")
         case .options("export"):
             return text("Выделите до 100 сообщений в чате и нажмите «Поделиться» → «Экспорт в PNG». Поддерживаются текст и загруженные фото. Параметры можно изменить в предпросмотре.", "Select up to 100 messages in a chat and choose Share → Export as PNG. Text and downloaded photos are supported. You can adjust these options in the preview.")
         case .options("feed"):
-            return text("На вкладке новостей откройте «…» → «Каналы и категории». Лента показывает посты до 40 активных каналов. Счётчик учитывает прочтение в ленте и канале; загруженный альбом считается одним постом. Для незагруженной части истории используется счётчик непрочитанных сообщений канала, поэтому альбомы там могут временно учитываться по сообщениям. Категории и исключения хранятся на этом устройстве отдельно для каждого аккаунта.", "Open News → … → Channels and categories. The feed follows up to 40 active channels. The counter reflects read state in the feed and channel; loaded albums count as one post. For unloaded history it uses the channel's unread-message count, so albums there may temporarily count as separate messages. Categories and exclusions stay on this device, separately for each account.")
+            return text("На вкладке новостей откройте «…» → «Каналы и категории». Лента учитывает подписки из списка чатов и архива. Счётчик учитывает прочтение в ленте и канале. Загруженный альбом считается одним постом. Для незагруженной части истории используется счётчик непрочитанных сообщений канала, поэтому альбомы там могут временно учитываться по сообщениям. Категории и исключения хранятся на этом устройстве отдельно для каждого аккаунта.", "Open News → … → Channels and categories. The feed includes subscriptions from chats and the archive. The counter reflects read state in the feed and channel. Loaded albums count as one post. For unloaded history it uses the channel's unread-message count, so albums there may temporarily count as separate messages. Categories and exclusions stay on this device, separately for each account.")
         case .root:
             if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для применения заново откройте чат или камеру. Ультраширокий объектив используется при наличии совместимого режима съёмки.", "Options use native iOS client features. Reopen the chat or camera to apply changes. Ultra-wide capture requires a compatible lens and capture mode.") }
             if section == 1 { return text("SDK iOS: правила текста и JavaScript-инструменты. Python/JNI-плагины Android требуют переноса. Сценарий получает только введённый текст и не имеет доступа к аккаунту, сети и файлам.", "iOS SDK: text rules and JavaScript tools. Android Python/JNI plugins require a port. Scripts receive only the supplied text, without account, network or file access.") }
@@ -110,7 +192,12 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             case 0:
                 let item = sections[indexPath.row]
                 cell.textLabel?.text = text(item.ru, item.en)
-                cell.imageView?.image = UIImage(systemName: item.icon)
+                let defaults = UserDefaults.standard
+                let pack = defaults.integer(forKey: "sg.extera.iconPack")
+                let suffix = pack == 1 ? ".fill" : (pack == 2 ? ".circle" : "")
+                let event = defaults.integer(forKey: "sg.extera.eventType")
+                let icon = item.key == "appearance" && event != 0 ? (event == 1 ? "snowflake" : "gift") : item.icon
+                cell.imageView?.image = UIImage(systemName: icon + suffix) ?? UIImage(systemName: icon)
             case 1:
                 cell.textLabel?.text = indexPath.row == 0 ? text("Плагины iOS", "iOS plugins") : text("Инструменты текста", "Text tools")
                 cell.imageView?.image = UIImage(systemName: indexPath.row == 0 ? "puzzlepiece.extension" : "textformat")
@@ -155,17 +242,25 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             toggle.addTarget(self, action: #selector(pluginChanged(_:)), for: .valueChanged); cell.accessoryView = toggle
         case .tools:
             let plugin = tools[indexPath.row]; cell.textLabel?.text = plugin.name
-            cell.detailTextLabel?.text = plugin.description
+            cell.detailTextLabel?.text = UserDefaults.standard.bool(forKey: "sg.extera.pluginsDevMode") ? "\(plugin.id) · \(plugin.version) · \(plugin.hook.rawValue)" : plugin.description
         }
         return cell
     }
     override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         if case .plugins = mode, SGPluginStore.shared.compactView { return 44 }
-        return 60
+        return tableView.rowHeight
     }
     @objc private func optionChanged(_ sender: UISwitch) {
         guard options.indices.contains(sender.tag) else { return }
         options[sender.tag].write(sender.isOn)
+        switch options[sender.tag].key {
+        case "checkAppUpdates": checkUpdates(sdk: false)
+        case "pluginsPySdkAutoUpdate", "pluginsPySdkBetaVersions":
+            UserDefaults.standard.removeObject(forKey: "sg.extera.sdkUpdateScheduleTimestamp")
+            checkUpdates(sdk: true)
+        case "newNavigationBarStyle": applyAppearance()
+        default: break
+        }
     }
     @objc private func pluginChanged(_ sender: UISwitch) {
         let plugins = SGPluginStore.shared.plugins
@@ -191,7 +286,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 if key == "speech" {
                     navigationController?.pushViewController(SGSpeechLanguageController(russian: ru), animated: true)
                 } else {
-                    navigationController?.pushViewController(SGExteraHubController(mode: .options(key), russian: ru), animated: true)
+                    openSection(SGExteraHubController(mode: .options(key), russian: ru))
                 }
             case 1: navigationController?.pushViewController(SGExteraHubController(mode: indexPath.row == 0 ? .plugins : .tools, russian: ru), animated: true)
             case 2:
@@ -227,11 +322,38 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         controller.addAction(UIAlertAction(title: "OK", style: .default)); present(controller, animated: true)
     }
     private func chooseValue(_ choice: SGExteraChoice) {
+        let editingKey = "sg.extera.editingIconPackId"
+        if choice.key == "iconPack" {
+            let defaults = UserDefaults.standard
+            let draft = defaults.string(forKey: editingKey).flatMap { Int($0) } ?? choice.read()
+            let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .alert)
+            for id in choice.values {
+                sheet.addAction(UIAlertAction(title: choice.title(for: id, russian: ru) + (draft == id ? " ✓" : ""), style: .default) { _ in
+                    defaults.set(String(id), forKey: editingKey)
+                    let preview = UIAlertController(title: choice.title(for: id, russian: self.ru), message: self.text("Применить набор значков?", "Apply icon pack?"), preferredStyle: .alert)
+                    let suffix = id == 1 ? ".fill" : (id == 2 ? ".circle" : "")
+                    let apply = UIAlertAction(title: self.text("Применить", "Apply"), style: .default) { _ in
+                        choice.write(id)
+                        defaults.removeObject(forKey: editingKey)
+                        self.applyAppearance()
+                    }
+                    preview.addAction(apply)
+                    preview.addAction(UIAlertAction(title: self.text("Отмена", "Cancel"), style: .cancel) { _ in defaults.removeObject(forKey: editingKey) })
+                    self.present(preview, animated: true)
+                    let image = UIImageView(image: UIImage(systemName: "person" + suffix))
+                    image.frame = CGRect(x: 12, y: 15, width: 24, height: 24)
+                    preview.view.addSubview(image)
+                })
+            }
+            sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel) { _ in defaults.removeObject(forKey: editingKey) })
+            present(sheet, animated: true)
+            return
+        }
         let sheet = UIAlertController(title: ru ? choice.ru : choice.en, message: nil, preferredStyle: .actionSheet)
         for value in choice.values {
             sheet.addAction(UIAlertAction(title: choice.title(for: value, russian: ru) + (value == choice.read() ? " ✓" : ""), style: .default) { _ in
                 choice.write(value)
-                self.tableView.reloadData()
+                self.applyAppearance()
             })
         }
         sheet.addAction(UIAlertAction(title: text("Отмена", "Cancel"), style: .cancel))
@@ -286,7 +408,12 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                     SGExteraStringChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
                 }) else { throw SGPluginError.invalidManifest }
                 confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
-                    for option in SGExteraOption.all { if let value = options[option.key] { option.write(value) } }
+                    for option in SGExteraOption.all {
+                        if let value = options[option.key] {
+                            if (option.key == "pluginsUnknownSources" && value) || (option.key == "pluginsStaticAnalysis" && !value) { continue }
+                            option.write(value)
+                        }
+                    }
                     for choice in SGExteraChoice.all { if let value = values[choice.key] { choice.write(value) } }
                     for choice in SGExteraStringChoice.all { if let value = textValues[choice.key] { choice.write(value) } }
                     if let historyExport = backup.historyExport { SGHistoryExportOptions.current = historyExport }
@@ -294,6 +421,18 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 }
             } else {
                 let plugin = try SGPluginStore.decode(data)
+                if let script = plugin.javaScript {
+                    let settings = UserDefaults.standard
+                    if settings.object(forKey: "sg.extera.pluginsUnknownSources") as? Bool == false {
+                        alert(plugin.name, text("Импорт сторонних скриптов отключён.", "Third-party script import is disabled."))
+                        return
+                    }
+                    if settings.object(forKey: "sg.extera.pluginsStaticAnalysis") as? Bool != false,
+                       script.range(of: #"\b(eval|Function|import|require)\s*\("#, options: .regularExpression) != nil {
+                        alert(plugin.name, text("Обнаружена динамическая загрузка или генерация кода.", "Dynamic code loading or generation detected."))
+                        return
+                    }
+                }
                 confirm(title: plugin.name, message: "\(plugin.author) · \(plugin.version)\n\(plugin.description)\n\nHook: \(plugin.hook.rawValue)\n" + text("Будет установлен выключенным.", "Will be installed disabled.")) {
                     do { try SGPluginStore.shared.install(plugin); self.tableView.reloadData() } catch { self.show(error) }
                 }

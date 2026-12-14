@@ -18,8 +18,78 @@ import MultilineTextComponent
 import GlassControls
 import PhotoResources
 import InstantPageUI
+import AVFoundation
+import UniformTypeIdentifiers
 
-final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestureRecognizerDelegate {
+final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestureRecognizerDelegate, UIDocumentPickerDelegate {
+    private var canvasPlayer: AVQueuePlayer?
+    private var canvasLooper: AVPlayerLooper?
+    private var canvasLayer: AVPlayerLayer?
+    private var canvasTarget: URL?
+    private var canvasFiles: [URL] {
+        guard let file = self.currentAlbumArt?.0.media.fileId.id,
+              let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return [] }
+        let account = self.context.account.peerId.id._internalGetInt64Value()
+        return ["Spotify", "Yandex"].compactMap { source in
+            guard UserDefaults.standard.bool(forKey: "sg.extera.player\(source)Canvas") else { return nil }
+            return directory.appendingPathComponent("\(source)-\(account)-\(file).mp4")
+        }
+    }
+
+    @objc private func editCanvas(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, !self.canvasFiles.isEmpty else { return }
+        let ru = self.presentationData.strings.baseLanguageCode.hasPrefix("ru")
+        let sheet = UIAlertController(title: "Canvas", message: nil, preferredStyle: .alert)
+        for file in self.canvasFiles {
+            let name = file.lastPathComponent.hasPrefix("Spotify") ? "Spotify" : "Yandex"
+            sheet.addAction(UIAlertAction(title: name + (ru ? " • Выбрать MP4" : " • Choose MP4"), style: .default) { [weak self] _ in
+                guard let self else { return }
+                self.canvasTarget = file
+                let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.mpeg4Movie], asCopy: true)
+                picker.delegate = self
+                self.context.sharedContext.applicationBindings.presentNativeController(picker)
+            })
+            if FileManager.default.fileExists(atPath: file.path) {
+                sheet.addAction(UIAlertAction(title: name + (ru ? " • Удалить" : " • Remove"), style: .destructive) { [weak self] _ in
+                    try? FileManager.default.removeItem(at: file)
+                    self?.updateCanvas()
+                })
+            }
+        }
+        sheet.addAction(UIAlertAction(title: ru ? "Отмена" : "Cancel", style: .cancel))
+        self.context.sharedContext.applicationBindings.presentNativeController(sheet)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        defer { self.canvasTarget = nil }
+        guard let source = urls.first, let target = self.canvasTarget, self.canvasFiles.contains(target),
+              let size = try? source.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 32 * 1024 * 1024 else { return }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            guard let data = try? Data(contentsOf: source, options: .mappedIfSafe), (try? data.write(to: target, options: .atomic)) != nil else { return }
+            DispatchQueue.main.async { [weak self] in self?.updateCanvas() }
+        }
+    }
+
+    private func updateCanvas() {
+        self.canvasPlayer?.pause()
+        self.canvasLooper?.disableLooping()
+        self.canvasLayer?.removeFromSuperlayer()
+        self.canvasPlayer = nil
+        self.canvasLooper = nil
+        self.canvasLayer = nil
+        guard !UIAccessibility.isReduceMotionEnabled, let file = self.canvasFiles.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return }
+        let player = AVQueuePlayer()
+        player.isMuted = true
+        self.canvasPlayer = player
+        self.canvasLooper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: file))
+        let layer = AVPlayerLayer(player: player)
+        layer.frame = self.albumArtNode.bounds
+        layer.videoGravity = .resizeAspectFill
+        layer.masksToBounds = true
+        self.albumArtNode.layer.addSublayer(layer)
+        self.canvasLayer = layer
+        if self.controlsNode.currentIsPaused == false { player.play() }
+    }
     let ready = Promise<Bool>()
     
     private let context: AccountContext
@@ -419,6 +489,7 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
                 return
             }
             self.currentAlbumArt = fileReferenceAndAlbumArt
+            self.updateCanvas()
             
             if let (fileReference, albumArt) = fileReferenceAndAlbumArt {
                 self.albumArtNode.setSignal(playerAlbumArt(engine: self.context.engine, fileReference: fileReference, albumArt: albumArt, thumbnail: false))
@@ -603,6 +674,10 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
         self.setupReordering()
         
         self.albumArtBackground.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.albumArtTapped(_:))))
+        self.albumArtBackground.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(self.editCanvas(_:))))
+        self.controlsNode.canvasPaused = { [weak self] paused in
+            if paused { self?.canvasPlayer?.pause() } else { self?.canvasPlayer?.play() }
+        }
     }
     
     deinit {
@@ -1106,6 +1181,7 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
             self.albumArtNode.frame = CGRect(origin: CGPoint(x: albumArtBandInsets.left + floorToScreenPixels((albumArtBandWidth - albumArtSize.width) / 2.0), y: floorToScreenPixels((layout.size.height - albumArtSize.height) / 2.0)), size: albumArtSize)
             
             let makeLargeAlbumArtLayout = self.albumArtNode.asyncLayout()
+            self.canvasLayer?.frame = self.albumArtNode.bounds
             let applyLargeAlbumArt = makeLargeAlbumArtLayout(TransformImageArguments(corners: ImageCorners(radius: 4.0), imageSize: albumArtSize, boundingSize: albumArtSize, intrinsicInsets: UIEdgeInsets()))
             applyLargeAlbumArt()
             
@@ -1177,6 +1253,7 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
     @objc func albumArtTapped(_ recognizer: UITapGestureRecognizer) {
         if case .ended = recognizer.state, let layout = self.validLayout {
             self.currentAlbumArt = nil
+            self.updateCanvas()
             self.containerLayoutUpdated(layout, transition: .animated(duration: 0.3, curve: .easeInOut))
         }
     }

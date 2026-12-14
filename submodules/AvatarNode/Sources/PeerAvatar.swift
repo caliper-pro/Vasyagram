@@ -1,5 +1,17 @@
 import Foundation
 import UIKit
+
+func exteraAvatarRadius(_ style: AvatarNodeClipStyle, width: CGFloat) -> CGFloat? {
+    let defaults = UserDefaults.standard
+    let value = defaults.integer(forKey: "sg.extera.avatarCorners")
+    switch style {
+    case .roundedRect where !defaults.bool(forKey: "sg.extera.singleCornerRadius"): return nil
+    case .round where value == 0: return nil
+    case .round, .roundedRect:
+        return width * CGFloat(value == 1 ? 0 : (value == 0 ? 28 : min(28, max(0, value)))) / 56
+    default: return nil
+    }
+}
 import SwiftSignalKit
 import Display
 import ImageIO
@@ -184,6 +196,8 @@ public func peerAvatarImage(account: Account, peerReference: PeerReference?, aut
 }
     
 public func peerAvatarImage(postbox: Postbox, peerReference: PeerReference?, authorOfMessage: MessageReference?, representation: TelegramMediaImageRepresentation?, displayDimensions: CGSize = CGSize(width: 60.0, height: 60.0), clipStyle: AvatarNodeClipStyle = .round, blurred: Bool = false, inset: CGFloat = 0.0, emptyColor: UIColor? = nil, synchronousLoad: Bool = false, provideUnrounded: Bool = false, cutoutRect: CGRect? = nil) -> Signal<(UIImage, UIImage)?, NoError>? {
+    let radius = exteraAvatarRadius(clipStyle, width: displayDimensions.width)
+    let clipStyle: AvatarNodeClipStyle = radius == nil ? clipStyle : .roundedRect
     if let imageData = peerAvatarImageData(postbox: postbox, peerReference: peerReference, authorOfMessage: authorOfMessage, representation: representation, synchronousLoad: synchronousLoad) {
         return imageData
         |> mapToSignal { data -> Signal<(UIImage, UIImage)?, NoError> in
@@ -206,7 +220,7 @@ public func peerAvatarImage(postbox: Postbox, peerReference: PeerReference?, aut
                                     context.clip()
                                 }
                             case .roundedRect:
-                                context.addPath(UIBezierPath(roundedRect: CGRect(x: 0.0, y: 0.0, width: displayDimensions.width, height: displayDimensions.height).insetBy(dx: inset, dy: inset), cornerRadius: floor(displayDimensions.width * 0.25)).cgPath)
+                                context.addPath(UIBezierPath(roundedRect: CGRect(origin: .zero, size: displayDimensions).insetBy(dx: inset, dy: inset), cornerRadius: radius ?? floor(displayDimensions.width * 0.25)).cgPath)
                                 context.clip()
                             case .bubble:
                                 let rect = CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset)
@@ -283,7 +297,7 @@ public func peerAvatarImage(postbox: Postbox, peerReference: PeerReference?, aut
                                     context.fillEllipse(in: CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset))
                                 case .roundedRect:
                                     context.beginPath()
-                                    context.addPath(UIBezierPath(roundedRect: CGRect(x: 0.0, y: 0.0, width: displayDimensions.width, height: displayDimensions.height).insetBy(dx: inset, dy: inset), cornerRadius: floor(displayDimensions.width * 0.25)).cgPath)
+                                    context.addPath(UIBezierPath(roundedRect: CGRect(origin: .zero, size: displayDimensions).insetBy(dx: inset, dy: inset), cornerRadius: radius ?? floor(displayDimensions.width * 0.25)).cgPath)
                                     context.fillPath()
                                 case .bubble:
                                     let rect = CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset)
@@ -309,7 +323,7 @@ public func peerAvatarImage(postbox: Postbox, peerReference: PeerReference?, aut
                             context.fillEllipse(in: CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset))
                         case .roundedRect:
                             context.beginPath()
-                            context.addPath(UIBezierPath(roundedRect: CGRect(x: 0.0, y: 0.0, width: displayDimensions.width, height: displayDimensions.height).insetBy(dx: inset, dy: inset), cornerRadius: floor(displayDimensions.width * 0.25)).cgPath)
+                            context.addPath(UIBezierPath(roundedRect: CGRect(origin: .zero, size: displayDimensions).insetBy(dx: inset, dy: inset), cornerRadius: radius ?? floor(displayDimensions.width * 0.25)).cgPath)
                             context.fillPath()
                         case .bubble:
                             let rect = CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset)
@@ -357,7 +371,7 @@ public func peerAvatarImage(postbox: Postbox, peerReference: PeerReference?, aut
                                 context.fillEllipse(in: CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset))
                             case .roundedRect:
                                 context.beginPath()
-                                context.addPath(UIBezierPath(roundedRect: CGRect(x: 0.0, y: 0.0, width: displayDimensions.width, height: displayDimensions.height).insetBy(dx: inset, dy: inset), cornerRadius: floor(displayDimensions.width * 0.25)).cgPath)
+                                context.addPath(UIBezierPath(roundedRect: CGRect(origin: .zero, size: displayDimensions).insetBy(dx: inset, dy: inset), cornerRadius: radius ?? floor(displayDimensions.width * 0.25)).cgPath)
                                 context.fillPath()
                             case .bubble:
                                 let rect = CGRect(origin: CGPoint(), size: displayDimensions).insetBy(dx: inset, dy: inset)

@@ -3,6 +3,24 @@
   "note": "Acceptance scenarios for the iOS port; each check below tracks its own status. The portable plugin simulator suite passed in GitHub Actions run 49216080036, but that does not mark unrelated feature checks as passed.",
   "checks": [
     {
+      "id": "extera_folder_counts_and_appearance",
+      "state": "not_run",
+      "steps": "Use a folder with two muted and one unmuted unread chats. Reopen the list in each badge mode. Cancel and apply a hub icon pack. Record settings transitions and profile collapse in both themes.",
+      "expected": "Counts are 3, 1 and hidden. Membership stays fixed. Cancel preserves the prior icons. A section fades in over 250 ms without overlap. Avatar and overlay scale together without clipping or jumping."
+    },
+    {
+      "id": "extera_player_track_changes",
+      "state": "not_run",
+      "steps": "Record a track change during an online lyrics request, seek, pause and resume. Choose MP4 files by holding expanded artwork. Change tracks, close the artwork and retry with Reduce Motion.",
+      "expected": "Only the current track shows lyrics and cached video. Video is silent and stops on pause or close. Cover rotation reverses smoothly every 2.5 seconds. Particles and rotation stop on pause. Reduce Motion suppresses decorative animation."
+    },
+    {
+      "id": "extera_gestures_and_import",
+      "state": "not_run",
+      "steps": "Swipe short and long on text, stickers and instant video, including protected messages. Compare admin and member menus. Round-trip options, try importing scripts with external scripts disabled and dynamic code with analysis enabled.",
+      "expected": "One action per gesture, existing copying restrictions respected, shortcuts only for admins. Import cannot relax script restrictions. Blocked scripts remain uninstalled."
+    },
+    {
       "id": "account_export_scope",
       "state": "not_run",
       "steps": "Open Export account data in both themes with more than 100 chats including pinned and archived dialogs. Select each category separately, try an empty selection, then export in both formats. Repeat with Only my messages off. Include a migrated group, a protected user chat and a channel posting under its own identity.",

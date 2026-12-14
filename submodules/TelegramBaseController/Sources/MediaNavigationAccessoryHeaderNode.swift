@@ -141,6 +141,9 @@ private func generateMaskImage(color: UIColor) -> UIImage? {
 }
 
 public final class MediaNavigationAccessoryHeaderNode: ASDisplayNode, ASScrollViewDelegate {
+    private let tintDisposable = MetaDisposable()
+
+    deinit { self.tintDisposable.dispose() }
     public static let minimizedHeight: CGFloat = 37.0
     
     private let context: AccountContext
@@ -275,6 +278,9 @@ public final class MediaNavigationAccessoryHeaderNode: ASDisplayNode, ASScrollVi
         self.clipsToBounds = true
         
         self.addSubnode(self.scrollNode)
+        self.tintDisposable.set((PlaybackCoverTint.miniPlayer.get() |> deliverOnMainQueue).startStrict(next: { [weak self] color in
+            self?.scrollNode.backgroundColor = color
+        }))
         self.scrollNode.addSubnode(self.currentItemNode)
         self.scrollNode.addSubnode(self.previousItemNode)
         self.scrollNode.addSubnode(self.nextItemNode)

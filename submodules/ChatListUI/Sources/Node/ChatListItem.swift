@@ -5698,7 +5698,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
                     
                     transition.updateFrame(node: strongSelf.separatorNode, frame: CGRect(origin: CGPoint(x: leftSeparatorInset, y: layoutOffset + itemHeight - separatorHeight), size: CGSize(width: params.width - leftSeparatorInset - rightSeparatorInset, height: separatorHeight)))
-                    strongSelf.separatorNode.isHidden = hideCommunitySeparator
+                    let divider = UserDefaults.standard.integer(forKey: "sg.extera.dividerStyle")
+                    strongSelf.separatorNode.isHidden = hideCommunitySeparator || divider == 1
+                    if divider == 2 {
+                        transition.updateFrame(node: strongSelf.separatorNode, frame: CGRect(x: leftSeparatorInset, y: layoutOffset + itemHeight - 2, width: max(0, params.width - leftSeparatorInset - rightSeparatorInset - 20), height: 2))
+                    }
                     if let inlineNavigationLocation = item.interaction.inlineNavigationLocation {
                         strongSelf.updateSeparatorAlpha(transition: transition, inlineNavigationProgress: inlineNavigationLocation.progress)
                     } else {

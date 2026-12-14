@@ -46,8 +46,12 @@
     {
       "android_key": "disableNotificationDelay",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Instant in-app banner presentation only. APNs delivery timing is controlled by iOS.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/NotificationItemContainerNode.swift"
+      ]
     },
     {
       "android_key": "filterZalgo",
@@ -163,44 +167,74 @@
     {
       "android_key": "doNotUseProxy",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Wi-Fi and cellular bypass for the authorized account network. Login and extensions use their own network settings.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramCore/Sources/Account/Account.swift"
+      ]
     },
     {
       "android_key": "customSavePath",
       "android_type": "StringPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Last export folder bookmark for the Files picker, subject to provider access.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"
+      ]
     },
     {
       "android_key": "iconPack",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "SF Symbols variants in the Vasyagram settings hub only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "editingIconPackId",
       "android_type": "NullableStringPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Remember the selected hub icon draft until apply or cancel. No external pack editor.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "avatarCorners",
       "android_type": "FloatPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Photo and placeholder corner presets relative to a 56-point avatar.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/AvatarNode/Sources/AvatarNode.swift",
+        "submodules/AvatarNode/Sources/PeerAvatar.swift"
+      ]
     },
     {
       "android_key": "singleCornerRadius",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Apply the regular avatar radius to forum avatars.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/AvatarNode/Sources/AvatarNode.swift",
+        "submodules/AvatarNode/Sources/PeerAvatar.swift"
+      ]
     },
     {
       "android_key": "dividerStyle",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Hidden, line or inset thick separators in the chat list.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/Node/ChatListItem.swift"
+      ]
     },
     {
       "android_key": "forceSnow",
@@ -217,8 +251,12 @@
     {
       "android_key": "centerTitle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Center the chat list title within indicator and proxy constraints.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/ChatListTitleView/Sources/ChatListTitleView.swift"
+      ]
     },
     {
       "android_key": "hideStories",
@@ -229,14 +267,22 @@
     {
       "android_key": "hideFloatingButton",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Hide the chat list compose control.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "hideDialogsSearchBar",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Hide the embedded chat list search field.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListControllerNode.swift"
+      ]
     },
     {
       "android_key": "senderMiniAvatars",
@@ -247,164 +293,277 @@
     {
       "android_key": "titleText",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Chats, app name, account username or first name for the root title.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "tabIcons",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Folder emoticon and title modes with a generic fallback. All Chats keeps its native label.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "tabCounterMode",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Folder tabs show all unread chats, only unmuted unread chats or no badge.",
+      "implementation_paths": [
+        "submodules/ChatListUI/Sources/TabBarChatListFilterController.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "hideAllChats",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "native_iOS_analogue",
+      "ios_detail": "Shared Swiftgram allChatsHidden preference and existing filter selection logic.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift",
+        "submodules/ChatListUI/Sources/ChatListControllerNode.swift"
+      ]
     },
     {
       "android_key": "squareFab",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Rounded square variant of the floating compose control.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "sectionRadius",
       "android_type": "FloatPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Corner radius presets for item list masks.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramPresentationData/Sources/Resources/PresentationResourcesItemList.swift"
+      ]
     },
     {
       "android_key": "newLoadingStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "UIKit spinner for custom activity indicators.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ActivityIndicator/Sources/ActivityIndicator.swift"
+      ]
     },
     {
       "android_key": "newSliderStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "High contrast native slider tracks in SliderComponent.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/SliderComponent/Sources/SliderComponent.swift"
+      ]
     },
     {
       "android_key": "newSwitchStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "UIKit switch thumb tint and optional system glyphs. Rendering depends on iOS.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/SwitchNode.swift"
+      ]
     },
     {
       "android_key": "newChatHeaderStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Larger chat title font on restart.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/ChatTitleView/Sources/ChatTitleView.swift"
+      ]
     },
     {
       "android_key": "newNavigationBarStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Compact settings hub rows and title mode only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "newFabStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Floating compose button on the main chat list.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/ChatListUI/Sources/ChatListController.swift"
+      ]
     },
     {
       "android_key": "newProfileActionsStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Capsule backgrounds and matching context paths on profile actions.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoHeaderButtonNode.swift"
+      ]
     },
     {
       "android_key": "newPlayerStyle",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Round artwork in the playback controls.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerCoverColors",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Average image colour tint on the playback panel.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerMiniCoverColors",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Both minimized audio headers use a single average tint from Now Playing artwork. No multi-color palette.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/TransformImageNode.swift",
+        "submodules/TelegramUI/Sources/MediaManager.swift",
+        "submodules/TelegramBaseController/Sources/MediaNavigationAccessoryHeaderNode.swift",
+        "submodules/TelegramUI/Components/MediaPlaybackHeaderPanelComponent/Sources/MediaNavigationAccessoryHeaderNode.swift"
+      ]
     },
     {
       "android_key": "lyricsOnline",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Opt-in timed lyrics for tracks with artist and title. Plain lyrics are unsupported.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "lyricsProviders",
       "android_type": "StringSetPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "LRCLIB, LRC Mux or sequential fallback.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "lyricsProgress",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Line or interpolated text highlight from playback timestamps, without word timing.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "lyricsSubtitle",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Previous or next timed line in the lyrics layout.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerMotionCovers",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Artwork rotation while playing, respecting Reduce Motion.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerSpotifyCanvas",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Manual cached MP4 on expanded art. No Spotify lookup or streaming.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControllerNode.swift"
+      ]
     },
     {
       "android_key": "playerYandexCanvas",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Manual cached MP4 on expanded art. No Yandex Music lookup or streaming.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControllerNode.swift"
+      ]
     },
     {
       "android_key": "playerRhythmBackground",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Fixed pulse during playback without beat detection.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerParticles",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Animated particles on the playback panel with Reduce Motion support.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "playerSpeedPitch",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Varispeed in the shared audio renderer also affects other media.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/MediaPlayer/Sources/MediaPlayerAudioRenderer.swift"
+      ]
     },
     {
       "android_key": "playerMode",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Open artwork, use lyrics labels or retain the native queue. No dedicated lyrics screen.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
+      ]
     },
     {
       "android_key": "tabletMode",
@@ -421,20 +580,32 @@
     {
       "android_key": "useSystemFonts",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Prefer regular system design while preserving monospace.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/Font.swift"
+      ]
     },
     {
       "android_key": "gooeyAvatarAnimation",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Nonlinear avatar scaling during profile collapse. No liquid shape morph.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoHeaderNode.swift"
+      ]
     },
     {
       "android_key": "customThemes",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "System, light and dark appearance for Vasyagram settings only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "predictiveBackIntensity",
@@ -451,26 +622,42 @@
     {
       "android_key": "glassOutlineStyle",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Optional solid outline on rounded glass. System reflections remain native.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift"
+      ]
     },
     {
       "android_key": "glassMessageMenu",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Clear glass and blur on message menus.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift"
+      ]
     },
     {
       "android_key": "headerBlurStyle",
       "android_type": "EnumPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Chat list header edge tint and blur selection.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/ChatListHeaderComponent/Sources/ChatListNavigationBar.swift"
+      ]
     },
     {
       "android_key": "eventType",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Seasonal settings icon only.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "navigationDrawer",
@@ -481,8 +668,12 @@
     {
       "android_key": "immersiveDrawerAnimation",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Crossfade on settings section entry. iOS has no Android drawer.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "hideNavigationBarLabels",
@@ -577,8 +768,13 @@
     {
       "android_key": "stickerShape",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Static and animated sticker layer clipping presets.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift"
+      ]
     },
     {
       "android_key": "unlimitedRecentStickers",
@@ -690,26 +886,60 @@
     {
       "android_key": "swipeActions",
       "android_type": "StringPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Distance-based presets on eligible reply gestures. Native reply indicator remains.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInstantVideoItemNode/Sources/ChatMessageInstantVideoItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift",
+        "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
+        "submodules/TelegramUI/Sources/ChatController.swift"
+      ]
     },
     {
       "android_key": "swipeActionsLoop",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Wrap the selected action sequence at 56-point steps beyond the reply threshold.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInstantVideoItemNode/Sources/ChatMessageInstantVideoItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift",
+        "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
+        "submodules/TelegramUI/Sources/ChatController.swift"
+      ]
     },
     {
       "android_key": "swipeActionsReversed",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Reverse the selected swipe action sequence.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSimpleSettings/Sources/SGExteraSettings.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageAnimatedStickerItemNode/Sources/ChatMessageAnimatedStickerItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageBubbleItemNode/Sources/ChatMessageBubbleItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageInstantVideoItemNode/Sources/ChatMessageInstantVideoItemNode.swift",
+        "submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift",
+        "submodules/TelegramUI/Components/ChatControllerInteraction/Sources/ChatControllerInteraction.swift",
+        "submodules/TelegramUI/Sources/ChatController.swift"
+      ]
     },
     {
       "android_key": "bottomButton",
       "android_type": "IntegerPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Linked discussion shortcut or hidden action on joined broadcast channels.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Components/Chat/ChatChannelSubscriberInputPanelNode/Sources/ChatChannelSubscriberInputPanelNode.swift"
+      ]
     },
     {
       "android_key": "widePostsInFeed",
@@ -769,8 +999,12 @@
     {
       "android_key": "quickAdminShortcuts",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "Admin screens accessible via message context menu for channel and group admins.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift"
+      ]
     },
     {
       "android_key": "quickTransitionForChannels",
@@ -1595,62 +1829,96 @@
     {
       "android_key": "enableAdBlock",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "partial_iOS",
+      "ios_detail": "WebKit third-party rules for a fixed set of advertising hosts.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/BrowserUI/Sources/BrowserWebContent.swift"
+      ]
     },
     {
       "android_key": "exportTypes",
       "android_type": "IntegerPref",
       "status": "adapted_iOS",
       "ios_detail": "The 13 account categories include profile fields, Telegram contacts, profile pictures, own archived stories, saved music, six cloud chat types, device and website metadata, and supplemental Takeout JSON. Sessions and Other data default to off. Story permissions are checked again before saving. Profile music supports metadata and optional Files downloads.",
-      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExportTakeout.swift", "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExport.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/AccountExportTakeout.swift",
+        "submodules/TelegramUI/Sources/Chat/SGAccountExportSource.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"
+      ]
     },
     {
       "android_key": "exportFullChats",
       "android_type": "IntegerPref",
       "status": "adapted_iOS",
       "ios_detail": "Account export keeps both sides of personal and bot chats. Groups and channels default to the account's own messages, including migrated history. Server-side author search is checked again before fetching files. Turning the switch off requests full histories.",
-      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramCore/Sources/TelegramEngine/Messages/SearchMessages.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift"]
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift",
+        "submodules/TelegramCore/Sources/TelegramEngine/Messages/SearchMessages.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift"
+      ]
     },
     {
       "android_key": "exportMediaTypes",
       "android_type": "IntegerPref",
       "status": "adapted_iOS",
       "ios_detail": "Chat and account exports support photos (default), video, voice, video messages, stickers, GIFs and files. Cloud attachments with a known size are downloaded one at a time.",
-      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramUI/Sources/Chat/ChatControllerHistoryExport.swift"]
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/ChatControllerHistoryExport.swift"
+      ]
     },
     {
       "android_key": "exportSizeLimit",
       "android_type": "LongPref",
       "status": "adapted_iOS",
       "ios_detail": "Per-file presets from 1 to 4000 MiB, initially 8 MiB. File sizes are checked before downloading and after copying.",
-      "implementation_paths": ["Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift"]
+      "implementation_paths": [
+        "Swiftgram/SGSimpleSettings/Sources/SGHistoryExportOptions.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift"
+      ]
     },
     {
       "android_key": "exportFormat",
       "android_type": "EnumPref",
       "status": "adapted_iOS",
       "ios_detail": "HTML (default), JSON or both. A ZIP groups multiple outputs and attachments. Account ZIPs include a top-level index with a directory per chat.",
-      "implementation_paths": ["submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift", "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
+      "implementation_paths": [
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExport.swift",
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"
+      ]
     },
     {
       "android_key": "exportFolder",
       "android_type": "StringPref",
       "status": "native_iOS_analogue",
       "ios_detail": "The Files export picker chooses a destination for each chat or account export. No directory access is persisted or included in settings backups.",
-      "implementation_paths": ["submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"]
+      "implementation_paths": [
+        "submodules/TelegramUI/Sources/Chat/SGHistoryExportController.swift"
+      ]
     },
     {
       "android_key": "updateScheduleTimestamp",
       "android_type": "LongPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Daily opt-in GitHub build checks on opening the settings hub.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "sdkUpdateScheduleTimestamp",
       "android_type": "LongPref",
-      "status": "not_ported",
-      "ios_detail": "Not claimed as implemented by this change"
+      "status": "adapted_iOS",
+      "ios_detail": "Independent daily schedule for the bundled iOS plugin SDK comparison.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "targetLang",
@@ -1682,8 +1950,12 @@
     {
       "android_key": "pluginsDevMode",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "partial_iOS",
+      "ios_detail": "Display plugin identifiers, versions and hooks in text tools.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "pluginsSafeMode",
@@ -1720,14 +1992,22 @@
     {
       "android_key": "pluginsPySdkAutoUpdate",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "partial_iOS",
+      "ios_detail": "Check bundled iOS SDK source changes. No Python SDK installer.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "pluginsPySdkBetaVersions",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "partial_iOS",
+      "ios_detail": "Include master changes before a successful build in SDK checks.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "pluginsDisableArtOpts",
@@ -1744,14 +2024,22 @@
     {
       "android_key": "pluginsUnknownSources",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "partial_iOS",
+      "ios_detail": "Control third-party JavaScript imports in the hub. Declarative rules remain available.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "pluginsStaticAnalysis",
       "android_type": "BooleanPref",
-      "status": "not_ported",
-      "ios_detail": "The iOS text-rule/JavaScript SDK exists, but this specific Android SDK preference has no implementation yet. Requires individual review."
+      "status": "partial_iOS",
+      "ios_detail": "Optional lexical check for dynamic code on import. Existing validation and sandbox still apply.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "pinnedPlugins",

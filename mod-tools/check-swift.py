@@ -266,6 +266,35 @@ video_quality = ["submodules/AccountContext/Sources/UniversalVideoQuality.swift"
                  "submodules/MediaPlayer/Sources/DirectVideoReadWindow.swift"]
 paths += video_quality
 paths += [str(p.relative_to(root)) for p in (root / "submodules/TelegramUI/Components/News/NewsScreen/Sources").glob("*.swift")]
+paths += [
+    "submodules/ActivityIndicator/Sources/ActivityIndicator.swift",
+    "submodules/AvatarNode/Sources/AvatarNode.swift",
+    "submodules/AvatarNode/Sources/PeerAvatar.swift",
+    "submodules/BrowserUI/Sources/BrowserWebContent.swift",
+    "submodules/ChatListUI/Sources/ChatListController.swift",
+    "submodules/ChatListUI/Sources/TabBarChatListFilterController.swift",
+    "submodules/ChatListUI/Sources/ChatListControllerNode.swift",
+    "submodules/Display/Source/Font.swift",
+    "submodules/Display/Source/SwitchNode.swift",
+    "submodules/MediaPlayer/Sources/MediaPlayerAudioRenderer.swift",
+    "submodules/TelegramCore/Sources/Account/Account.swift",
+    "submodules/TelegramPresentationData/Sources/Resources/PresentationResourcesItemList.swift",
+    "submodules/TelegramUI/Components/Chat/ChatChannelSubscriberInputPanelNode/Sources/ChatChannelSubscriberInputPanelNode.swift",
+    "submodules/TelegramUI/Components/ChatListHeaderComponent/Sources/ChatListNavigationBar.swift",
+    "submodules/TelegramUI/Components/ChatListTitleView/Sources/ChatListTitleView.swift",
+    "submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift",
+    "submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoHeaderButtonNode.swift",
+    "submodules/TelegramUI/Components/SliderComponent/Sources/SliderComponent.swift",
+    "submodules/TelegramUI/Sources/NotificationItemContainerNode.swift",
+    "submodules/TelegramUI/Sources/OverlayAudioPlayerControllerNode.swift",
+    "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift",
+]
+paths += [
+    "submodules/Display/Source/TransformImageNode.swift",
+    "submodules/TelegramUI/Sources/MediaManager.swift",
+    "submodules/TelegramBaseController/Sources/MediaNavigationAccessoryHeaderNode.swift",
+    "submodules/TelegramUI/Components/MediaPlaybackHeaderPanelComponent/Sources/MediaNavigationAccessoryHeaderNode.swift",
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

@@ -1,6 +1,20 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static func swipeAction(distance: Double, defaults: UserDefaults = .standard) -> DoubleTapAction {
+        var actions: [DoubleTapAction]
+        switch defaults.integer(forKey: "sg.extera.swipeActions") {
+        case 1: return .copy
+        case 2: return .forward
+        case 3: return .translate
+        case 4: actions = [.reply, .copy, .translate]
+        case 5: actions = [.reply, .forward, .save]
+        default: return .reply
+        }
+        if defaults.bool(forKey: "sg.extera.swipeActionsReversed") { actions.reverse() }
+        let step = Int(min(10000, max(0, distance)) / 56)
+        return actions[defaults.bool(forKey: "sg.extera.swipeActionsLoop") ? step % actions.count : min(step, actions.count - 1)]
+    }
     public static let telegramAIChanged = Notification.Name("Vasyagram.TelegramAIChanged")
     public static let widgetAutoRunChanged = Notification.Name("Vasyagram.WidgetAutoRunChanged")
 

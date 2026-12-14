@@ -3,6 +3,20 @@ import Foundation
 @main struct SGExteraSettingsTests {
     static func main() {
         let defaults = UserDefaults.standard
+        let suite = "swipe-\(UUID().uuidString)"
+        let swipe = UserDefaults(suiteName: suite)!
+        defer { swipe.removePersistentDomain(forName: suite) }
+        precondition(SGExteraSettings.swipeAction(distance: 200, defaults: swipe) == .reply)
+        swipe.set(4, forKey: "sg.extera.swipeActions")
+        precondition(SGExteraSettings.swipeAction(distance: 55.99, defaults: swipe) == .reply)
+        precondition(SGExteraSettings.swipeAction(distance: 56, defaults: swipe) == .copy)
+        precondition(SGExteraSettings.swipeAction(distance: 168, defaults: swipe) == .translate)
+        swipe.set(true, forKey: "sg.extera.swipeActionsLoop")
+        precondition(SGExteraSettings.swipeAction(distance: 168, defaults: swipe) == .reply)
+        swipe.set(true, forKey: "sg.extera.swipeActionsReversed")
+        precondition(SGExteraSettings.swipeAction(distance: 168, defaults: swipe) == .translate)
+        swipe.set(5, forKey: "sg.extera.swipeActions")
+        precondition(SGExteraSettings.swipeAction(distance: 0, defaults: swipe) == .save)
         let editor = "telegramAiEditor"
         let general = "telegramAiSummaries"
         let instant = "telegramAiInstantViewSummaries"

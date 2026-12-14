@@ -1581,8 +1581,16 @@ public class Account {
                 strongSelf._importantTasksRunning.set(value)
             }
         }))
-        self.managedOperationsDisposable.add((accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
-        |> map { sharedData -> ProxyServerSettings? in
+        self.managedOperationsDisposable.add((combineLatest(accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), self.networkType)
+        |> map { sharedData, type -> ProxyServerSettings? in
+            let direct = UserDefaults.standard.integer(forKey: "sg.extera.doNotUseProxy")
+            switch type {
+            case .wifi where direct & 4 != 0: return nil
+            #if os(iOS)
+            case .cellular where direct & 2 != 0: return nil
+            #endif
+            default: break
+            }
             if let settings = sharedData.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) {
                 return settings.effectiveActiveServer
             } else {

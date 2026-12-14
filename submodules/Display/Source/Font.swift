@@ -160,6 +160,7 @@ public struct Font {
     private static let cache = Cache()
     
     public static func with(size: CGFloat, design: Design = .regular, weight: Weight = .regular, width: Width = .standard, traits: Traits = []) -> UIFont {
+        let design: Design = self.preferSystem && design != .monospace ? .regular : design
         let key = "\(size)_\(design.key)_\(weight.key)_\(width.key)_\(traits.rawValue)"
         
         if let cachedFont = self.cache.get(key) {
@@ -288,6 +289,8 @@ public struct Font {
         }
     }
     
+    private static let preferSystem = UserDefaults.standard.bool(forKey: "sg.extera.useSystemFonts")
+
     public static func regular(_ size: CGFloat) -> UIFont {
         return UIFont.systemFont(ofSize: size)
     }

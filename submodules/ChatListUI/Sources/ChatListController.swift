@@ -103,6 +103,36 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     }
     
     private var validLayout: ContainerViewLayout?
+    private var exteraCompose: UIButton?
+
+    @objc private func exteraComposePressed() { self.composePressed() }
+
+    private func updateExteraCompose(_ layout: ContainerViewLayout) {
+        let defaults = UserDefaults.standard
+        guard case .chatList(.root) = self.location, !self.isSideList,
+              !defaults.bool(forKey: "sg.extera.hideFloatingButton"),
+              defaults.bool(forKey: "sg.extera.newFabStyle") || defaults.bool(forKey: "sg.extera.squareFab"),
+              !self.chatListDisplayNode.isEditing, !self.isSearchActive else {
+            self.exteraCompose?.removeFromSuperview()
+            self.exteraCompose = nil
+            return
+        }
+        let button = self.exteraCompose ?? UIButton(type: .system)
+        if self.exteraCompose == nil {
+            self.exteraCompose = button
+            button.addTarget(self, action: #selector(exteraComposePressed), for: .touchUpInside)
+            button.setImage(UIImage(systemName: "square.and.pencil"), for: .normal)
+            button.accessibilityLabel = self.presentationData.strings.Compose_NewMessage
+            button.tintColor = .white
+            button.layer.shadowOpacity = 0.17
+            button.layer.shadowRadius = 6
+            button.layer.shadowOffset = CGSize(width: 0, height: 3)
+        }
+        button.backgroundColor = self.presentationData.theme.list.itemAccentColor
+        button.layer.cornerRadius = defaults.bool(forKey: "sg.extera.squareFab") ? 14 : 28
+        button.frame = CGRect(x: layout.size.width - layout.safeInsets.right - 72, y: layout.size.height - layout.insets(options: [.input]).bottom - 136, width: 56, height: 56)
+        self.view.addSubview(button)
+    }
     
     public let context: AccountContext
     private let controlsHistoryPreload: Bool
@@ -3289,6 +3319,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     }
     
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        defer { self.updateExteraCompose(layout) }
         super.containerLayoutUpdated(layout, transition: transition)
         
         let wasInVoiceOver = self.validLayout?.inVoiceOver ?? false
@@ -4166,7 +4197,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
     
     private var initializedFilters = false
     private func reloadFilters(firstUpdate: (() -> Void)? = nil) {
-        let filterItems = chatListFilterItems(context: self.context)
+        let counter = UserDefaults.standard.integer(forKey: "sg.extera.tabCounterMode")
+        let filterItems = chatListFilterItems(context: self.context, unmutedOnly: counter == 1)
         var notifiedFirstUpdate = false
         
         // MARK: Swiftgram
@@ -4196,6 +4228,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
             let (_, items) = countAndFilterItems
             var filterItems: [ChatListFilterTabEntry] = []
             
+            let icons = UserDefaults.standard.integer(forKey: "sg.extera.tabIcons")
             for (filter, unreadCount, hasUnmutedUnread) in items {
                 switch filter {
                     case .allChats:
@@ -4204,8 +4237,18 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController 
                         } else {
                             filterItems.append(.all(unreadCount: 0))
                         }
-                    case let .filter(id, title, _, _):
-                        filterItems.append(.filter(id: id, text: title, unread: ChatListFilterTabEntryUnreadCount(value: unreadCount, hasUnmuted: hasUnmutedUnread)))
+                    case let .filter(id, title, emoticon, _):
+                        var label = title
+                        if icons != 0 {
+                            let icon = emoticon.flatMap { $0.isEmpty ? nil : $0 } ?? "📁"
+                            let prefix = icon + " "
+                            let entities = title.entities.map { entity in
+                                MessageTextEntity(range: (entity.range.lowerBound + prefix.utf16.count) ..< (entity.range.upperBound + prefix.utf16.count), type: entity.type)
+                            }
+                            label = ChatFolderTitle(text: icons == 2 ? icon : prefix + title.text, entities: icons == 2 ? [] : entities, enableAnimations: true)
+                        }
+                        let count = counter == 2 ? 0 : unreadCount
+                        filterItems.append(.filter(id: id, text: label, unread: ChatListFilterTabEntryUnreadCount(value: count, hasUnmuted: hasUnmutedUnread)))
                 }
             }
             
@@ -6978,6 +7021,7 @@ private final class ChatListLocationContext {
     private(set) var title: String = ""
     private(set) var chatTitleComponent: ChatTitleComponent?
     private(set) var chatListTitle: NetworkStatusTitle?
+    private var exteraAccountTitle: String?
     
     var leftButton: NavigationBarComponent.Button?
     var rightButton: NavigationBarComponent.Button?
@@ -6993,7 +7037,11 @@ private final class ChatListLocationContext {
         }
         //
         if let rightButton = self.rightButton {
-            result.append(rightButton)
+            let settings = UserDefaults.standard
+            if rightButton.id != AnyHashable("compose") || (!settings.bool(forKey: "sg.extera.hideFloatingButton") &&
+                (self.parentController?.isSideList == true || (!settings.bool(forKey: "sg.extera.newFabStyle") && !settings.bool(forKey: "sg.extera.squareFab")))) {
+                result.append(rightButton)
+            }
         }
         if let storyButton = self.storyButton {
             result.append(storyButton)
@@ -7060,9 +7108,16 @@ private final class ChatListLocationContext {
         switch self.location {
         case .chatList(.root):
             peerStatus = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
-            |> map { peer -> NetworkStatusTitle.Status? in
+            |> deliverOnMainQueue
+            |> map { [weak self] peer -> NetworkStatusTitle.Status? in
                 guard case let .user(user) = peer else {
                     return nil
+                }
+                switch UserDefaults.standard.integer(forKey: "sg.extera.titleText") {
+                case 1: self?.exteraAccountTitle = "Vasyagram"
+                case 2: self?.exteraAccountTitle = user.username ?? user.firstName
+                case 3: self?.exteraAccountTitle = user.firstName
+                default: self?.exteraAccountTitle = nil
                 }
                 if let emojiStatus = user.emojiStatus {
                     return .emoji(emojiStatus)
@@ -7419,7 +7474,7 @@ private final class ChatListLocationContext {
         switch location {
         case let .chatList(groupId):
             if groupId == .root {
-                defaultTitle = presentationData.strings.DialogList_Title
+                defaultTitle = self.exteraAccountTitle ?? presentationData.strings.DialogList_Title
             } else {
                 defaultTitle = presentationData.strings.ChatList_ArchivedChatsTitle
             }

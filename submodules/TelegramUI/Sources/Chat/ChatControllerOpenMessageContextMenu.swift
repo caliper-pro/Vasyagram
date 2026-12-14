@@ -19,6 +19,7 @@ import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
 import SGSimpleSettings
+import PeerInfoUI
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -64,15 +65,38 @@ extension ChatControllerImpl {
                 var (allowedReactions, _) = allowedReactionsAndStars
                 
                 var actions = actions
+                if UserDefaults.standard.bool(forKey: "sg.extera.glassMessageMenu") {
+                    actions.usesClearGlass = true
+                    actions.glassBlurRadius = 18
+                }
                 switch actions.content {
                 case let .list(itemList):
                     if itemList.isEmpty {
                         return
                     }
                     // Group only at presentation. Double taps and poll/todo menus consume the flat actions.
-                    if SGExteraSettings.groupMessageMenu {
-                        actions.content = .list(sgGroupedMessageMenu(itemList, presentationData: presentationData))
+                    var menu = SGExteraSettings.groupMessageMenu ? sgGroupedMessageMenu(itemList, presentationData: presentationData) : itemList
+                    if UserDefaults.standard.bool(forKey: "sg.extera.quickAdminShortcuts"),
+                       let channel = self.presentationInterfaceState.renderedPeer?.peer as? TelegramChannel,
+                       !channel.isMonoForum, channel.flags.contains(.isCreator) || channel.adminRights != nil {
+                        let ru = presentationData.strings.baseLanguageCode.hasPrefix("ru")
+                        let names = ru ? ["Администраторы", "Участники", "Недавние действия", "Разрешения"] : ["Administrators", "Members", "Recent actions", "Permissions"]
+                        menu.append(.separator)
+                        for (index, name) in names.enumerated() {
+                            if index == 3, case .broadcast = channel.info { continue }
+                            menu.append(.action(ContextMenuActionItem(text: name, icon: { _ in nil }, action: { [weak self] _, complete in
+                                complete(.default)
+                                guard let self else { return }
+                                switch index {
+                                case 0: self.push(channelAdminsController(context: self.context, peerId: channel.id))
+                                case 1: self.push(channelMembersController(context: self.context, peerId: channel.id))
+                                case 2: self.push(self.context.sharedContext.makeChatRecentActionsController(context: self.context, peer: EnginePeer(channel), adminPeerId: nil, starsState: nil))
+                                default: self.push(channelPermissionsController(context: self.context, peerId: channel.id))
+                                }
+                            })))
+                        }
                     }
+                    actions.content = .list(menu)
                 case .custom, .twoLists:
                     break
                 }
