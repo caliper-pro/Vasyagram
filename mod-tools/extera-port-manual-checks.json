@@ -9,6 +9,12 @@
       "expected": "Forced split needs 640 pt, preserves the hinge and keeps each pane at least 320 pt. Drawer slides from the left with the dim in 240 ms and out in 200 ms without overshoot. Slide and bar move together, fast finishes before default, spring settles without a gap. Parallax changes only the underlying screen. No duplicate bars, clipped icons or stale selection borders."
     },
     {
+      "id": "drawer_accounts_and_profile_cards",
+      "state": "not_run",
+      "steps": "Open the drawer with one account, then with two. Switch accounts, reopen the drawer and switch back. On a profile card record equal horizontal drags at all five strengths, cancelling and committing each. Repeat with vertical drags. Try opening, closing and reversing cards in each transition mode.",
+      "expected": "The drawer lists each other account once and leaves no empty account row. Switching closes the drawer and shows the selected account. Horizontal card translation follows the finger. At zero strength the card keeps its size and opacity during the drag. Higher strengths increase shrink and fade until saturation. Vertical drags and commit thresholds stay consistent. Cancellation restores the original card without a jump."
+    },
+    {
       "id": "camera_and_firebase_choices",
       "state": "not_run",
       "steps": "Try both cameras from attachment, preview, shortcut and story reply, including denial and active calls. Test stock and Firebase-configured builds, opt in separately, disable, restart, export and import. Use a test Firebase project for delivery checks.",

@@ -107,6 +107,18 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
         return tabs.navigationController?.viewControllers.last === tabs
     }
 
+    private static func menuButton(title: String?, image: UIImage?, insets: NSDirectionalEdgeInsets = .zero) -> UIButton {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = title
+        configuration.image = image
+        configuration.contentInsets = insets
+        configuration.imagePadding = 12
+        configuration.titleLineBreakMode = .byTruncatingTail
+        let button = UIButton(configuration: configuration)
+        button.contentHorizontalAlignment = .leading
+        return button
+    }
+
     @objc private func openMenu(_ edge: UIScreenEdgePanGestureRecognizer) {
         guard let tabs, edge.state == .ended, edge.translation(in: tabs.view).x > 32 else { return }
         let backdrop = UIButton(frame: tabs.view.bounds)
@@ -129,14 +141,10 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
         var y = tabs.view.safeAreaInsets.top + 16
         for (index, controller) in destinations.enumerated() {
             let item = controller.tabBarItem
-            let button = UIButton(type: .system)
+            let button = Self.menuButton(title: item?.title ?? controller.title, image: item?.image,
+                                         insets: NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
             button.frame = CGRect(x: 12, y: y, width: panel.bounds.width - 24, height: 52)
             button.tag = index
-            button.setTitle(item?.title ?? controller.title, for: .normal)
-            button.setImage(item?.image, for: .normal)
-            button.contentHorizontalAlignment = .left
-            button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 8)
-            button.titleEdgeInsets.left = 12
             button.layer.cornerRadius = 12
             if index == tabs.selectedIndex {
                 button.backgroundColor = button.tintColor.withAlphaComponent(0.12)
@@ -156,12 +164,9 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
             let presentation = self.context.sharedContext.currentPresentationData.with { $0 }
             var offset = accountStart
             for (account, peer, _) in value.1 where account.account.id != self.context.account.id {
-                let button = UIButton(type: .system)
+                let button = Self.menuButton(title: peer.displayTitle(strings: presentation.strings, displayOrder: presentation.nameDisplayOrder),
+                                             image: UIImage(systemName: "person.crop.circle"))
                 button.frame = CGRect(x: 24, y: offset, width: panel.bounds.width - 48, height: 48)
-                button.contentHorizontalAlignment = .left
-                button.setTitle(peer.displayTitle(strings: presentation.strings, displayOrder: presentation.nameDisplayOrder), for: .normal)
-                button.setImage(UIImage(systemName: "person.crop.circle"), for: .normal)
-                button.titleEdgeInsets.left = 12
                 button.addTarget(self, action: #selector(self.selectAccount(_:)), for: .touchUpInside)
                 panel.addSubview(button)
                 self.otherAccounts.append(account)
