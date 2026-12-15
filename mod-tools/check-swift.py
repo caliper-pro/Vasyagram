@@ -142,6 +142,7 @@ paths += [
     "submodules/TelegramUI/Sources/ChatInterfaceInputContextPanels.swift",
     "submodules/TelegramUI/Sources/InlineResultChatInputContextPanelNode.swift",
     "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift",
+    "Swiftgram/SGSettingsUI/Sources/SGExteraAttributionCell.swift",
     "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
     "Swiftgram/SGSettingsUI/Sources/SGPluginScriptRuntime.swift",
     "submodules/TelegramUI/Components/Chat/ChatMessageDateAndStatusNode/Sources/ChatMessageDateAndStatusNode.swift",

@@ -122,7 +122,10 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .add, target: self, action: #selector(importPlugin))
         case .tools: title = text("Инструменты текста", "Text tools")
         }
-        tableView.rowHeight = 60
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 60
+        tableView.sectionFooterHeight = UITableView.automaticDimension
+        tableView.estimatedSectionFooterHeight = 64
     }
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -137,7 +140,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         let defaults = UserDefaults.standard
         overrideUserInterfaceStyle = UIUserInterfaceStyle(rawValue: defaults.integer(forKey: "sg.extera.customThemes")) ?? .unspecified
         navigationItem.largeTitleDisplayMode = defaults.bool(forKey: "sg.extera.newNavigationBarStyle") ? .never : .automatic
-        tableView.rowHeight = defaults.bool(forKey: "sg.extera.newNavigationBarStyle") ? 48 : 60
+        tableView.estimatedRowHeight = defaults.bool(forKey: "sg.extera.newNavigationBarStyle") ? 48 : 60
         tableView.reloadData()
     }
     private func openSection(_ controller: UIViewController) {
@@ -175,7 +178,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         case .root:
             if section == 0 { return text("Настройки используют нативные функции iOS-клиента. Для применения заново откройте чат или камеру. Ультраширокий объектив используется при наличии совместимого режима съёмки.", "Options use native iOS client features. Reopen the chat or camera to apply changes. Ultra-wide capture requires a compatible lens and capture mode.") }
             if section == 1 { return text("SDK iOS: правила текста и JavaScript-инструменты. Python/JNI-плагины Android требуют переноса. Сценарий получает только введённый текст и не имеет доступа к аккаунту, сети и файлам.", "iOS SDK: text rules and JavaScript tools. Android Python/JNI plugins require a port. Scripts receive only the supplied text, without account, network or file access.") }
-            if section == 2 { return text("Экспорт содержит только эти переключатели оформления и функций, без аккаунтов, сессий и API-ключей. Плагины экспортируются отдельно.", "Exports contain only these appearance and feature toggles, without accounts, sessions or API keys. Export plugins separately.") }
+            if section == 2 { return text("В файл входят только настройки. Аккаунты, сессии и API-ключи не сохраняются. Плагины экспортируются отдельно.", "Only settings are exported. Accounts, sessions and API keys are excluded. Export plugins separately.") }
             return nil
         case .plugins:
             return text("Импортированные плагины выключены. Обновление плагина также выключает его. Автоматический outgoingPlainText применяется только к обычному тексту без форматирования и медиа в облачных чатах. Текст не отправляется на внешние серверы.", "Imported and updated plugins start disabled. Automatic outgoingPlainText rules apply only to unformatted text without media in cloud chats. No text is sent to external services.")
@@ -207,8 +210,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                 cell.textLabel?.text = text("Экспорт данных аккаунта", "Export account data")
                 cell.imageView?.image = UIImage(systemName: "square.and.arrow.up")
             default:
-                cell.textLabel?.text = text("Адаптация функций exteraGram для iOS", "Features adapted from exteraGram for iOS")
-                cell.detailTextLabel?.text = "github.com/exteraSquad/exteraGram · iOS adaptation"
+                return SGExteraAttributionCell(russian: ru)
             }
         case .options:
             if indexPath.row >= options.count + choices.count {
@@ -252,8 +254,9 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         return cell
     }
     override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        if case .root = mode, indexPath.section == 4 { return UITableView.automaticDimension }
         if case .plugins = mode, SGPluginStore.shared.compactView { return 44 }
-        return tableView.rowHeight
+        return tableView.estimatedRowHeight
     }
     @objc private func optionChanged(_ sender: UISwitch) {
         guard options.indices.contains(sender.tag) else { return }
