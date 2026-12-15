@@ -77,7 +77,99 @@ private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceh
     }
 }
 
+private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
+    private weak var tabs: TabBarControllerImpl?
+    private weak var backdrop: UIButton?
+    private weak var panel: UIScrollView?
+    private var destinations: [UIViewController] = []
+
+    init(tabs: TabBarControllerImpl) {
+        self.tabs = tabs
+        super.init()
+        let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openMenu(_:)))
+        edge.edges = .left
+        edge.delegate = self
+        tabs.view.addGestureRecognizer(edge)
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard UserDefaults.standard.bool(forKey: "sg.extera.navigationDrawer"), let tabs,
+              tabs.view.window != nil, tabs.presentedViewController == nil, backdrop == nil else { return false }
+        return tabs.navigationController?.viewControllers.last === tabs
+    }
+
+    @objc private func openMenu(_ edge: UIScreenEdgePanGestureRecognizer) {
+        guard let tabs, edge.state == .ended, edge.translation(in: tabs.view).x > 32 else { return }
+        let backdrop = UIButton(frame: tabs.view.bounds)
+        backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.32)
+        backdrop.accessibilityLabel = NSLocalizedString("Close", comment: "")
+        backdrop.addTarget(self, action: #selector(closeMenu), for: .touchUpInside)
+        tabs.view.addSubview(backdrop)
+        self.backdrop = backdrop
+        let panel = UIScrollView(frame: CGRect(x: 0, y: 0, width: min(320, tabs.view.bounds.width * 0.82), height: tabs.view.bounds.height))
+        panel.autoresizingMask = [.flexibleHeight]
+        panel.backgroundColor = .systemBackground
+        panel.contentInsetAdjustmentBehavior = .never
+        tabs.view.addSubview(panel)
+        self.panel = panel
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(closeMenu))
+        swipe.direction = .left
+        panel.addGestureRecognizer(swipe)
+        destinations = tabs.controllers
+        var y = tabs.view.safeAreaInsets.top + 16
+        for (index, controller) in destinations.enumerated() {
+            let item = controller.tabBarItem
+            let button = UIButton(type: .system)
+            button.frame = CGRect(x: 12, y: y, width: panel.bounds.width - 24, height: 52)
+            button.tag = index
+            button.setTitle(item?.title ?? controller.title, for: .normal)
+            button.setImage(item?.image, for: .normal)
+            button.contentHorizontalAlignment = .left
+            button.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 8)
+            button.titleEdgeInsets.left = 12
+            button.layer.cornerRadius = 12
+            if index == tabs.selectedIndex {
+                button.backgroundColor = button.tintColor.withAlphaComponent(0.12)
+                button.accessibilityTraits.insert(.selected)
+            }
+            button.addTarget(self, action: #selector(selectTab(_:)), for: .touchUpInside)
+            panel.addSubview(button)
+            y += 56
+        }
+        panel.contentSize = CGSize(width: panel.bounds.width, height: y + tabs.view.safeAreaInsets.bottom)
+        if !UIAccessibility.isReduceMotionEnabled {
+            panel.transform = CGAffineTransform(translationX: -panel.bounds.width, y: 0)
+            backdrop.alpha = 0
+            UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseOut, animations: {
+                panel.transform = .identity
+                backdrop.alpha = 1
+            })
+        }
+    }
+
+    @objc private func selectTab(_ sender: UIButton) {
+        defer { closeMenu() }
+        guard let tabs, destinations.indices.contains(sender.tag),
+              let index = tabs.controllers.firstIndex(where: { $0 === destinations[sender.tag] }) else { return }
+        tabs.selectedIndex = index
+    }
+
+    @objc private func closeMenu() {
+        destinations.removeAll()
+        guard let panel, let backdrop else { return }
+        UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
+            panel.transform = CGAffineTransform(translationX: -panel.bounds.width, y: 0)
+            backdrop.alpha = 0
+        }, completion: { _ in
+            panel.removeFromSuperview()
+            backdrop.removeFromSuperview()
+        })
+    }
+}
+
 public final class TelegramRootController: NavigationController, TelegramRootControllerInterface {
+    private var tabDrawer: RootTabDrawer?
     private let context: AccountContext
     
     public var rootTabController: TabBarController?
@@ -184,12 +276,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
-        let needsRootWallpaperBackgroundNode: Bool
-        if case .regular = layout.metrics.widthClass {
-            needsRootWallpaperBackgroundNode = true
-        } else {
-            needsRootWallpaperBackgroundNode = false
-        }
+        let needsRootWallpaperBackgroundNode = usesSplitNavigation(layout)
         
         if needsRootWallpaperBackgroundNode {
             let detailsPlaceholderNode: DetailsChatPlaceholderNode
@@ -270,6 +357,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.accountSettingsController = accountSettingsController
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
+        self.tabDrawer = RootTabDrawer(tabs: tabBarController)
     }
         
     public func updateRootControllers(showCallsTab: Bool, showContactsTab: Bool, /* MARK: Swiftgram */ showNewsTab: Bool) {

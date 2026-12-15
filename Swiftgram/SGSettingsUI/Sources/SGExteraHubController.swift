@@ -225,6 +225,11 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
             }
             let option = options[indexPath.row]; cell.textLabel?.text = ru ? option.ru : option.en
             let toggle = UISwitch(); toggle.isOn = option.read(); toggle.tag = indexPath.row
+            if option.isGoogleConsent && !UserDefaults.standard.bool(forKey: "sg.firebaseAvailable") {
+                toggle.isEnabled = false
+                toggle.isOn = false
+                cell.detailTextLabel?.text = text("Firebase не настроен в этой сборке", "Firebase is unavailable in this build")
+            }
             toggle.addTarget(self, action: #selector(optionChanged(_:)), for: .valueChanged)
             cell.accessoryView = toggle; cell.selectionStyle = .none
         case .plugins:
@@ -254,6 +259,8 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         guard options.indices.contains(sender.tag) else { return }
         options[sender.tag].write(sender.isOn)
         switch options[sender.tag].key {
+        case "useGoogleCrashlytics", "useGoogleAnalytics":
+            NotificationCenter.default.post(name: Notification.Name("sg.firebasePreferencesChanged"), object: nil)
         case "checkAppUpdates": checkUpdates(sdk: false)
         case "pluginsPySdkAutoUpdate", "pluginsPySdkBetaVersions":
             UserDefaults.standard.removeObject(forKey: "sg.extera.sdkUpdateScheduleTimestamp")
@@ -408,7 +415,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
                     SGExteraStringChoice.all.contains(where: { $0.key == key && $0.accepts(value) })
                 }) else { throw SGPluginError.invalidManifest }
                 confirm(title: text("Импорт настроек", "Import settings"), message: text("Заменить указанные в файле настройки?", "Replace the settings included in this file?")) {
-                    for option in SGExteraOption.all {
+                    for option in SGExteraOption.all where !option.isGoogleConsent {
                         if let value = options[option.key] {
                             if (option.key == "pluginsUnknownSources" && value) || (option.key == "pluginsStaticAnalysis" && !value) { continue }
                             option.write(value)
@@ -452,7 +459,7 @@ private final class SGExteraHubController: UITableViewController, UIDocumentPick
         } catch { show(error) }
     }
     private func exportSettings() {
-        let backup = SGExteraBackup(schemaVersion: 3, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }), textValues: Dictionary(uniqueKeysWithValues: SGExteraStringChoice.all.map { ($0.key, $0.read()) }), historyExport: SGHistoryExportOptions.current)
+        let backup = SGExteraBackup(schemaVersion: 3, options: Dictionary(uniqueKeysWithValues: SGExteraOption.all.filter { !$0.isGoogleConsent }.map { ($0.key, $0.read()) }), values: Dictionary(uniqueKeysWithValues: SGExteraChoice.all.map { ($0.key, $0.read()) }), textValues: Dictionary(uniqueKeysWithValues: SGExteraStringChoice.all.map { ($0.key, $0.read()) }), historyExport: SGHistoryExportOptions.current)
         do { share(try JSONEncoder().encode(backup), name: "vasyagram-settings.json") } catch { show(error) }
     }
     private func pluginActions(_ plugin: SGPortablePlugin) {

@@ -9,8 +9,8 @@ import ItemListUI
 import PresentationDataUtils
 import AppBundle
 
-private func generateBorderImage(theme: PresentationTheme, bordered: Bool, selected: Bool) -> UIImage? {
-    return generateImage(CGSize(width: 30.0, height: 30.0), rotatedContext: { size, context in
+private func generateBorderImage(theme: PresentationTheme, bordered: Bool, selected: Bool, radius: CGFloat) -> UIImage? {
+    return generateImage(CGSize(width: 63.0, height: 63.0), rotatedContext: { size, context in
         let bounds = CGRect(origin: CGPoint(), size: size)
         context.clear(bounds)
         
@@ -29,9 +29,11 @@ private func generateBorderImage(theme: PresentationTheme, bordered: Bool, selec
         
         if bordered || selected {
             context.setLineWidth(lineWidth)
-            context.strokeEllipse(in: bounds.insetBy(dx: lineWidth / 2.0, dy: lineWidth / 2.0))
+            let inset = lineWidth / 2.0
+            context.addPath(UIBezierPath(roundedRect: bounds.insetBy(dx: inset, dy: inset), cornerRadius: radius - inset).cgPath)
+            context.strokePath()
         }
-    })?.stretchableImage(withLeftCapWidth: 15, topCapHeight: 15)
+    })
 }
 
 class ThemeSettingsAppIconItem: ListViewItem, ItemListItem {
@@ -142,7 +144,9 @@ private final class ThemeSettingsAppIconNode : ASDisplayNode {
         self.locked = locked
         self.iconNode.image = icon
         self.textNode.attributedText = title
-        self.overlayNode.image = generateBorderImage(theme: theme, bordered: bordered, selected: selected)
+        let radius: CGFloat = UserDefaults.standard.object(forKey: "sg.extera.useSystemIconShape") as? Bool == false ? 31.5 : 15.0
+        self.iconNode.cornerRadius = radius
+        self.overlayNode.image = generateBorderImage(theme: theme, bordered: bordered, selected: selected, radius: radius)
         self.lockNode.isHidden = !locked
         self.action = {
             action()

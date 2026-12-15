@@ -63,6 +63,11 @@ struct SGExteraChoice {
         return values.contains(value)
     }
     static let all: [SGExteraChoice] = [
+        preset("tabletMode", "appearance", "Две колонки от 640 пт", "Two columns from 640 pt", ["Авто", "Включить", "Выключить"], ["Automatic", "On", "Off"]),
+        preset("tabletLeftFraction", "appearance", "Ширина списка чатов", "Chat list width", ["Авто", "25%", "30%", "35%", "40%", "45%", "50%"], ["Auto", "25%", "30%", "35%", "40%", "45%", "50%"], values: [0, 25, 30, 35, 40, 45, 50]),
+        preset("predictiveBackIntensity", "appearance", "Параллакс при свайпе назад", "Back swipe parallax", ["Обычный", "Выкл.", "Слабый", "Сильный", "Максимум"], ["Normal", "Off", "Low", "High", "Maximum"]),
+        preset("transitionAnimation", "appearance", "Переходы между экранами", "Screen transitions", ["Системные", "Пружина", "Быстрые"], ["System", "Spring", "Fast"]),
+        preset("cameraType", "media", "Камера в чатах", "Chat camera", ["Авто", "Классическая", "Новая"], ["Automatic", "Classic", "Modern"]),
         preset("iconPack", "appearance", "Значки разделов Vasyagram", "Vasyagram section icons", ["Обычные", "Заливка", "В круге"], ["Regular", "Filled", "Circled"]),
         preset("customThemes", "appearance", "Тема разделов Vasyagram", "Vasyagram settings theme", ["Системная", "Светлая", "Тёмная"], ["System", "Light", "Dark"]),
         preset("eventType", "appearance", "Сезонный значок Vasyagram", "Seasonal Vasyagram icon", ["Обычный", "Зима", "Праздник"], ["Default", "Winter", "Celebration"]),
@@ -117,6 +122,7 @@ struct SGExteraStringChoice {
 }
 
 struct SGExteraOption {
+    var isGoogleConsent: Bool { key == "useGoogleCrashlytics" || key == "useGoogleAnalytics" }
     private static func toggle(_ key: String, _ section: String, _ ru: String, _ en: String, defaultValue: Bool = false) -> Self {
         let path = "sg.extera." + key
         return Self(key: key, section: section, ru: ru, en: en, read: { UserDefaults.standard.object(forKey: path) as? Bool ?? defaultValue }, write: { UserDefaults.standard.set($0, forKey: path) })
@@ -128,6 +134,10 @@ struct SGExteraOption {
     let read: () -> Bool
     let write: (Bool) -> Void
     static let all: [SGExteraOption] = [
+        toggle("useSystemIconShape", "appearance", "Системная форма в предпросмотре значков", "System shape in app icon previews", defaultValue: true),
+        toggle("navigationDrawer", "appearance", "Боковое меню от левого края во вкладках", "Swipe from the left edge for the tab menu"),
+        toggle("useGoogleCrashlytics", "network", "Отправлять отчёты о сбоях в Google Crashlytics", "Send crash reports to Google Crashlytics"),
+        toggle("useGoogleAnalytics", "network", "Отправлять статистику использования в Google Analytics", "Send usage statistics to Google Analytics"),
         toggle("immersiveDrawerAnimation", "appearance", "Плавное открытие разделов Vasyagram", "Fade between Vasyagram sections"),
         .init(key: "hideAllChats", section: "dialogs", ru: "Скрыть «Все чаты»", en: "Hide All Chats", read: { SGSimpleSettings.shared.allChatsHidden }, write: { SGSimpleSettings.shared.allChatsHidden = $0 }),
         toggle("singleCornerRadius", "appearance", "Одинаковые углы форумов и чатов", "Match forum and chat corners"),

@@ -31,6 +31,17 @@ func presentsModalInLargeLayout(_ layout: ContainerViewLayout) -> Bool {
     return min(layout.size.width, layout.size.height) >= 700.0
 }
 
+public func usesSplitNavigation(_ layout: ContainerViewLayout) -> Bool {
+    if layout.division == nil {
+        switch UserDefaults.standard.integer(forKey: "sg.extera.tabletMode") {
+        case 1: return layout.size.width >= 640.0
+        case 2: return false
+        default: break
+        }
+    }
+    return layout.metrics.widthClass == .regular
+}
+
 func makeNavigationLayout(mode: NavigationControllerMode, layout: ContainerViewLayout, controllers: [ViewController]) -> NavigationLayout {
     var rootControllers: [ViewController] = []
     var modalStack: [ModalContainerLayout] = []
@@ -102,10 +113,9 @@ func makeNavigationLayout(mode: NavigationControllerMode, layout: ContainerViewL
     case .single:
         rootLayout = .flat(rootControllers)
     case .automaticMasterDetail:
-        switch layout.metrics.widthClass {
-        case .compact:
+        if !usesSplitNavigation(layout) {
             rootLayout = .flat(rootControllers)
-        case .regular:
+        } else {
             let masterControllers = rootControllers.filter {
                 if case .master = $0.navigationPresentation {
                     return true

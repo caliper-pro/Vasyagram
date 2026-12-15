@@ -6,6 +6,12 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 paths = [
+    "submodules/AccountContext/Sources/ChatMediaV2Routing.swift",
+    "submodules/TelegramUI/Components/ChatMediaSend/Tests/ChatMediaV2RoutingTests.swift",
+    "submodules/Display/Source/Navigation/NavigationLayout.swift",
+    "submodules/Display/Source/Navigation/NavigationSplitContainer.swift",
+    "submodules/Display/Source/NavigationTransitionCoordinator.swift",
+    "submodules/SettingsUI/Sources/Themes/ThemeSettingsAppIconItem.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerMediaRecording.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Messages/Transcription.swift",
