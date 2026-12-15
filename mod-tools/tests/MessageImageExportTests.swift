@@ -85,6 +85,35 @@ private final class AttributionTestTable: UITableViewController {
         await self.pause(350)
     }
 
+    private func testDrawerButtons(host: UIViewController) async {
+        let panel = UIView(frame: CGRect(x: 0, y: host.view.safeAreaInsets.top, width: 262, height: 144))
+        panel.backgroundColor = .systemBackground
+        host.view.addSubview(panel)
+        defer { panel.removeFromSuperview() }
+        let tab = DrawerFactory.menuButton(title: "Настройки", image: UIImage(systemName: "gear"),
+                                           insets: NSDirectionalEdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 8))
+        tab.frame = CGRect(x: 12, y: 16, width: 238, height: 52)
+        let account = DrawerFactory.menuButton(title: "Александр Александрович Александров", image: UIImage(systemName: "person.crop.circle"))
+        account.frame = CGRect(x: 24, y: 84, width: 214, height: 48)
+        panel.addSubview(tab)
+        panel.addSubview(account)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            panel.overrideUserInterfaceStyle = style
+            await pause(750)
+            for button in [tab, account] {
+                guard let image = button.imageView, let title = button.titleLabel else {
+                    check(false, "Drawer button missing image or title")
+                    continue
+                }
+                let icon = image.convert(image.bounds, to: button)
+                let text = title.convert(title.bounds, to: button)
+                check(!icon.isEmpty && !text.isEmpty && button.bounds.contains(icon) && button.bounds.contains(text), "Drawer content outside button")
+                let gap = button.effectiveUserInterfaceLayoutDirection == .rightToLeft ? icon.minX - text.maxX : text.minX - icon.maxX
+                check(button.configuration?.imagePadding == 12 && gap >= 11, "Drawer title spacing: \(gap) pt")
+            }
+        }
+    }
+
     private func testAttribution(host: UIViewController) async {
         for dark in [true, false] {
             let screen = AttributionTestTable(style: .insetGrouped)
@@ -1165,6 +1194,7 @@ private final class AttributionTestTable: UITableViewController {
                 // The CI recorder can need two seconds to begin capturing changes after reporting readiness.
                 await self.pause(3500)
                 await self.testAttribution(host: host)
+                await self.testDrawerButtons(host: host)
                 for dark in [false, true] {
                     try await self.testPreview(messages, dark: dark, host: host)
                 }
