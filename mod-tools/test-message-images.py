@@ -1,5 +1,6 @@
 """Exercise message actions and validate exported files with synthetic content in a simulator."""
 import json
+from contextlib import contextmanager
 import pathlib
 import platform
 import plistlib
@@ -36,6 +37,34 @@ def wait_for(path, seconds, recorder=None):
             return
         time.sleep(0.1)
     raise TimeoutError(f'Timed out waiting for {path.name}')
+
+
+@contextmanager
+def record_preview():
+    video = report / 'export-preview.mp4'
+    for attempt in range(2):
+        log = report / ('export-video.log' if attempt == 0 else 'export-video-retry.log')
+        with log.open('w') as output:
+            recorder = subprocess.Popen(['xcrun', 'simctl', 'io', simulator_udid, 'recordVideo', '--codec=h264',
+                                         '--force', video], stdout=output, stderr=subprocess.STDOUT)
+            try:
+                try:
+                    wait_for(log, 30, recorder)
+                except TimeoutError:
+                    if attempt:
+                        raise
+                    print('Recorder startup timed out. Retrying before starting the preview.', flush=True)
+                    continue
+                yield
+                return
+            finally:
+                recorder.send_signal(signal.SIGINT)
+                try:
+                    recorder.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    recorder.kill()
+                    recorder.wait()
+                    raise
 
 
 with tempfile.TemporaryDirectory() as work:
@@ -98,17 +127,9 @@ with tempfile.TemporaryDirectory() as work:
         wait_for(documents / 'export-ready', 90)
         if not (documents / 'export-ready').exists():
             raise RuntimeError((documents / 'export-result.json').read_text())
-        log = report / 'export-video.log'
-        with log.open('w') as output:
-            recorder = subprocess.Popen(['xcrun', 'simctl', 'io', simulator_udid, 'recordVideo', '--codec=h264', '--force',
-                                         report / 'export-preview.mp4'], stdout=output, stderr=subprocess.STDOUT)
-            try:
-                wait_for(log, 30, recorder)
-                (documents / 'export-start').touch()
-                wait_for(documents / 'export-result.json', 120)
-            finally:
-                recorder.send_signal(signal.SIGINT)
-                recorder.wait(timeout=30)
+        with record_preview():
+            (documents / 'export-start').touch()
+            wait_for(documents / 'export-result.json', 120)
         if not (report / 'export-preview.mp4').stat().st_size:
             raise RuntimeError('Empty preview recording')
         result = json.loads((documents / 'export-result.json').read_bytes())
