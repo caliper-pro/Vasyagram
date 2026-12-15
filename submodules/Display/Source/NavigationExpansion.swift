@@ -34,6 +34,7 @@ public struct NavigationExpansionCardPose: Equatable {
     public var anchor: CGPoint
     public var weight: CGFloat
     public var isVertical: Bool
+    var backIntensity: CGFloat = 1.0
 
     public static let none = NavigationExpansionCardPose(dx: 0.0, dy: 0.0, anchor: CGPoint(), weight: 0.0)
     /// The smallest scale under the finger.
@@ -48,7 +49,7 @@ public struct NavigationExpansionCardPose: Equatable {
     }
 
     private var travel: CGFloat {
-        return max(self.isVertical ? self.dy : self.dx, 0.0)
+        return max(self.isVertical ? self.dy : self.dx * self.backIntensity, 0.0)
     }
 
     public var isActive: Bool {

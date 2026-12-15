@@ -270,6 +270,20 @@ final class NavigationExpansionTests: XCTestCase {
     }
 
     // The card pose (`CardPose`, SwipeBack.swift): scale 1 − 0.7·dx/width down to 0.45, around the touch point.
+    func test_cardIntensityPreservesTranslationAndVerticalDrag() {
+        var pose = NavigationExpansionCardPose(dx: 100, dy: 50, anchor: .zero, weight: 1)
+        pose.backIntensity = 0
+        XCTAssertEqual(pose.scale(width: 400), 1)
+        XCTAssertEqual(pose.fade(width: 400), 0)
+        XCTAssertEqual(pose.transform(width: 400).tx, 100)
+        pose.backIntensity = 2
+        XCTAssertEqual(pose.scale(width: 400), 0.65, accuracy: 0.0001)
+        XCTAssertEqual(pose.fade(width: 400), 1)
+        XCTAssertEqual(pose.released(0.5).scale(width: 400), 0.825, accuracy: 0.0001)
+        pose.isVertical = true
+        XCTAssertEqual(pose.scale(width: 400), 0.9125, accuracy: 0.0001)
+    }
+
     func test_cardPose_scalesAroundTheTouch() {
         let pose = NavigationExpansionCardPose(dx: 117.0, dy: 20.0, anchor: CGPoint(x: 40.0, y: 520.0), weight: 1.0)
         XCTAssertEqual(pose.scale(width: 390.0), 1.0 - 0.7 * 117.0 / 390.0, accuracy: 1e-9)

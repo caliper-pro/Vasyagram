@@ -11,6 +11,8 @@ paths = [
     "submodules/Display/Source/Navigation/NavigationLayout.swift",
     "submodules/Display/Source/Navigation/NavigationSplitContainer.swift",
     "submodules/Display/Source/NavigationTransitionCoordinator.swift",
+    "submodules/Display/Source/NavigationExpansion.swift",
+    "submodules/Display/Tests/NavigationExpansionTests.swift",
     "submodules/SettingsUI/Sources/Themes/ThemeSettingsAppIconItem.swift",
     "submodules/TelegramUI/Sources/Chat/ChatControllerMediaRecording.swift",
     "submodules/TelegramCore/Sources/TelegramEngine/Resources/TelegramEngineResources.swift",
