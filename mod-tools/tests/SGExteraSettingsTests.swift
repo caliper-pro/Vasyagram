@@ -2,6 +2,12 @@ import Foundation
 
 @main struct SGExteraSettingsTests {
     static func main() {
+        let lrc = SGExteraSettings.timedLyrics(Data(#"{"syncedLyrics":"[ar:Artist]\n[01:03.5][00:01.00]Припев\n[00:60]bad\n[-1:02]bad\n[00:NaN]bad\n[00:04]"}"#.utf8))
+        precondition(lrc.map { $0.0 } == [1, 4, 63.5])
+        precondition(lrc.map { $0.1 } == ["Припев", "", "Припев"])
+        let mux = SGExteraSettings.timedLyrics(Data(#"{"lines":[{"start":1500,"words":[{"text":"one "},{"text":"two"}]},{"start":-1,"text":"bad"}]}"#.utf8))
+        precondition(mux.count == 1 && mux[0].0 == 1.5 && mux[0].1 == "one two")
+        precondition(SGExteraSettings.timedLyrics(Data(#"{"meta":{"level":"none"},"lines":[{"start":0,"text":"untimed"}]}"#.utf8)).isEmpty)
         let defaults = UserDefaults.standard
         let suite = "swipe-\(UUID().uuidString)"
         let swipe = UserDefaults(suiteName: suite)!

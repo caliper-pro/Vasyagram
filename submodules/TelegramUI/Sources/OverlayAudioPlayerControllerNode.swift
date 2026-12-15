@@ -21,11 +21,64 @@ import InstantPageUI
 import AVFoundation
 import UniformTypeIdentifiers
 
+private final class PlaybackLyricsController: UITableViewController {
+    var lines: [(Double, String)] = []
+    var seek: ((Double) -> Void)?
+    private var active: Int?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.separatorStyle = .none
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "line")
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(closeLyrics))
+    }
+
+    @objc private func closeLyrics() { dismiss(animated: true) }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        follow(active, animated: false)
+    }
+
+    func follow(_ index: Int?, animated: Bool = true) {
+        let previous = active
+        active = index
+        guard isViewLoaded, view.window != nil else { return }
+        for row in [previous, index].compactMap({ $0 }) {
+            tableView.cellForRow(at: IndexPath(row: row, section: 0))?.textLabel?.textColor = color(row)
+        }
+        guard let index, lines.indices.contains(index), !tableView.isTracking, !tableView.isDecelerating else { return }
+        tableView.scrollToRow(at: IndexPath(row: index, section: 0), at: .middle, animated: animated && !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    private func color(_ row: Int) -> UIColor {
+        if UserDefaults.standard.integer(forKey: "sg.extera.lyricsProgress") == 2 { return .label }
+        return active == row ? view.tintColor : .secondaryLabel
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { lines.count }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "line", for: indexPath)
+        cell.textLabel?.numberOfLines = 0
+        cell.textLabel?.font = .preferredFont(forTextStyle: .title2)
+        cell.textLabel?.text = lines[indexPath.row].1
+        cell.textLabel?.textColor = color(indexPath.row)
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: false)
+        seek?(lines[indexPath.row].0)
+    }
+}
+
 final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestureRecognizerDelegate, UIDocumentPickerDelegate {
     private var canvasPlayer: AVQueuePlayer?
     private var canvasLooper: AVPlayerLooper?
     private var canvasLayer: AVPlayerLayer?
     private var canvasTarget: URL?
+    private weak var lyricsController: PlaybackLyricsController?
     private var canvasFiles: [URL] {
         guard let file = self.currentAlbumArt?.0.media.fileId.id,
               let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return [] }
@@ -677,6 +730,22 @@ final class OverlayAudioPlayerControllerNode: ViewControllerTracingNode, ASGestu
         self.albumArtBackground.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(self.editCanvas(_:))))
         self.controlsNode.canvasPaused = { [weak self] paused in
             if paused { self?.canvasPlayer?.pause() } else { self?.canvasPlayer?.play() }
+        }
+        self.controlsNode.showLyrics = { [weak self] lines, index in
+            guard let self, self.lyricsController == nil, self.view.window != nil, self.currentAlbumArt == nil else { return }
+            let lyrics = PlaybackLyricsController(style: .plain)
+            lyrics.title = self.presentationData.strings.baseLanguageCode.hasPrefix("ru") ? "Текст песни" : "Lyrics"
+            lyrics.lines = lines
+            lyrics.follow(index)
+            lyrics.seek = { [weak self] time in self?.controlsNode.control?(.seek(time)) }
+            self.lyricsController = lyrics
+            self.context.sharedContext.applicationBindings.presentNativeController(UINavigationController(rootViewController: lyrics))
+        }
+        self.controlsNode.lyricChanged = { [weak self] index in self?.lyricsController?.follow(index) }
+        self.controlsNode.resetLyrics = { [weak self] in
+            self?.lyricsController?.seek = nil
+            self?.lyricsController?.navigationController?.dismiss(animated: false)
+            self?.lyricsController = nil
         }
     }
     

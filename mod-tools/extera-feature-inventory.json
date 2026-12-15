@@ -559,8 +559,9 @@
       "android_key": "playerMode",
       "android_type": "IntegerPref",
       "status": "partial_iOS",
-      "ios_detail": "Open artwork, use lyrics labels or retain the native queue. No dedicated lyrics screen.",
+      "ios_detail": "Open artwork, show a synchronized lyrics sheet with tap-to-seek when online lyrics are available, or retain the native queue. Mode selection is in settings.",
       "implementation_paths": [
+        "submodules/TelegramUI/Sources/OverlayAudioPlayerControllerNode.swift",
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/TelegramUI/Sources/OverlayAudioPlayerControlsNode.swift"
       ]
@@ -623,7 +624,7 @@
       "android_key": "glassOutlineStyle",
       "android_type": "EnumPref",
       "status": "partial_iOS",
-      "ios_detail": "Optional solid outline on rounded glass. System reflections remain native.",
+      "ios_detail": "Solid and hidden outlines use the app's custom glass renderer after restart, including asymmetric shapes. Native glass fusion is unavailable in those modes.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift"
