@@ -580,8 +580,8 @@
     {
       "android_key": "tabletLeftFraction",
       "android_type": "FloatPref",
-      "status": "partial_iOS",
-      "ios_detail": "25–50% width presets bounded by 320 pt and half the window. Hinge takes precedence. No draggable divider.",
+      "status": "adapted_iOS",
+      "ios_detail": "Draggable divider and 25–60% width presets with a 320 pt list and 360 pt detail minimum when resizing. Hinge takes precedence.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/Display/Source/Navigation/NavigationSplitContainer.swift"

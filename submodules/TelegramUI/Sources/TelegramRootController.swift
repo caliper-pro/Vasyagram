@@ -170,6 +170,10 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
 
 public final class TelegramRootController: NavigationController, TelegramRootControllerInterface {
     private var tabDrawer: RootTabDrawer?
+
+    @objc private func tabletLayoutChanged() {
+        self.requestLayout(transition: .immediate)
+    }
     private let context: AccountContext
     
     public var rootTabController: TabBarController?
@@ -206,6 +210,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
         super.init(mode: .automaticMasterDetail, theme: NavigationControllerTheme(presentationTheme: self.presentationData.theme))
+        NotificationCenter.default.addObserver(self, selector: #selector(tabletLayoutChanged), name: Notification.Name("sg.tabletLayoutChanged"), object: nil)
         
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
