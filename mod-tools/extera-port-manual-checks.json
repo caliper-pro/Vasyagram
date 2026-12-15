@@ -5,7 +5,7 @@
     {
       "id": "layout_navigation_and_icons",
       "state": "not_run",
-      "steps": "Record both themes and rotations at 639/640 pt and on an iPad. Try auto, on, off and 25–50% widths, then a hinge. Open and close the tab drawer from the left, change tabs, dismiss outside, then try back swipes in a chat. Record slide pushes, pops, cancellations and reversals at all settings with and without Reduce Motion. Reopen the icon picker with both masks.",
+      "steps": "Record both themes and rotations at 639/640 pt and on an iPad. Try auto, on, off and 25–60% widths, drag the separator, cancel a drag, restore a 37% backup and try a hinge. Both panes must follow the grip without a gap and a cancelled drag must restore the old width. Open and close the tab drawer from the left, change tabs, dismiss outside, then try back swipes in a chat. Record slide pushes, pops, cancellations and reversals at all settings with and without Reduce Motion. Reopen the icon picker with both masks.",
       "expected": "Forced split needs 640 pt, preserves the hinge and keeps each pane at least 320 pt. Drawer slides from the left with the dim in 240 ms and out in 200 ms without overshoot. Slide and bar move together, fast finishes before default, spring settles without a gap. Parallax changes only the underlying screen. No duplicate bars, clipped icons or stale selection borders."
     },
     {

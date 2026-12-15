@@ -10,15 +10,16 @@ enum NavigationSplitContainerScrollToTop {
 
 /// The width of the master pane. While the fold is active and runs vertically through the whole
 /// container (iPhone Duo half-open in landscape), the split sits on the hinge's midline, so the
-/// chat list and the chat each get one side of the fold. Otherwise a third of the width, at least
-/// 320pt and at most half.
+/// chat list and the chat each get one side of the fold. Otherwise use the saved width or a third.
 public func splitMasterWidth(containerSize: CGSize, division: CGRect?) -> CGFloat {
     if let division, division.width < containerSize.width, division.minY <= 0.5, division.maxY >= containerSize.height - 0.5 {
         return floorToScreenPixels(division.midX)
     }
     let percent = UserDefaults.standard.integer(forKey: "sg.extera.tabletLeftFraction")
-    let preferred = (25 ... 50).contains(percent) ? containerSize.width * CGFloat(percent) / 100.0 : containerSize.width / 3.0
-    return min(max(320.0, floor(preferred)), floor(containerSize.width / 2.0))
+    if (25 ... 60).contains(percent), containerSize.width >= 680 {
+        return min(containerSize.width - 360, max(320, floor(containerSize.width * CGFloat(percent) / 100)))
+    }
+    return min(max(320.0, floor(containerSize.width / 3.0)), floor(containerSize.width / 2.0))
 }
 
 final class NavigationSplitContainer: ASDisplayNode {
@@ -27,6 +28,9 @@ final class NavigationSplitContainer: ASDisplayNode {
     private let masterContainer: NavigationContainer
     private let detailContainer: NavigationContainer
     private let separator: ASDisplayNode
+    private let grip = ASDisplayNode()
+    private let gripMark = ASDisplayNode()
+    private var dragOrigin: (width: CGFloat, percent: Int)?
     
     private(set) var masterControllers: [ViewController] = []
     private(set) var detailControllers: [ViewController] = []
@@ -69,6 +73,40 @@ final class NavigationSplitContainer: ASDisplayNode {
         self.addSubnode(self.masterContainer)
         self.addSubnode(self.detailContainer)
         self.addSubnode(self.separator)
+        self.addSubnode(self.grip)
+        self.grip.addSubnode(self.gripMark)
+        self.gripMark.cornerRadius = 2
+        self.gripMark.backgroundColor = theme.separatorColor
+    }
+
+    override func didLoad() {
+        super.didLoad()
+        self.grip.view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(resizePanes(_:))))
+    }
+
+    @objc private func resizePanes(_ pan: UIPanGestureRecognizer) {
+        let key = "sg.extera.tabletLeftFraction"
+        let defaults = UserDefaults.standard
+        let width = self.bounds.width
+        if pan.state == .began {
+            self.dragOrigin = (self.masterContainer.frame.width, defaults.integer(forKey: key))
+        }
+        guard let origin = self.dragOrigin else { return }
+        let percent: Int
+        switch pan.state {
+        case .began, .changed, .ended:
+            guard width > 680 else { return }
+            let x = max(320, min(width - 360, origin.width + pan.translation(in: self.view).x))
+            percent = max(25, min(60, Int((100 * x / width).rounded())))
+            if pan.state == .ended { self.dragOrigin = nil }
+        default:
+            percent = origin.percent
+            self.dragOrigin = nil
+        }
+        if percent != defaults.integer(forKey: key) {
+            defaults.set(percent, forKey: key)
+            NotificationCenter.default.post(name: Notification.Name("sg.tabletLayoutChanged"), object: nil)
+        }
     }
     
     func hasNonReadyControllers() -> Bool {
@@ -83,6 +121,7 @@ final class NavigationSplitContainer: ASDisplayNode {
     
     func updateTheme(theme: NavigationControllerTheme) {
         self.separator.backgroundColor = theme.separatorColor
+        self.gripMark.backgroundColor = theme.separatorColor
     }
     
     /// The master controllers highlight the chat the detail pane shows (`updateNavigationCustomData`);
@@ -112,6 +151,9 @@ final class NavigationSplitContainer: ASDisplayNode {
         transition.updateFrame(node: self.masterContainer, frame: CGRect(origin: CGPoint(), size: CGSize(width: masterWidth, height: layout.size.height)))
         transition.updateFrame(node: self.detailContainer, frame: CGRect(origin: CGPoint(x: masterWidth, y: 0.0), size: CGSize(width: detailWidth, height: layout.size.height)))
         transition.updateFrame(node: self.separator, frame: CGRect(origin: CGPoint(x: masterWidth, y: 0.0), size: CGSize(width: UIScreenPixel, height: layout.size.height)))
+        self.grip.isHidden = layout.division != nil || layout.size.width <= 680
+        transition.updateFrame(node: self.grip, frame: CGRect(x: masterWidth - 12, y: floor(layout.size.height / 2) - 36, width: 24, height: 72))
+        self.gripMark.frame = CGRect(x: 10, y: 18, width: 4, height: 36)
         
         if let detailsPlaceholderNode {
             let needsTiling = layout.size.width > layout.size.height

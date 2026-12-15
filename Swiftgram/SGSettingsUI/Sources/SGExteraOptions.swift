@@ -9,8 +9,15 @@ struct SGExteraChoice {
         let path = "sg.extera." + key
         return Self(labels: (russian, english), key: key, section: section, ru: ru, en: en, values: ids, read: {
             let value = UserDefaults.standard.integer(forKey: path)
+            if key == "tabletLeftFraction", (25 ... 60).contains(value) { return value }
             return ids.contains(value) ? value : ids[0]
-        }, write: { if ids.contains($0) { UserDefaults.standard.set($0, forKey: path) } })
+        }, write: { value in
+            guard ids.contains(value) || (key == "tabletLeftFraction" && (25 ... 60).contains(value)) else { return }
+            UserDefaults.standard.set(value, forKey: path)
+            if key == "tabletMode" || key == "tabletLeftFraction" {
+                NotificationCenter.default.post(name: Notification.Name("sg.tabletLayoutChanged"), object: nil)
+            }
+        })
     }
     let key: String
     let section: String
@@ -20,6 +27,7 @@ struct SGExteraChoice {
     let read: () -> Int
     let write: (Int) -> Void
     func title(for value: Int, russian: Bool = false) -> String {
+        if key == "tabletLeftFraction", value != 0 { return "\(value)%" }
         if let labels, let index = values.firstIndex(of: value) { return (russian ? labels.ru : labels.en)[index] }
         if key == "inlineAngleUnit" {
             return value == SGInlineResults.AngleUnit.radians.rawValue ? (russian ? "Радианы" : "Radians") : (russian ? "Градусы" : "Degrees")
@@ -57,6 +65,7 @@ struct SGExteraChoice {
         return key == "stickerSize" || key == "flashIntensity" ? "\(value)%" : String(value)
     }
     func accepts(_ value: Int) -> Bool {
+        if key == "tabletLeftFraction" { return value == 0 || (25 ... 60).contains(value) }
         // Swiftgram's slider can store any whole percentage, not just these presets.
         if key == "stickerSize" || key == "flashWarmth" { return (0 ... 100).contains(value) }
         if key == "flashIntensity" { return (50 ... 100).contains(value) }
@@ -64,7 +73,7 @@ struct SGExteraChoice {
     }
     static let all: [SGExteraChoice] = [
         preset("tabletMode", "appearance", "Две колонки от 640 пт", "Two columns from 640 pt", ["Авто", "Включить", "Выключить"], ["Automatic", "On", "Off"]),
-        preset("tabletLeftFraction", "appearance", "Ширина списка чатов", "Chat list width", ["Авто", "25%", "30%", "35%", "40%", "45%", "50%"], ["Auto", "25%", "30%", "35%", "40%", "45%", "50%"], values: [0, 25, 30, 35, 40, 45, 50]),
+        preset("tabletLeftFraction", "appearance", "Ширина списка чатов", "Chat list width", ["Авто", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%"], ["Auto", "25%", "30%", "35%", "40%", "45%", "50%", "55%", "60%"], values: [0, 25, 30, 35, 40, 45, 50, 55, 60]),
         preset("predictiveBackIntensity", "appearance", "Параллакс при свайпе назад", "Back swipe parallax", ["Обычный", "Выкл.", "Слабый", "Сильный", "Максимум"], ["Normal", "Off", "Low", "High", "Maximum"]),
         preset("transitionAnimation", "appearance", "Переходы между экранами", "Screen transitions", ["Системные", "Пружина", "Быстрые"], ["System", "Spring", "Fast"]),
         preset("cameraType", "media", "Камера в чатах", "Chat camera", ["Авто", "Классическая", "Новая"], ["Automatic", "Classic", "Modern"]),
