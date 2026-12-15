@@ -16,7 +16,9 @@ public func splitMasterWidth(containerSize: CGSize, division: CGRect?) -> CGFloa
     if let division, division.width < containerSize.width, division.minY <= 0.5, division.maxY >= containerSize.height - 0.5 {
         return floorToScreenPixels(division.midX)
     }
-    return min(max(320.0, floor(containerSize.width / 3.0)), floor(containerSize.width / 2.0))
+    let percent = UserDefaults.standard.integer(forKey: "sg.extera.tabletLeftFraction")
+    let preferred = (25 ... 50).contains(percent) ? containerSize.width * CGFloat(percent) / 100.0 : containerSize.width / 3.0
+    return min(max(320.0, floor(preferred)), floor(containerSize.width / 2.0))
 }
 
 final class NavigationSplitContainer: ASDisplayNode {

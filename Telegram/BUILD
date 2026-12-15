@@ -1,4 +1,5 @@
 load(":framework_exported_symbols.bzl", "framework_exported_symbols")
+load("@build_bazel_rules_apple//apple:apple.bzl", "apple_static_xcframework_import")
 load("@rules_cc//cc:objc_library.bzl", "objc_library")
 
 load("@bazel_skylib//rules:common_settings.bzl",
@@ -370,9 +371,24 @@ filegroup(
     ]),
 )
 
+# Optional, project-specific Firebase distribution. No SDK or project data in stock builds.
+firebase_config = glob(["FirebaseLocal/GoogleService-Info.plist"], allow_empty = True)
+firebase_frameworks = [path.split("/")[1].split(".")[0] for path in glob(["FirebaseLocal/*.xcframework/Info.plist"], allow_empty = True)] if firebase_config else []
+[
+    apple_static_xcframework_import(
+        name = "SGFirebase_" + framework,
+        xcframework_imports = glob(["FirebaseLocal/" + framework + ".xcframework/**"]),
+    )
+    for framework in firebase_frameworks
+]
+
 objc_library(
     name = "Main",
     module_name = "Main",
+    deps = [":SGFirebase_" + framework for framework in firebase_frameworks],
+    defines = ["SG_FIREBASE=1"] if firebase_frameworks else [],
+    linkopts = ["-ObjC", "-lsqlite3", "-lz", "-lc++"] if firebase_frameworks else [],
+    sdk_frameworks = ["Security", "StoreKit", "SystemConfiguration", "CoreTelephony"] if firebase_frameworks else [],
     srcs = [
         "Telegram-iOS/main.m"
     ],
@@ -1861,6 +1877,12 @@ plist_fragment(
     extension = "plist",
     template = 
     """
+    <key>FIREBASE_ANALYTICS_COLLECTION_ENABLED</key>
+    <false/>
+    <key>FirebaseCrashlyticsCollectionEnabled</key>
+    <false/>
+    <key>FirebaseAppDelegateProxyEnabled</key>
+    <false/>
     <key>BGTaskSchedulerPermittedIdentifiers</key>
     <array>
         <string>{telegram_bundle_id}.refresh</string>
@@ -2107,7 +2129,7 @@ ios_application(
     resources = [
         ":LaunchScreen",
         #":DefaultAppIcon",
-    ],
+    ] + (firebase_config if firebase_frameworks else []),
     frameworks = [
         ":MtProtoKitFramework",
         ":SwiftSignalKitFramework",

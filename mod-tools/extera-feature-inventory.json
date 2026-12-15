@@ -569,14 +569,23 @@
     {
       "android_key": "tabletMode",
       "android_type": "IntegerPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "adapted_iOS",
+      "ios_detail": "Automatic, forced split from 640 pt or single column. Device hinge layouts retain native routing.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/Navigation/NavigationLayout.swift",
+        "submodules/TelegramUI/Sources/TelegramRootController.swift"
+      ]
     },
     {
       "android_key": "tabletLeftFraction",
       "android_type": "FloatPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "25–50% width presets bounded by 320 pt and half the window. Hinge takes precedence. No draggable divider.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/Navigation/NavigationSplitContainer.swift"
+      ]
     },
     {
       "android_key": "useSystemFonts",
@@ -611,14 +620,22 @@
     {
       "android_key": "predictiveBackIntensity",
       "android_type": "FloatPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "Five back-swipe parallax strengths on interactive slides. Native expansion transitions retain their geometry.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/NavigationTransitionCoordinator.swift"
+      ]
     },
     {
       "android_key": "transitionAnimation",
       "android_type": "EnumPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "System, spring and fast tap slides including reversal. No Android AOSP renderer or changes to card expansions.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/NavigationTransitionCoordinator.swift"
+      ]
     },
     {
       "android_key": "glassOutlineStyle",
@@ -663,8 +680,12 @@
     {
       "android_key": "navigationDrawer",
       "android_type": "BooleanPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "Left-edge swipe on root tabs reveals current tab destinations, without the Android account switcher.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/TelegramUI/Sources/TelegramRootController.swift"
+      ]
     },
     {
       "android_key": "immersiveDrawerAnimation",
@@ -1485,8 +1506,12 @@
     {
       "android_key": "cameraType",
       "android_type": "EnumPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "adapted_iOS",
+      "ios_detail": "Automatic, classic or modern camera in chat, story reply and shortcut routing. Server disable takes precedence.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/AccountContext/Sources/ChatMediaV2Routing.swift"
+      ]
     },
     {
       "android_key": "extendedFramesPerSecond",
@@ -1818,14 +1843,26 @@
     {
       "android_key": "useGoogleCrashlytics",
       "android_type": "BooleanPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "Optional opt-in Crashlytics collection and removal of unsent reports. Requires matching Firebase project and SDK, unavailable in stock builds.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Telegram/BUILD",
+        "Telegram/Telegram-iOS/main.m",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "useGoogleAnalytics",
       "android_type": "BooleanPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "partial_iOS",
+      "ios_detail": "Optional opt-in Google Analytics collection with reset on disable. Requires matching Firebase project and SDK, unavailable in stock builds.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "Telegram/BUILD",
+        "Telegram/Telegram-iOS/main.m",
+        "Swiftgram/SGSettingsUI/Sources/SGExteraHubController.swift"
+      ]
     },
     {
       "android_key": "enableAdBlock",
@@ -2061,8 +2098,12 @@
     {
       "android_key": "useSystemIconShape",
       "android_type": "BooleanPref",
-      "status": "needs_platform_review",
-      "ios_detail": "Android-specific original implementation; inspect iOS alternatives before deciding whether to exclude. Not excluded merely because it uses Android APIs."
+      "status": "adapted_iOS",
+      "ios_detail": "Rounded or circular app icon previews with matching selection borders. iOS controls the home screen mask.",
+      "implementation_paths": [
+        "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/SettingsUI/Sources/Themes/ThemeSettingsAppIconItem.swift"
+      ]
     }
   ],
   "schema_version": 2,

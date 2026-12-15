@@ -4,6 +4,18 @@ import AccountContext
 import ChatMediaSend
 
 final class ChatMediaV2RoutingTests: XCTestCase {
+    func testCameraChoiceDoesNotOverrideOtherEditors() {
+        let cameras: [ChatMediaV2Entry] = [.attachMenuCamera, .inlineCameraCell, .placeholderCamera, .storyReplyCamera, .shortcutCamera]
+        for entry in ChatMediaV2Entry.allCases {
+            for enabled in [true, false] {
+                let normal = chatMediaV2Routing(flagOn: enabled, entry: entry)
+                XCTAssertEqual(chatMediaV2Routing(flagOn: enabled, entry: entry, cameraType: 1), cameras.contains(entry) ? false : normal)
+                XCTAssertEqual(chatMediaV2Routing(flagOn: enabled, entry: entry, cameraType: 2), cameras.contains(entry) ? true : normal)
+                XCTAssertEqual(chatMediaV2Routing(flagOn: enabled, entry: entry, cameraType: 99), normal)
+            }
+        }
+    }
+
     func testFlagOffRoutesEveryEntryToLegacy() {
         XCTAssertTrue(ChatMediaV2Entry.allCases.allSatisfy { !chatMediaV2Routing(flagOn: false, entry: $0) })
     }

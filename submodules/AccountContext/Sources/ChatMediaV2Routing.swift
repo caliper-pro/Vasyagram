@@ -1,4 +1,5 @@
 import Foundation
+import TelegramUIPreferences
 
 public enum ChatMediaV2Entry: CaseIterable {
     case attachMenuCamera
@@ -19,7 +20,13 @@ public enum ChatMediaV2Entry: CaseIterable {
     case signupAvatar
 }
 
-public func chatMediaV2Routing(flagOn: Bool, entry: ChatMediaV2Entry) -> Bool {
+public func chatMediaV2Routing(flagOn: Bool, entry: ChatMediaV2Entry, cameraType: Int = 0) -> Bool {
+    switch entry {
+    case .attachMenuCamera, .inlineCameraCell, .placeholderCamera, .storyReplyCamera, .shortcutCamera:
+        if cameraType == 1 { return false }
+        if cameraType == 2 { return true }
+    default: break
+    }
     guard flagOn else {
         return false
     }
@@ -53,6 +60,7 @@ public func chatMediaV2Routing(flagOn: Bool, entry: ChatMediaV2Entry) -> Bool {
 
 public extension AccountContext {
     func routesToChatMediaEditorV2(_ entry: ChatMediaV2Entry) -> Bool {
-        return chatMediaV2Routing(flagOn: self.usesChatMediaEditorV2, entry: entry)
+        guard self.getAppConfigValue(chatMediaEditorV2KillswitchKey) == nil else { return false }
+        return chatMediaV2Routing(flagOn: !self.sharedContext.immediateExperimentalUISettings.chatMediaEditorLegacy, entry: entry, cameraType: UserDefaults.standard.integer(forKey: "sg.extera.cameraType"))
     }
 }

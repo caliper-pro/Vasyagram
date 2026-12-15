@@ -90,5 +90,6 @@ submodules/TelegramApi/Sources/SwiftPMGenerated/
 submodules/TelegramApi/ObjC/SwiftPMGenerated/
 submodules/TelegramApi/Tests/SwiftPMGenerated/
 /Telegram.app/
+/Telegram/FirebaseLocal/
 build/accessibility/
 *.log

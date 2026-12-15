@@ -48,6 +48,8 @@ final class NavigationTransitionCoordinator {
     private let transition: NavigationTransition
     /// A swipe steers it: from the start (a swipe back), or since a swipe caught it (`catchBySwipe`).
     private(set) var isInteractive: Bool
+    private let backParallax: CGFloat
+    private let slideSpring: NavigationTransitionSpring
     let isFlat: Bool
     let topNode: ASDisplayNode
     let bottomNode: ASDisplayNode
@@ -139,6 +141,21 @@ final class NavigationTransitionCoordinator {
         }
         self.expansionIsOpening = transition == .Push
         self.isInteractive = isInteractive
+        let defaults = UserDefaults.standard
+        let reduced = UIAccessibility.isReduceMotionEnabled
+        switch reduced ? 0 : defaults.integer(forKey: "sg.extera.transitionAnimation") {
+        case 1: self.slideSpring = NavigationTransitionSpring(duration: 0.38, bounce: 0.12)
+        case 2: self.slideSpring = NavigationTransitionSpring(duration: 0.20, bounce: 0.0)
+        default: self.slideSpring = .noninteractive
+        }
+        // Keep the same geometry through tracking, release and cancellation.
+        switch isInteractive && !reduced ? defaults.integer(forKey: "sg.extera.predictiveBackIntensity") : 0 {
+        case 1: self.backParallax = 0.0
+        case 2: self.backParallax = 0.15
+        case 3: self.backParallax = 0.45
+        case 4: self.backParallax = 0.6
+        default: self.backParallax = 0.3
+        }
         self.isFlat = isFlat
         self.container = container
         self.didUpdateProgress = didUpdateProgress
@@ -342,7 +359,7 @@ final class NavigationTransitionCoordinator {
         let containerSize = self.container.bounds.size
         
         let topFrame = CGRect(origin: CGPoint(x: floorToScreenPixels(position * containerSize.width), y: 0.0), size: containerSize)
-        let bottomFrame = CGRect(origin: CGPoint(x: self.isFlat ? -floorToScreenPixels((1.0 - position) * containerSize.width) : ((position - 1.0) * containerSize.width * 0.3), y: 0.0), size: containerSize)
+        let bottomFrame = CGRect(origin: CGPoint(x: self.isFlat ? -floorToScreenPixels((1.0 - position) * containerSize.width) : ((position - 1.0) * containerSize.width * self.backParallax), y: 0.0), size: containerSize)
         let dimFrame = CGRect(origin: CGPoint(x: 0.0, y: dimInset), size: CGSize(width: max(0.0, topFrame.minX + self.container.overflowInset + 62.0), height: containerSize.height - dimInset))
         // UIKit: black at 0.1, linear in the progress.
         let dimAlpha = max(0.0, min(1.0, 1.0 - position)) * 0.1
@@ -848,7 +865,7 @@ final class NavigationTransitionCoordinator {
                 spring = self.transition == .Push ? expansion.openSpring : expansion.closeSpring
                 rest = .expansion
             } else {
-                spring = .noninteractive
+                spring = self.slideSpring
                 rest = .progress
             }
             self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: 1.0, spring: spring, overshoots: true, rest: rest), continuing: false, completion: {
@@ -897,7 +914,7 @@ final class NavigationTransitionCoordinator {
         if let expansion = self.expansion {
             curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: expansion.closeSpring, overshoots: true, rest: .expansion)
         } else {
-            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: .noninteractive, overshoots: false, rest: .progress)
+            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: self.slideSpring, overshoots: false, rest: .progress)
         }
         self.runProgressCurve(curve, continuing: true, completion: { [weak self] in
             guard let self else {

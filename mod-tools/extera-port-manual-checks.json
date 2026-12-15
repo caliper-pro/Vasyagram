@@ -3,6 +3,18 @@
   "note": "Acceptance scenarios for the iOS port; each check below tracks its own status. The portable plugin simulator suite passed in GitHub Actions run 49216080036, but that does not mark unrelated feature checks as passed.",
   "checks": [
     {
+      "id": "layout_navigation_and_icons",
+      "state": "not_run",
+      "steps": "Record both themes and rotations at 639/640 pt and on an iPad. Try auto, on, off and 25–50% widths, then a hinge. Open and close the tab drawer from the left, change tabs, dismiss outside, then try back swipes in a chat. Record slide pushes, pops, cancellations and reversals at all settings with and without Reduce Motion. Reopen the icon picker with both masks.",
+      "expected": "Forced split needs 640 pt, preserves the hinge and keeps each pane at least 320 pt. Drawer slides from the left with the dim in 240 ms and out in 200 ms without overshoot. Slide and bar move together, fast finishes before default, spring settles without a gap. Parallax changes only the underlying screen. No duplicate bars, clipped icons or stale selection borders."
+    },
+    {
+      "id": "camera_and_firebase_choices",
+      "state": "not_run",
+      "steps": "Try both cameras from attachment, preview, shortcut and story reply, including denial and active calls. Test stock and Firebase-configured builds, opt in separately, disable, restart, export and import. Use a test Firebase project for delivery checks.",
+      "expected": "Only camera routing changes. Stock builds show unavailable Google settings. Neither consent transfers. Configured builds collect only the selected service, analytics resets on opt-out and crash collection stays disabled on next launch."
+    },
+    {
       "id": "extera_folder_counts_and_appearance",
       "state": "not_run",
       "steps": "Use a folder with two muted and one unmuted unread chats. Reopen the list in each badge mode. Cancel and apply a hub icon pack. Record settings transitions and profile collapse in both themes.",
