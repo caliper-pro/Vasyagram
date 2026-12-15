@@ -9,6 +9,8 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
 import AccountContext
+import AccountUtils
+import LocalizedPeerData
 import ContactListUI
 import CallListUI
 import ChatListUI
@@ -78,12 +80,19 @@ private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceh
 }
 
 private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
+    private let context: AccountContext
+    private let accounts = MetaDisposable()
+    private var accountButtons: [UIButton] = []
+    private var otherAccounts: [AccountContext] = []
     private weak var tabs: TabBarControllerImpl?
     private weak var backdrop: UIButton?
     private weak var panel: UIScrollView?
     private var destinations: [UIViewController] = []
 
-    init(tabs: TabBarControllerImpl) {
+    deinit { accounts.dispose() }
+
+    init(tabs: TabBarControllerImpl, context: AccountContext) {
+        self.context = context
         self.tabs = tabs
         super.init()
         let edge = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(openMenu(_:)))
@@ -103,7 +112,7 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
         let backdrop = UIButton(frame: tabs.view.bounds)
         backdrop.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         backdrop.backgroundColor = UIColor.black.withAlphaComponent(0.32)
-        backdrop.accessibilityLabel = NSLocalizedString("Close", comment: "")
+        backdrop.accessibilityLabel = context.sharedContext.currentPresentationData.with { $0 }.strings.Common_Close
         backdrop.addTarget(self, action: #selector(closeMenu), for: .touchUpInside)
         tabs.view.addSubview(backdrop)
         self.backdrop = backdrop
@@ -138,6 +147,29 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
             y += 56
         }
         panel.contentSize = CGSize(width: panel.bounds.width, height: y + tabs.view.safeAreaInsets.bottom)
+        let accountStart = y + 12
+        accounts.set((activeAccountsAndPeers(context: context) |> deliverOnMainQueue).startStrict(next: { [weak self, weak panel] value in
+            guard let self, let panel, panel === self.panel, let tabs = self.tabs else { return }
+            self.accountButtons.forEach { $0.removeFromSuperview() }
+            self.accountButtons.removeAll()
+            self.otherAccounts.removeAll()
+            let presentation = self.context.sharedContext.currentPresentationData.with { $0 }
+            var offset = accountStart
+            for (account, peer, _) in value.1 where account.account.id != self.context.account.id {
+                let button = UIButton(type: .system)
+                button.frame = CGRect(x: 24, y: offset, width: panel.bounds.width - 48, height: 48)
+                button.contentHorizontalAlignment = .left
+                button.setTitle(peer.displayTitle(strings: presentation.strings, displayOrder: presentation.nameDisplayOrder), for: .normal)
+                button.setImage(UIImage(systemName: "person.crop.circle"), for: .normal)
+                button.titleEdgeInsets.left = 12
+                button.addTarget(self, action: #selector(self.selectAccount(_:)), for: .touchUpInside)
+                panel.addSubview(button)
+                self.otherAccounts.append(account)
+                self.accountButtons.append(button)
+                offset += 48
+            }
+            panel.contentSize = CGSize(width: panel.bounds.width, height: offset + tabs.view.safeAreaInsets.bottom)
+        }))
         if !UIAccessibility.isReduceMotionEnabled {
             panel.transform = CGAffineTransform(translationX: -panel.bounds.width, y: 0)
             backdrop.alpha = 0
@@ -155,7 +187,17 @@ private final class RootTabDrawer: NSObject, UIGestureRecognizerDelegate {
         tabs.selectedIndex = index
     }
 
+    @objc private func selectAccount(_ sender: UIButton) {
+        guard let index = accountButtons.firstIndex(where: { $0 === sender }) else { return }
+        let id = otherAccounts[index].account.id
+        closeMenu()
+        context.sharedContext.switchToAccount(id: id, fromSettingsController: nil, withChatListController: nil)
+    }
+
     @objc private func closeMenu() {
+        accounts.set(nil)
+        accountButtons.removeAll()
+        otherAccounts.removeAll()
         destinations.removeAll()
         guard let panel, let backdrop else { return }
         UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseIn], animations: {
@@ -362,7 +404,7 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.accountSettingsController = accountSettingsController
         self.rootTabController = tabBarController
         self.pushViewController(tabBarController, animated: false)
-        self.tabDrawer = RootTabDrawer(tabs: tabBarController)
+        self.tabDrawer = RootTabDrawer(tabs: tabBarController, context: self.context)
     }
         
     public func updateRootControllers(showCallsTab: Bool, showContactsTab: Bool, /* MARK: Swiftgram */ showNewsTab: Bool) {

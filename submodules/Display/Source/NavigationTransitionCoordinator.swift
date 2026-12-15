@@ -49,7 +49,7 @@ final class NavigationTransitionCoordinator {
     /// A swipe steers it: from the start (a swipe back), or since a swipe caught it (`catchBySwipe`).
     private(set) var isInteractive: Bool
     private let backParallax: CGFloat
-    private let slideSpring: NavigationTransitionSpring
+    private let preferredSpring: NavigationTransitionSpring?
     let isFlat: Bool
     let topNode: ASDisplayNode
     let bottomNode: ASDisplayNode
@@ -144,9 +144,9 @@ final class NavigationTransitionCoordinator {
         let defaults = UserDefaults.standard
         let reduced = UIAccessibility.isReduceMotionEnabled
         switch reduced ? 0 : defaults.integer(forKey: "sg.extera.transitionAnimation") {
-        case 1: self.slideSpring = NavigationTransitionSpring(duration: 0.38, bounce: 0.12)
-        case 2: self.slideSpring = NavigationTransitionSpring(duration: 0.20, bounce: 0.0)
-        default: self.slideSpring = .noninteractive
+        case 1: self.preferredSpring = NavigationTransitionSpring(duration: 0.38, bounce: 0.12)
+        case 2: self.preferredSpring = NavigationTransitionSpring(duration: 0.20, bounce: 0.0)
+        default: self.preferredSpring = nil
         }
         // Keep the same geometry through tracking, release and cancellation.
         switch isInteractive && !reduced ? defaults.integer(forKey: "sg.extera.predictiveBackIntensity") : 0 {
@@ -862,10 +862,10 @@ final class NavigationTransitionCoordinator {
             let spring: NavigationTransitionSpring
             let rest: NavigationSpringRest
             if let expansion = self.expansion {
-                spring = self.transition == .Push ? expansion.openSpring : expansion.closeSpring
+                spring = self.preferredSpring ?? (self.transition == .Push ? expansion.openSpring : expansion.closeSpring)
                 rest = .expansion
             } else {
-                spring = self.slideSpring
+                spring = self.preferredSpring ?? .noninteractive
                 rest = .progress
             }
             self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: 1.0, spring: spring, overshoots: true, rest: rest), continuing: false, completion: {
@@ -912,9 +912,9 @@ final class NavigationTransitionCoordinator {
         self.navigationBarTransitionLayer?.endInteraction(towardTop: false)
         let curve: NavigationSpringCurve
         if let expansion = self.expansion {
-            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: expansion.closeSpring, overshoots: true, rest: .expansion)
+            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: self.preferredSpring ?? expansion.closeSpring, overshoots: true, rest: .expansion)
         } else {
-            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: self.slideSpring, overshoots: false, rest: .progress)
+            curve = NavigationSpringCurve(from: value, velocity: velocity, target: 0.0, spring: self.preferredSpring ?? .noninteractive, overshoots: false, rest: .progress)
         }
         self.runProgressCurve(curve, continuing: true, completion: { [weak self] in
             guard let self else {
@@ -996,6 +996,8 @@ final class NavigationTransitionCoordinator {
         guard let expansion = self.expansion else {
             return
         }
+        var pose = pose
+        pose.backIntensity = self.backParallax / 0.3
         self.expansionPose = pose
         let width = self.container.bounds.width
         // The clock where it is: 1 for a swipe from the settled profile, frozen where a swipe caught a push.
@@ -1028,7 +1030,7 @@ final class NavigationTransitionCoordinator {
         let target: CGFloat = self.transition == .Push ? 0.0 : 1.0
         self.runningTarget = target
         self.navigationBarTransitionLayer?.endInteraction(towardTop: false)
-        self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: target, spring: expansion.closeSpring, overshoots: true, rest: .expansion), continuing: true, completion: { [weak self] in
+        self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: target, spring: self.preferredSpring ?? expansion.closeSpring, overshoots: true, rest: .expansion), continuing: true, completion: { [weak self] in
             guard let self else {
                 return
             }
@@ -1061,7 +1063,7 @@ final class NavigationTransitionCoordinator {
             self.runningTarget = 1.0
             self.currentCompletion = completion
             self.navigationBarTransitionLayer?.endInteraction(towardTop: true)
-            self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: 1.0, spring: expansion.openSpring, overshoots: true, rest: .expansion), continuing: true, completion: { [weak self] in
+            self.runProgressCurve(NavigationSpringCurve(from: self.progress, target: 1.0, spring: self.preferredSpring ?? expansion.openSpring, overshoots: true, rest: .expansion), continuing: true, completion: { [weak self] in
                 guard let self else {
                     return
                 }

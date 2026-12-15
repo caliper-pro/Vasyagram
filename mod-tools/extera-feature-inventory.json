@@ -620,10 +620,11 @@
     {
       "android_key": "predictiveBackIntensity",
       "android_type": "FloatPref",
-      "status": "partial_iOS",
-      "ios_detail": "Five back-swipe parallax strengths on interactive slides. Native expansion transitions retain their geometry.",
+      "status": "adapted_iOS",
+      "ios_detail": "Five interactive back strengths from zero to double, affecting slide parallax and horizontal card scale and fade while preserving native commit thresholds.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
+        "submodules/Display/Source/NavigationExpansion.swift",
         "submodules/Display/Source/NavigationTransitionCoordinator.swift"
       ]
     },
@@ -631,7 +632,7 @@
       "android_key": "transitionAnimation",
       "android_type": "EnumPref",
       "status": "partial_iOS",
-      "ios_detail": "System, spring and fast tap slides including reversal. No Android AOSP renderer or changes to card expansions.",
+      "ios_detail": "System, spring and fast transitions for slides and card expansions including reversal. Fast uses the iOS renderer instead of reproducing Android AOSP geometry.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/Display/Source/NavigationTransitionCoordinator.swift"
@@ -680,8 +681,8 @@
     {
       "android_key": "navigationDrawer",
       "android_type": "BooleanPref",
-      "status": "partial_iOS",
-      "ios_detail": "Left-edge swipe on root tabs reveals current tab destinations, without the Android account switcher.",
+      "status": "adapted_iOS",
+      "ios_detail": "Left-edge swipe on root tabs reveals current tab destinations and the other accounts available through the native Settings account switcher.",
       "implementation_paths": [
         "Swiftgram/SGSettingsUI/Sources/SGExteraOptions.swift",
         "submodules/TelegramUI/Sources/TelegramRootController.swift"
