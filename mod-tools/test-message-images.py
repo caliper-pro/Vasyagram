@@ -77,6 +77,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run([*swiftc, '-I', work, *objects,
                     root / 'submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift',
                     root / 'Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift',
+                    root / 'Swiftgram/SGSettingsUI/Sources/SGExteraAttributionCell.swift',
                     root / 'submodules/TelegramUI/Components/News/NewsScreen/Sources/NewsLocalChannelsController.swift',
                     root / 'submodules/TelegramUI/Components/VideoMessageCameraScreen/Sources/RoundVideoControlsView.swift',
                     chat / 'SGMessageImageExport.swift', chat / 'SGMessageImagePreview.swift', chat / 'SGMessageMenuBar.swift',

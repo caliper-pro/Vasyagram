@@ -7,6 +7,17 @@ import ImageIO
 import SGSimpleSettings
 import SwiftSignalKit
 
+private final class AttributionTestTable: UITableViewController {
+    override func numberOfSections(in tableView: UITableView) -> Int { 2 }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { 1 }
+    override func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        UITableView.automaticDimension
+    }
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        SGExteraAttributionCell(russian: indexPath.section == 0)
+    }
+}
+
 /// Standalone simulator host for the production renderer and preview. All inputs are synthetic.
 @main final class MessageImageExportTests: UIResponder, UIApplicationDelegate, SGSimulatorSceneHost {
     var window: UIWindow?
@@ -72,6 +83,31 @@ import SwiftSignalKit
             await self.pause(40)
         }
         await self.pause(350)
+    }
+
+    private func testAttribution(host: UIViewController) async {
+        for dark in [true, false] {
+            let screen = AttributionTestTable(style: .insetGrouped)
+            screen.tableView.rowHeight = UITableView.automaticDimension
+            screen.tableView.estimatedRowHeight = dark ? 48 : 60
+            screen.overrideUserInterfaceStyle = dark ? .dark : .light
+            screen.modalPresentationStyle = .formSheet
+            host.present(screen, animated: false)
+            await pause(750)
+            for index in 0 ... 1 {
+                guard let cell = screen.tableView.cellForRow(at: IndexPath(row: 0, section: index)) as? SGExteraAttributionCell else {
+                    check(false, "Missing attribution row")
+                    continue
+                }
+                for label in [cell.heading, cell.source] {
+                    let frame = label.convert(label.bounds, to: cell.contentView)
+                    let needed = label.sizeThatFits(CGSize(width: frame.width, height: .greatestFiniteMagnitude))
+                    check(frame.width > 0 && frame.height + 1 >= needed.height && cell.contentView.bounds.contains(frame), "Clipped attribution in section \(index), dark=\(dark)")
+                }
+            }
+            screen.dismiss(animated: false)
+            await pause(250)
+        }
     }
 
     private func testPreview(_ messages: [SGExportMessage], dark: Bool, host: UIViewController) async throws {
@@ -1128,6 +1164,7 @@ import SwiftSignalKit
                 }
                 // The CI recorder can need two seconds to begin capturing changes after reporting readiness.
                 await self.pause(3500)
+                await self.testAttribution(host: host)
                 for dark in [false, true] {
                     try await self.testPreview(messages, dark: dark, host: host)
                 }
