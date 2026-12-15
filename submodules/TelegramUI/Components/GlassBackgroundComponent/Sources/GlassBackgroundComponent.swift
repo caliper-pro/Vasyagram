@@ -588,6 +588,11 @@ public class GlassBackgroundView: UIView {
     public private(set) var params: Params?
 
     public static var useCustomGlassImpl: Bool = false
+    // Glass containers and their children must use the same renderer throughout a session.
+    private static let outlineStyle = UserDefaults.standard.integer(forKey: "sg.extera.glassOutlineStyle")
+    fileprivate static var usesCustomRenderer: Bool {
+        return useCustomGlassImpl || outlineStyle == 1 || outlineStyle == 2
+    }
 
     /// The backdrop luminance native glass sees (`EffectSettingsContainerView`'s limits, applied to every luma UIKit
     /// reports by the `backdropLayer:didChangeLuma:` override in UIKitRuntimeUtils): the whole range on the theme's
@@ -610,7 +615,7 @@ public class GlassBackgroundView: UIView {
     }
 
     public override init(frame: CGRect) {
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if #available(iOS 26.0, *), !GlassBackgroundView.usesCustomRenderer {
             self.legacyView = nil
             self.legacyHighlightContainerView = nil
             self.legacyHighlightClippingContext = nil
@@ -712,14 +717,6 @@ public class GlassBackgroundView: UIView {
     public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {
         let shape: Shape = .roundedRect(cornerRadius: cornerRadius)
         self.update(size: size, shape: shape, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible, transition: transition)
-        let outline = UserDefaults.standard.integer(forKey: "sg.extera.glassOutlineStyle")
-        if outline == 1 && isVisible {
-            self.layer.cornerRadius = cornerRadius
-            self.layer.borderColor = UIColor.white.withAlphaComponent(isDark ? 0.35 : 0.7).cgColor
-            self.layer.borderWidth = 1
-        } else {
-            self.layer.borderWidth = 0
-        }
     }
 
     public func update(size: CGSize, cornerRadii: CornerRadii, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {
@@ -982,7 +979,7 @@ public final class GlassBackgroundContainerView: UIView {
     /// Whether containers merge the glass shapes in them: native glass does, the custom implementation (before iOS 26, or
     /// `GlassBackgroundView.useCustomGlassImpl`) only stacks them.
     public static var mergesShapes: Bool {
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if #available(iOS 26.0, *), !GlassBackgroundView.usesCustomRenderer {
             return true
         }
         return false
@@ -990,7 +987,7 @@ public final class GlassBackgroundContainerView: UIView {
 
     public init(spacing: CGFloat = 7.0) {
         self.spacing = spacing
-        if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
+        if #available(iOS 26.0, *), !GlassBackgroundView.usesCustomRenderer {
             let effect = UIGlassContainerEffect()
             effect.spacing = spacing
             let nativeView = UIVisualEffectView(effect: effect)
@@ -1404,6 +1401,14 @@ public extension GlassBackgroundView {
                 context.setFillColor(fillColor.cgColor)
                 var ellipseRect = CGRect(origin: CGPoint(), size: size).insetBy(dx: inset, dy: inset)
                 context.fillEllipse(in: ellipseRect)
+
+                if outlineStyle == 2 { return }
+                if outlineStyle == 1 {
+                    context.setStrokeColor(UIColor(white: 1, alpha: isDark ? 0.35 : 0.7).cgColor)
+                    context.setLineWidth(1)
+                    context.strokeEllipse(in: ellipseRect.insetBy(dx: 0.5, dy: 0.5))
+                    return
+                }
                 
                 let lineWidth: CGFloat = (isDark ? 0.8 : 0.8) * borderWidthFactor
                 let strokeColor: UIColor
@@ -1525,6 +1530,15 @@ public extension GlassBackgroundView {
             context.setFillColor(fillColor.cgColor)
             context.addPath(GlassBackgroundView.generateRoundedRectPath(rect: innerRect, cornerRadii: cornerRadii))
             context.fillPath()
+
+            if outlineStyle == 2 { return }
+            if outlineStyle == 1 {
+                context.setStrokeColor(UIColor(white: 1, alpha: isDark ? 0.35 : 0.7).cgColor)
+                context.setLineWidth(1)
+                context.addPath(GlassBackgroundView.generateRoundedRectPath(rect: innerRect.insetBy(dx: 0.5, dy: 0.5), cornerRadii: cornerRadii.insetBy(0.5)))
+                context.strokePath()
+                return
+            }
 
             let lineWidth: CGFloat = (isDark ? 0.8 : 0.8) * borderWidthFactor
             let strokeColor: UIColor

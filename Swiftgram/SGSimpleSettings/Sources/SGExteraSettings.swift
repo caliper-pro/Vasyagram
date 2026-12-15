@@ -1,6 +1,37 @@
 import Foundation
 
 public enum SGExteraSettings {
+    public static func timedLyrics(_ data: Data) -> [(Double, String)] {
+        guard data.count <= 1_000_000, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
+        var lines: [(Double, String)] = []
+        if let rows = json["lines"] as? [[String: Any]] {
+            let meta = json["meta"] as? [String: Any]
+            guard meta?["level"] as? String != "none", meta?["instrumental"] as? Bool != true else { return [] }
+            for row in rows {
+                guard let start = row["start"] as? NSNumber, start.doubleValue >= 0, start.doubleValue.isFinite else { continue }
+                let words = row["words"] as? [[String: Any]]
+                let text = words?.compactMap { $0["text"] as? String }.joined() ?? ""
+                let value = text.isEmpty ? row["text"] as? String ?? "" : text
+                lines.append((start.doubleValue / 1000, value.trimmingCharacters(in: .whitespaces)))
+            }
+        } else if let lrc = json["syncedLyrics"] as? String {
+            for var line in lrc.split(whereSeparator: { $0.isNewline }) {
+                var times: [Double] = []
+                while line.first == "[", let end = line.firstIndex(of: "]") {
+                    let time = line[..<end].dropFirst().split(separator: ":", omittingEmptySubsequences: false)
+                    guard time.count == 2, let minute = Int(time[0]), minute >= 0,
+                          let second = Double(time[1]), (0 ..< 60).contains(second) else { break }
+                    times.append(Double(minute) * 60 + second)
+                    line = line[line.index(after: end)...]
+                }
+                let text = line.trimmingCharacters(in: .whitespaces)
+                for time in times { lines.append((time, text)) }
+            }
+        }
+        guard lines.contains(where: { !$0.1.isEmpty }) else { return [] }
+        return lines.sorted { $0.0 < $1.0 }
+    }
+
     public static func swipeAction(distance: Double, defaults: UserDefaults = .standard) -> DoubleTapAction {
         var actions: [DoubleTapAction]
         switch defaults.integer(forKey: "sg.extera.swipeActions") {

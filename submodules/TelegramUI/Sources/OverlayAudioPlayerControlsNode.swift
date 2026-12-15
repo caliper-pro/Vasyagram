@@ -22,6 +22,7 @@ import MultilineTextComponent
 import BundleIconComponent
 import ButtonComponent
 import Markdown
+import SGSimpleSettings
 import TextFormat
 
 private func normalizeValue(_ value: CGFloat) -> CGFloat {
@@ -233,36 +234,30 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     private var lyricsGeneration = 0
     private var lyrics: [(Double, String)] = []
     private var lyricIndex: Int?
+    private var openLyricsOnLoad = UserDefaults.standard.integer(forKey: "sg.extera.playerMode") == 2
+    var showLyrics: (([(Double, String)], Int?) -> Void)?
+    var lyricChanged: ((Int?) -> Void)?
+    var resetLyrics: (() -> Void)?
     private let coverTint = ASDisplayNode()
 
     private func requestLyrics(title: String, artist: String, mux: Bool, fallback: Bool = false) {
         let generation = self.lyricsGeneration
         var url = URLComponents(string: mux ? "https://api.lrcmux.dev/get" : "https://lrclib.net/api/get")!
         url.queryItems = [URLQueryItem(name: mux ? "title" : "track_name", value: title), URLQueryItem(name: mux ? "artist" : "artist_name", value: artist)]
-        if mux { url.queryItems?.append(URLQueryItem(name: "format", value: "json")) }
+        if mux {
+            url.queryItems?.append(URLQueryItem(name: "format", value: "json"))
+            url.queryItems?.append(URLQueryItem(name: "level", value: "word"))
+        }
         guard let endpoint = url.url else { return }
         var request = URLRequest(url: endpoint, timeoutInterval: 12)
         request.setValue("Vasyagram iOS (https://github.com/caliper-pro/Vasyagram)", forHTTPHeaderField: "User-Agent")
         self.lyricsTask = URLSession.shared.dataTask(with: request) { [weak self] data, response, _ in
-            var result: [(Double, String)] = []
-            if let data, data.count <= 1_000_000, (response as? HTTPURLResponse)?.statusCode == 200,
-               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                if let lines = json["lines"] as? [[String: Any]] {
-                    for line in lines {
-                        if let start = line["start"] as? NSNumber, let text = line["text"] as? String {
-                            result.append((start.doubleValue / 1000, text))
-                        }
-                    }
-                } else if let lrc = json["syncedLyrics"] as? String {
-                    for line in lrc.split(whereSeparator: { $0.isNewline }) where line.first == "[" {
-                        guard let end = line.firstIndex(of: "]") else { continue }
-                        let time = line[..<end].dropFirst().split(separator: ":")
-                        guard time.count == 2, let minute = Double(time[0]), let second = Double(time[1]), minute.isFinite, second.isFinite else { continue }
-                        result.append((minute * 60 + second, line[line.index(after: end)...].trimmingCharacters(in: .whitespaces)))
-                    }
-                }
+            let lines: [(Double, String)]
+            if let data, (response as? HTTPURLResponse)?.statusCode == 200 {
+                lines = SGExteraSettings.timedLyrics(data)
+            } else {
+                lines = []
             }
-            let lines = result.sorted { $0.0 < $1.0 }
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.lyricsGeneration == generation, UserDefaults.standard.bool(forKey: "sg.extera.lyricsOnline") else { return }
                 if lines.isEmpty && fallback {
@@ -270,6 +265,10 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 } else {
                     self.lyrics = lines
                     self.updateLyricPosition()
+                    if self.openLyricsOnLoad, !lines.isEmpty, self.showLyrics != nil {
+                        self.openLyricsOnLoad = false
+                        self.showLyrics?(lines, self.lyricIndex)
+                    }
                 }
             }
         }
@@ -278,6 +277,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
 
     private func updateLyricPosition() {
         let index = self.lyrics.lastIndex { $0.0 <= self.currentPosition }
+        if index != self.lyricIndex { self.lyricChanged?(index) }
         if index != self.lyricIndex || (index != nil && UserDefaults.standard.integer(forKey: "sg.extera.lyricsProgress") == 1) {
             self.lyricIndex = index
             self.updateLabels(transition: .immediate)
@@ -516,6 +516,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
                 strongSelf.lyricsTask?.cancel()
                 strongSelf.lyricsGeneration += 1
                 strongSelf.lyrics = []
+                strongSelf.resetLyrics?()
                 strongSelf.lyricIndex = nil
                 if let displayData, case let .music(title?, artist?, _, _, _) = displayData,
                    !title.isEmpty, !artist.isEmpty, UserDefaults.standard.bool(forKey: "sg.extera.lyricsOnline") {
@@ -815,7 +816,7 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
             self.scrubberNode.updateContent(.standard(lineHeight: 7.0, lineCap: .round, scrubberHandle: .none, backgroundColor: self.presentationData.theme.list.controlSecondaryColor.withMultipliedAlpha(0.5), foregroundColor: self.presentationData.theme.list.itemPrimaryTextColor, bufferingColor: self.presentationData.theme.list.itemPrimaryTextColor.withAlphaComponent(0.4), chapters: chapters))
         }
         
-        self.artistButton.isUserInteractionEnabled = hasArtist
+        self.artistButton.isUserInteractionEnabled = hasArtist || self.lyricIndex != nil
         
         let makeTitleLayout = TextNode.asyncLayout(self.titleNode)
         let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: titleString, backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: width - sideInset * 2.0 - leftInset - rightInset - infoLabelsLeftInset - infoLabelsRightInset, height: CGFloat.greatestFiniteMagnitude), alignment: .left, lineSpacing: 0.0, cutout: nil, insets: UIEdgeInsets()))
@@ -1369,6 +1370,10 @@ final class OverlayAudioPlayerControlsNode: ASDisplayNode {
     }
     
     @objc func artistPressed() {
+        if let index = self.lyricIndex, self.lyrics.indices.contains(index), !self.lyrics[index].1.isEmpty {
+            self.showLyrics?(self.lyrics, index)
+            return
+        }
         let (_, descriptionString, _, _) = stringsForDisplayData(self.displayData, presentationData: self.presentationData)
         if let artist = descriptionString?.string {
             self.requestSearchByArtist?(artist)

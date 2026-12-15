@@ -72,7 +72,7 @@ struct SGExteraChoice {
         preset("titleText", "dialogs", "Заголовок", "Title", ["Чаты", "Vasyagram", "Имя пользователя", "Имя"], ["Chats", "Vasyagram", "Username", "First name"]),
         preset("tabIcons", "dialogs", "Вкладки папок", "Folder tabs", ["Названия", "Значки и названия", "Значки"], ["Titles", "Icons and titles", "Icons"]),
         preset("tabCounterMode", "dialogs", "Счётчики папок", "Folder badges", ["Все", "Со звуком", "Скрыть"], ["All", "Unmuted", "Hidden"]),
-        preset("glassOutlineStyle", "appearance", "Контур стекла", "Glass outline", ["Блик", "Сплошной", "Скрытый"], ["Glare", "Solid", "Hidden"]),
+        preset("glassOutlineStyle", "appearance", "Контур стекла после перезапуска", "Glass outline after restart", ["Блик", "Сплошной", "Скрытый"], ["Glare", "Solid", "Hidden"]),
         preset("headerBlurStyle", "appearance", "Фон заголовка", "Header blur", ["По умолчанию", "Размытие", "Затухание"], ["Default", "Blur", "Fade"]),
         preset("stickerShape", "chats", "Форма стикеров", "Sticker shape", ["По умолчанию", "Квадрат", "Круг", "Как сообщение"], ["Default", "Square", "Circle", "Message"]),
         preset("swipeActions", "chats", "Смахивание сообщения", "Message swipe", ["Ответить", "Копировать", "Переслать", "Перевести", "Ответ • Копия • Перевод", "Ответ • Пересылка • Избранное"], ["Reply", "Copy", "Forward", "Translate", "Reply • Copy • Translate", "Reply • Forward • Save"]),
