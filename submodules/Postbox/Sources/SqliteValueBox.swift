@@ -2439,6 +2439,7 @@ public final class SqliteValueBox: ValueBox {
     }
     
     public func removeAllFromTable(_ table: ValueBoxTable) {
+        let _ = self.checkTable(table)
         let _ = self.database.execute("DELETE FROM t\(table.id)")
     }
     
