@@ -110,7 +110,20 @@ final class SqliteValueBoxExistsTests: XCTestCase {
     func testRemoveAllFromUncreatedTableCreatesAnEmptyTable() {
         let table = ValueBoxTable(id: 1104, keyType: .binary, compactValuesOnCreation: true)
         self.queue.sync {
+            self.valueBox.internalClose()
+            self.valueBox = SqliteValueBox(basePath: self.basePath, queue: self.queue, isTemporary: true, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, encryptionParameters: nil, upgradeProgress: { _ in })
+            guard self.valueBox != nil else {
+                XCTFail("the on-disk value box did not open")
+                return
+            }
             self.valueBox.removeAllFromTable(table)
+            // exists() returns false for both an empty and a missing table. Query a separate
+            // connection before any write so this assertion also fails without table creation.
+            guard let database = Database(self.basePath + "/db_sqlite", readOnly: true) else {
+                XCTFail("the schema inspection connection did not open")
+                return
+            }
+            XCTAssertTrue(database.execute("SELECT key FROM t1104 LIMIT 0"), "clearing a new table must create its SQL schema")
             let key = self.key(table, 1)
             XCTAssertFalse(self.valueBox.exists(table, key: key))
 

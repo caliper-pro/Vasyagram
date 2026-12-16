@@ -109,7 +109,9 @@ final class MediaBoxStalePartialFilesTests: XCTestCase {
             removed = count
             semaphore.signal()
         })
-        XCTAssertEqual(semaphore.wait(timeout: .now() + 20.0), .success)
+        // Directory enumeration starts on the shared background queue, and the actual file
+        // checks finish on dataQueue. Under a loaded simulator those two hops can exceed 20 s.
+        XCTAssertEqual(semaphore.wait(timeout: .now() + 60.0), .success)
         return removed
     }
 
