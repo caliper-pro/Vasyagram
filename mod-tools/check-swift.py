@@ -304,6 +304,15 @@ paths += [
     "submodules/TelegramBaseController/Sources/MediaNavigationAccessoryHeaderNode.swift",
     "submodules/TelegramUI/Components/MediaPlaybackHeaderPanelComponent/Sources/MediaNavigationAccessoryHeaderNode.swift",
 ]
+paths += [
+    "submodules/TelegramCore/Sources/AccountManager/AccountManagerImpl.swift",
+    "submodules/TelegramCore/Tests/NetworkEngineStateTests.swift",
+    "submodules/TelegramCore/Tests/StateSync/StateSyncFixture.swift",
+    "submodules/TelegramCore/Tests/StateSync/StateSyncFixtureTests.swift",
+    "Tests/WidgetHarness/Sources/Conformance/ConformanceRunner.swift",
+    "Tests/WidgetHarness/Tests/ConformanceRunnerTests.swift",
+    "Tests/WidgetHarness/Tests/ConformanceSetTests.swift",
+]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)
     print("Parsed:", path)

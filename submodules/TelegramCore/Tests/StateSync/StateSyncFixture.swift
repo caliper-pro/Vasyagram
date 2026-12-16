@@ -102,6 +102,8 @@ final class StateSyncFixture {
     private(set) var postbox: Postbox!
     private(set) var accountManager: AccountManager<TelegramAccountManagerTypes>!
     private(set) var stateManager: AccountStateManager?
+    private weak var closedPostbox: Postbox?
+    private weak var closedAccountManager: AccountManager<TelegramAccountManagerTypes>?
     private var disposables: [Disposable] = []
 
     init(name: String, profile: OpenProfile = .mainApp) throws {
@@ -477,7 +479,8 @@ final class StateSyncFixture {
     /// manager `makeStateManager` returned; the network still holds an unanswered request (its
     /// closures capture the postbox strongly); a `retryRequest` loop is mid-backoff.
     /// `StateSyncTestCase.tearDown` fails the test on false unless it set `retainedPostboxAtCloseReason`,
-    /// which a test that leaves a request stalled on purpose does. The directory is removed either way.
+    /// which a test that leaves a request stalled on purpose does. A retained storage owner keeps
+    /// its directory: pending transactions must never write into a directory removed by teardown.
     @discardableResult
     func close() -> Bool {
         for disposable in self.disposables {
@@ -491,37 +494,50 @@ final class StateSyncFixture {
         // Each media box opens its storage databases lazily on StorageBox's queue; removing the
         // directory while that open is in flight trips an assertion in SQLite setup (see
         // PostboxFixture.close). One round trip per storage box makes sure the opens finished.
-        if let postbox = self.postbox {
-            self.waitForStorage(postbox.mediaBox)
+        var storageReady = true
+        if let postbox = self.postbox ?? self.closedPostbox {
+            self.closedPostbox = postbox
+            storageReady = self.waitForStorage(postbox.mediaBox) && storageReady
         }
-        if let accountManager = self.accountManager {
-            self.waitForStorage(accountManager.mediaBox)
+        if let accountManager = self.accountManager ?? self.closedAccountManager {
+            self.closedAccountManager = accountManager
+            // Initialization and atomic-state writes run on a different queue from MediaBox.
+            // Waiting for storage alone does not wait for AccountManager's initial file write.
+            _ = accountManager._internalAccountRecordsSync()
+            storageReady = self.waitForStorage(accountManager.mediaBox) && storageReady
         }
 
-        weak var weakPostbox: Postbox? = self.postbox
         self.postbox = nil
         let deadline = Date().addingTimeInterval(5.0)
-        while weakPostbox != nil && Date() < deadline {
+        while self.closedPostbox != nil && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.005)
         }
-        let released = weakPostbox == nil
+        let released = self.closedPostbox == nil
         // PostboxImpl and its value box are released on Postbox.sharedQueue; this drains it.
         Postbox.sharedQueue.sync {
         }
 
+        self.closedAccountManager = self.accountManager ?? self.closedAccountManager
         self.accountManager = nil
-        let _ = try? FileManager.default.removeItem(atPath: self.basePath)
+        AccountManager<TelegramAccountManagerTypes>._internalDrainQueueForTesting()
+        if released && self.closedAccountManager == nil && storageReady {
+            let _ = try? FileManager.default.removeItem(atPath: self.basePath)
+        }
         return released
     }
 
-    private func waitForStorage(_ mediaBox: MediaBox) {
+    @discardableResult
+    private func waitForStorage(_ mediaBox: MediaBox) -> Bool {
+        var readyResult = true
         for storageBox in [mediaBox.storageBox, mediaBox.cacheStorageBox] {
             let ready = DispatchSemaphore(value: 0)
             let disposable = storageBox.totalSize().start(next: { _ in
                 ready.signal()
             })
-            let _ = ready.wait(timeout: .now() + 10.0)
+            let completed = ready.wait(timeout: .now() + 10.0) == .success
+            readyResult = readyResult && completed
             disposable.dispose()
         }
+        return readyResult
     }
 }

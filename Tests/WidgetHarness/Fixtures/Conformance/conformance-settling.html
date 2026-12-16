@@ -1,0 +1,14 @@
+<!doctype html>
+<html>
+<body>
+<script>
+function publish(status, checks) {
+  document.documentElement.setAttribute('data-conformance', JSON.stringify({status: status, checks: checks}));
+}
+publish('awaiting', []);
+setTimeout(function () {
+  publish('done', [['runner.final-publication', 'the final publication is collected', 'pass', '']]);
+}, 20);
+</script>
+</body>
+</html>

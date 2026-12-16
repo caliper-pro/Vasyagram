@@ -194,8 +194,25 @@ final class NetworkEngineStateStoreTests: XCTestCase {
     }
 
     override func tearDown() {
+        // The implementation initializes asynchronously, including its atomic-state file write.
+        // Finish queued work before removing the directory, even when the test made no transaction.
+        _ = self.accountManager._internalAccountRecordsSync()
+        var storageReady = true
+        for storageBox in [self.accountManager.mediaBox.storageBox, self.accountManager.mediaBox.cacheStorageBox] {
+            let ready = DispatchSemaphore(value: 0)
+            let disposable = storageBox.totalSize().start(next: { _ in ready.signal() })
+            let completed = ready.wait(timeout: .now() + 10.0) == .success
+            XCTAssertTrue(completed, "the storage box did not finish its pending operation")
+            storageReady = storageReady && completed
+            disposable.dispose()
+        }
+        weak var weakAccountManager = self.accountManager
         self.accountManager = nil
-        try? FileManager.default.removeItem(atPath: self.path)
+        AccountManager<TelegramAccountManagerTypes>._internalDrainQueueForTesting()
+        XCTAssertNil(weakAccountManager, "the AccountManager was still retained at teardown")
+        if weakAccountManager == nil && storageReady {
+            try? FileManager.default.removeItem(atPath: self.path)
+        }
         super.tearDown()
     }
 

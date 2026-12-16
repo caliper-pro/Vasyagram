@@ -363,6 +363,9 @@ public final class ConformanceRunner {
         guard let instance = active.instance else {
             return run
         }
+        // A publication can arrive while the final task and bridge hops settle. Keep the last
+        // DOM value rather than the earlier poll that observed the deadline or terminal status.
+        _ = self.read(instance, into: &run)
         run.dead = instance.deadReason
         run.errors.append(contentsOf: instance.diagnostics.filter { $0.kind == "uncaught-exception" }.map { $0.detail })
         run.observed.height = Double(MessageWidgetBubbleSize.height(anchors: MessageWidgetAnchors(width: 0, height: 0), reported: active.size.height, cached: nil))

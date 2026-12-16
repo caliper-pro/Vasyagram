@@ -147,6 +147,15 @@ final class ConformanceRunnerTests: XCTestCase {
         XCTAssertTrue(run.errors.contains { $0.contains("getComputedStyleThatDoesNotExist") }, "\(run.errors)")
     }
 
+    func testTheFinalPublicationIsCollectedAfterTheDeadline() throws {
+        // The first poll reads awaiting and reaches its deadline; done is published while the
+        // runner's settle spins are draining. Finishing must read again rather than keep awaiting.
+        let run = try self.runner().run(self.fixture("conformance-settling"), theme: "light", timeout: 0.0)
+        XCTAssertNil(run.dead)
+        XCTAssertEqual(run.status, "done")
+        XCTAssertEqual(run.checks, [["runner.final-publication", "the final publication is collected", "pass", ""]])
+    }
+
     /// CLIENTS.md step 6: a scripted tap lands at the centre of the target the widget published, through the widget's
     /// own touch path, and carries the tap's permission (its openLink reaches the host).
     func testAScriptedTapReachesTheWidget() throws {

@@ -103,7 +103,14 @@ with tempfile.TemporaryDirectory() as work:
                         '-enable-testing', '-emit-object', '-emit-module', '-emit-module-path',
                         pathlib.Path(work) / f'{module}.swiftmodule', *sources, '-o', obj], check=True)
         objects.append(obj)
-    subprocess.run([*swiftc, '-I', work, *objects,
+    # Compile the drawer factory without pulling the full TelegramUI dependency graph into the simulator host.
+    controller = (chat.parent / 'TelegramRootController.swift').read_text()
+    start = controller.index('    private static func menuButton(', controller.index('class RootTabDrawer:'))
+    end = controller.index('\n    }', start) + len('\n    }')
+    factory = pathlib.Path(work) / 'DrawerFactory.swift'
+    factory.write_text('import UIKit\n@MainActor enum DrawerFactory {\n' +
+                       controller[start:end].replace('private static func', 'static func', 1) + '\n}\n')
+    subprocess.run([*swiftc, '-I', work, *objects, factory,
                     root / 'submodules/Media/ConvertOpusToAAC/Sources/AACWriter.swift',
                     root / 'Swiftgram/SGSettingsUI/Sources/SGSpeechLanguageController.swift',
                     root / 'Swiftgram/SGSettingsUI/Sources/SGExteraAttributionCell.swift',

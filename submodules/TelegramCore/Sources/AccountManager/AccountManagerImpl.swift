@@ -794,6 +794,12 @@ public final class AccountManager<Types: AccountManagerTypes> {
         }
         return result!
     }
+
+    /// After a test drops its last owner, wait for QueueLocalObject's queued release before
+    /// removing the temporary database directory. This does not shut down retained managers.
+    static func _internalDrainQueueForTesting() {
+        sharedQueue.sync {}
+    }
     
     public func sharedData(keys: Set<ValueBoxKey>) -> Signal<AccountSharedDataView<Types>, NoError> {
         return Signal { subscriber in

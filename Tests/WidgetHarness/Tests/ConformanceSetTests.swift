@@ -49,6 +49,9 @@ final class ConformanceSetTests: XCTestCase {
             .flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? ConformanceBaseline.decode($0) } ?? ConformanceBaseline(runs: [:])
         let comparison = recorded.compare(current)
+        for pair in pairs where comparison.regressions.contains(where: { $0.hasPrefix(pair.run.key + " ") }) {
+            print("CONFORMANCE regression \(pair.run.key): loaded=\(pair.run.loaded), status=\(pair.run.status ?? "unpublished"), dead=\(pair.run.dead ?? "none"), errors=\(pair.run.errors), checks=\(pair.run.checks)")
+        }
         XCTAssertEqual(comparison.regressions, [], "checks that passed and no longer do")
         XCTAssertEqual(comparison.improvements, [], "checks that pass now: record them with Tests/WidgetHarness/Tools/conformance_report.sh --record")
         XCTAssertEqual(comparison.retired, [], "checks the manifest no longer has (an upstream rename): record them away with Tests/WidgetHarness/Tools/conformance_report.sh --record")
