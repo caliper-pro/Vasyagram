@@ -49,6 +49,43 @@ final class StateSyncFixtureTests: XCTestCase {
         XCTAssertEqual(AccountStateManager.defaultGapWaitTimeout, 2.0)
     }
 
+    func testCloseWithoutAnAccountManagerTransactionRemovesTheDirectory() {
+        let path = self.fixture.basePath
+        XCTAssertTrue(self.fixture.close())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testCloseKeepsTheDirectoryWhilePostboxIsRetained() {
+        var retainedPostbox: Postbox? = self.fixture.postbox
+        let path = self.fixture.basePath
+        XCTAssertFalse(self.fixture.close())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        XCTAssertNotNil(retainedPostbox)
+        XCTAssertFalse(self.fixture.close(), "a later close must still see the externally retained Postbox")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+        retainedPostbox = nil
+        Postbox.sharedQueue.sync {}
+        XCTAssertTrue(self.fixture.close())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testCloseKeepsARetainedAccountManagerUsableAndItsDirectoryPresent() {
+        let path = self.fixture.basePath
+        do {
+            let accountManager = self.fixture.accountManager!
+            withExtendedLifetime(accountManager) {
+                XCTAssertTrue(self.fixture.close())
+                XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+                _ = accountManager._internalAccountRecordsSync()
+                XCTAssertTrue(self.fixture.close())
+                XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+            }
+        }
+        AccountManager<TelegramAccountManagerTypes>._internalDrainQueueForTesting()
+        XCTAssertTrue(self.fixture.close())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+    }
+
     func testNoInnerStateIsStoredAsNil() {
         self.fixture.seedAccount(state: nil)
         XCTAssertNotNil(self.fixture.accountState())
