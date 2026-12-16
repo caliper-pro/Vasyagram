@@ -312,6 +312,8 @@ paths += [
     "Tests/WidgetHarness/Sources/Conformance/ConformanceRunner.swift",
     "Tests/WidgetHarness/Tests/ConformanceRunnerTests.swift",
     "Tests/WidgetHarness/Tests/ConformanceSetTests.swift",
+    "submodules/Postbox/Sources/SqliteValueBox.swift",
+    "submodules/Postbox/Tests/SqliteValueBoxExistsTests.swift",
 ]
 for path in sorted(set(paths)):
     subprocess.run(["xcrun", "swiftc", "-frontend", "-parse", str(root / path)], check=True, cwd=root)

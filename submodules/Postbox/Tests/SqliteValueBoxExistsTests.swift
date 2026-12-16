@@ -106,4 +106,23 @@ final class SqliteValueBoxExistsTests: XCTestCase {
             }
         }
     }
+
+    func testRemoveAllFromUncreatedTableCreatesAnEmptyTable() {
+        let table = ValueBoxTable(id: 1104, keyType: .binary, compactValuesOnCreation: true)
+        self.queue.sync {
+            self.valueBox.removeAllFromTable(table)
+            let key = self.key(table, 1)
+            XCTAssertFalse(self.valueBox.exists(table, key: key))
+
+            self.valueBox.begin()
+            self.valueBox.set(table, key: key, value: self.value(length: 16))
+            self.valueBox.commit()
+            XCTAssertTrue(self.valueBox.exists(table, key: key))
+
+            self.valueBox.begin()
+            self.valueBox.removeAllFromTable(table)
+            self.valueBox.commit()
+            XCTAssertFalse(self.valueBox.exists(table, key: key))
+        }
+    }
 }
